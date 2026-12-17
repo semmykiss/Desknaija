@@ -1,0 +1,438 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
+import {
+  cn, formatRelative, formatDateTime, ticketNumber, STATUS_LABELS, PRIORITY_LABELS, TICKET_TYPE_LABELS, CHANNEL_LABELS,
+} from "@/lib/utils";
+import { StatusBadge, PriorityBadge, SlaBadge } from "@/components/ticket-row";
+import { minutesUntil, formatCountdown } from "@/lib/services/sla";
+import { api } from "@/lib/api-client";
+import {
+  Send, Lock, CheckCircle2, UserCircle2, Loader2, MessageSquare, Tag as TagIcon, Zap, Sparkles, RefreshCw,
+  AlertTriangle, Star, Pencil, Clock, Users, X, Plus, Quote, PlayCircle, History,
+} from "lucide-react";
+import type { Ticket, Message, TicketEvent, Customer, Macro, CannedReply } from "@/lib/db/schema";
+
+type Props = {
+  ticket: Ticket;
+  customer: Customer | null;
+  messages: Message[];
+  events: TicketEvent[];
+  followers: { id: string; name: string }[];
+  agents: { id: string; name: string; role: string }[];
+  teams: { id: string; name: string }[];
+  macros: Macro[];
+  cannedReplies: CannedReply[];
+  liveSla: string;
+  currentUser: { id: string; name: string };
+};
+
+type TimelineItem =
+  | { kind: "message"; at: Date; message: Message }
+  | { kind: "event"; at: Date; event: TicketEvent };
+
+const EVENT_ICON: Record<string, { icon: any; className: string }> = {
+  created: { icon: Sparkles, className: "text-slate-400" },
+  updated: { icon: Pencil, className: "text-slate-400" },
+  automation: { icon: Zap, className: "text-violet-500" },
+  sla: { icon: AlertTriangle, className: "text-rose-500" },
+  csat: { icon: Star, className: "text-amber-500" },
+  reopened: { icon: RefreshCw, className: "text-blue-500" },
+  customer_reply: { icon: MessageSquare, className: "text-blue-500" },
+  macro: { icon: PlayCircle, className: "text-emerald-500" },
+  reply: { icon: Send, className: "text-slate-400" },
+  note: { icon: Lock, className: "text-amber-500" },
+};
+
+export function TicketDetail({ ticket, customer, messages, events, followers, agents, teams, macros, cannedReplies, liveSla, currentUser }: Props) {
+  const router = useRouter();
+  const [reply, setReply] = useState("");
+  const [internal, setInternal] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [tagInput, setTagInput] = useState("");
+  const [category, setCategory] = useState(ticket.category ?? "");
+  const [error, setError] = useState("");
+  const [macroBusy, setMacroBusy] = useState(false);
+
+  const slaState = ticket.status === "pending" ? "paused" : liveSla;
+  const followerIds = useMemo(() => new Set(ticket.followers ?? []), [ticket.followers]);
+
+  const timeline = useMemo<TimelineItem[]>(() => {
+    const items: TimelineItem[] = [
+      ...messages.map((m) => ({ kind: "message" as const, at: new Date(m.createdAt), message: m })),
+      ...events.map((e) => ({ kind: "event" as const, at: new Date(e.createdAt), event: e })),
+    ];
+    return items.sort((a, b) => a.at.getTime() - b.at.getTime());
+  }, [messages, events]);
+
+  async function patch(changes: Record<string, unknown>) {
+    setUpdating(true);
+    setError("");
+    try {
+      await api(`/api/tickets/${ticket.id}`, { method: "PATCH", body: changes });
+      router.refresh();
+    } catch (e: any) {
+      setError(e.message ?? "Update failed");
+    } finally {
+      setUpdating(false);
+    }
+  }
+
+  async function sendReply(resolve = false) {
+    if (!reply.trim()) return;
+    setSending(true);
+    setError("");
+    try {
+      await api(`/api/tickets/${ticket.id}`, { method: "POST", body: { body: reply, isInternal: internal, resolve } });
+      setReply("");
+      router.refresh();
+    } catch (e: any) {
+      setError(e.message ?? "Could not send");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function applyMacro(macroId: string) {
+    if (!macroId) return;
+    setMacroBusy(true);
+    setError("");
+    try {
+      await api(`/api/tickets/${ticket.id}/macro`, { method: "POST", body: { macroId } });
+      router.refresh();
+    } catch (e: any) {
+      setError(e.message ?? "Macro failed");
+    } finally {
+      setMacroBusy(false);
+    }
+  }
+
+  function addTag() {
+    const t = tagInput.trim().toLowerCase();
+    if (!t || ticket.tags.includes(t)) { setTagInput(""); return; }
+    patch({ tags: [...ticket.tags, t] });
+    setTagInput("");
+  }
+
+  function removeTag(t: string) {
+    patch({ tags: ticket.tags.filter((x) => x !== t) });
+  }
+
+  function toggleFollower(id: string) {
+    const next = followerIds.has(id) ? (ticket.followers ?? []).filter((x) => x !== id) : [...(ticket.followers ?? []), id];
+    patch({ followers: next });
+  }
+
+  const frRemaining = minutesUntil(ticket.firstResponseDueAt);
+  const resRemaining = minutesUntil(ticket.dueAt);
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-3">
+      {/* Main conversation */}
+      <div className="min-w-0 space-y-4 lg:col-span-2">
+        <Card>
+          <CardContent className="p-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={ticket.status} />
+              <PriorityBadge priority={ticket.priority} />
+              <SlaBadge status={slaState} />
+              <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                {TICKET_TYPE_LABELS[ticket.type] ?? ticket.type}
+              </span>
+              <Badge variant="outline" className="capitalize">{CHANNEL_LABELS[ticket.channel] ?? ticket.channel}</Badge>
+              {(ticket.reopenedCount ?? 0) > 0 && <Badge variant="warning">Reopened {ticket.reopenedCount}×</Badge>}
+            </div>
+            <h1 className="mt-3 text-2xl font-bold tracking-tight">{ticket.subject}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {ticketNumber(ticket.number)} · created {formatRelative(ticket.createdAt)} by {customer?.name ?? "agent"}
+              {ticket.category ? ` · ${ticket.category}` : ""}
+            </p>
+          </CardContent>
+        </Card>
+
+        <div className="space-y-3">
+          {timeline.map((item) => {
+            if (item.kind === "event") {
+              const e = item.event;
+              const cfg = EVENT_ICON[e.type] ?? EVENT_ICON.updated;
+              const Icon = cfg.icon;
+              return (
+                <div key={e.id} className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+                  <Icon className={cn("h-3.5 w-3.5 shrink-0", cfg.className)} />
+                  <span className="min-w-0 flex-1">
+                    {e.actorName && <span className="font-medium text-slate-600">{e.actorName} </span>}
+                    {e.message}
+                  </span>
+                  <span className="shrink-0" title={formatDateTime(e.createdAt)}>{formatRelative(e.createdAt)}</span>
+                </div>
+              );
+            }
+            const m = item.message;
+            const isInternal = m.isInternal;
+            const isAgent = m.authorType === "agent";
+            const isSystem = m.authorType === "system";
+            return (
+              <div
+                key={m.id}
+                className={cn(
+                  "rounded-xl border p-4",
+                  isInternal ? "border-amber-200 bg-amber-50/60" : isAgent ? "bg-white" : isSystem ? "bg-violet-50/50" : "bg-slate-50"
+                )}
+              >
+                <div className="mb-2 flex items-center gap-2">
+                  <div className={cn("flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold", isAgent ? "bg-primary/10 text-primary" : isSystem ? "bg-violet-100 text-violet-600" : "bg-slate-200 text-slate-600")}>
+                    {m.authorName.slice(0, 1).toUpperCase()}
+                  </div>
+                  <span className="text-sm font-medium">{m.authorName}</span>
+                  {isInternal && (
+                    <span className="inline-flex items-center gap-1 rounded bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                      <Lock className="h-3 w-3" /> Internal note
+                    </span>
+                  )}
+                  {!isAgent && !isSystem && !isInternal && (
+                    <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">Customer</span>
+                  )}
+                  <span className="ml-auto text-xs text-muted-foreground" title={formatDateTime(m.createdAt)}>{formatRelative(m.createdAt)}</span>
+                </div>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{m.body}</p>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Composer */}
+        <Card>
+          <CardContent className="p-4">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <button onClick={() => setInternal(false)} className={cn("rounded-md px-3 py-1 text-xs font-medium", !internal ? "bg-primary text-white" : "bg-slate-100 text-slate-600")}>
+                <MessageSquare className="mr-1 inline h-3 w-3" /> Public reply
+              </button>
+              <button onClick={() => setInternal(true)} className={cn("rounded-md px-3 py-1 text-xs font-medium", internal ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-600")}>
+                <Lock className="mr-1 inline h-3 w-3" /> Internal note
+              </button>
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <Quote className="h-3.5 w-3.5" />
+                  <Select
+                    value=""
+                    onChange={(e) => {
+                      const c = cannedReplies.find((x) => x.id === e.target.value);
+                      if (c) setReply((r) => (r ? `${r}\n\n${c.body}` : c.body));
+                    }}
+                    className="h-8 w-40 text-xs"
+                    aria-label="Insert canned reply"
+                  >
+                    <option value="">Insert canned reply…</option>
+                    {cannedReplies.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+                  </Select>
+                </div>
+                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <PlayCircle className="h-3.5 w-3.5" />
+                  <Select value="" onChange={(e) => applyMacro(e.target.value)} disabled={macroBusy} className="h-8 w-36 text-xs" aria-label="Apply macro">
+                    <option value="">Apply macro…</option>
+                    {macros.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  </Select>
+                </div>
+              </div>
+            </div>
+            <Textarea
+              value={reply}
+              onChange={(e) => setReply(e.target.value)}
+              placeholder={internal ? "Add a note for your team (customer won't see this)…" : "Type your reply to the customer…"}
+              rows={4}
+              className={cn(internal && "bg-amber-50/50")}
+            />
+            {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+            <div className="mt-3 flex items-center justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => sendReply(true)} disabled={sending || !reply.trim()}>
+                <CheckCircle2 className="h-4 w-4" /> Reply & resolve
+              </Button>
+              <Button size="sm" className="gradient-brand" onClick={() => sendReply(false)} disabled={sending || !reply.trim()}>
+                {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Sidebar */}
+      <div className="space-y-4">
+        <Card>
+          <CardContent className="space-y-4 p-5">
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <History className="h-3.5 w-3.5" /> Properties {updating && <Loader2 className="h-3 w-3 animate-spin" />}
+            </p>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Status</label>
+              <Select value={ticket.status} onChange={(e) => patch({ status: e.target.value })} disabled={updating} className="mt-1 h-9">
+                {Object.entries(STATUS_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </Select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Priority</label>
+              <Select value={ticket.priority} onChange={(e) => patch({ priority: e.target.value })} disabled={updating} className="mt-1 h-9">
+                {Object.entries(PRIORITY_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-xs font-medium text-muted-foreground">Type</label>
+                <Select value={ticket.type} onChange={(e) => patch({ type: e.target.value })} disabled={updating} className="mt-1 h-9">
+                  {Object.entries(TICKET_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground">Team</label>
+                <Select value={ticket.teamId ?? ""} onChange={(e) => patch({ teamId: e.target.value || null })} disabled={updating} className="mt-1 h-9">
+                  <option value="">No team</option>
+                  {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </Select>
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Assignee</label>
+              <Select value={ticket.assigneeId ?? ""} onChange={(e) => patch({ assigneeId: e.target.value || null })} disabled={updating} className="mt-1 h-9">
+                <option value="">Unassigned</option>
+                {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </Select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Category</label>
+              <input
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                onBlur={() => { if ((ticket.category ?? "") !== category) patch({ category: category || null }); }}
+                onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                placeholder="e.g. Billing"
+                className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="flex items-center gap-1 text-xs font-medium text-muted-foreground"><TagIcon className="h-3 w-3" /> Tags</label>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {ticket.tags.map((t) => (
+                  <button key={t} onClick={() => removeTag(t)} className="group inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600 hover:bg-rose-100 hover:text-rose-700" title="Remove tag">
+                    {t} <X className="h-3 w-3 opacity-50 group-hover:opacity-100" />
+                  </button>
+                ))}
+              </div>
+              <div className="mt-2 flex gap-1.5">
+                <input
+                  value={tagInput}
+                  onChange={(e) => setTagInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addTag(); } }}
+                  placeholder="Add tag…"
+                  className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs"
+                />
+                <button onClick={addTag} className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-input hover:bg-slate-50"><Plus className="h-3.5 w-3.5" /></button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* SLA */}
+        <Card>
+          <CardContent className="space-y-3 p-5">
+            <p className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <span className="flex items-center gap-2"><Clock className="h-3.5 w-3.5" /> SLA</span>
+              <SlaBadge status={slaState} />
+            </p>
+            <div className="space-y-2 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">First response</span>
+                <span className="text-right font-medium">
+                  {ticket.firstResponseAt ? (
+                    <span className="text-emerald-600">{formatRelative(ticket.firstResponseAt)}</span>
+                  ) : (
+                    <span className={cn(frRemaining !== null && frRemaining < 0 && "text-rose-600")}>{formatCountdown(frRemaining)}</span>
+                  )}
+                </span>
+              </div>
+              <p className="-mt-1 text-right text-[11px] text-muted-foreground">Due {formatDateTime(ticket.firstResponseDueAt)}</p>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Resolution</span>
+                <span className="text-right font-medium">
+                  {ticket.resolvedAt ? (
+                    <span className={cn(ticket.dueAt && new Date(ticket.resolvedAt) > new Date(ticket.dueAt) ? "text-rose-600" : "text-emerald-600")}>
+                      resolved {formatRelative(ticket.resolvedAt)}
+                    </span>
+                  ) : (
+                    <span className={cn(resRemaining !== null && resRemaining < 0 && "text-rose-600")}>{formatCountdown(resRemaining)}</span>
+                  )}
+                </span>
+              </div>
+              <p className="-mt-1 text-right text-[11px] text-muted-foreground">Due {formatDateTime(ticket.dueAt)}</p>
+              {ticket.status === "pending" && <p className="rounded-md bg-slate-50 px-2 py-1.5 text-[11px] text-muted-foreground">SLA clock is paused while the ticket is Pending.</p>}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* CSAT */}
+        {ticket.satisfactionScore != null && (
+          <Card className="border-amber-200 bg-amber-50/50">
+            <CardContent className="p-5">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-amber-700"><Star className="h-3.5 w-3.5" /> Customer satisfaction</p>
+              <div className="mt-2 flex items-center gap-2">
+                <div className="flex text-lg">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <span key={n} className={n <= (ticket.satisfactionScore ?? 0) ? "text-amber-500" : "text-amber-200"}>★</span>
+                  ))}
+                </div>
+                <span className="font-semibold">{ticket.satisfactionScore}/5</span>
+              </div>
+              {ticket.csatComment && <p className="mt-2 text-sm italic text-slate-600">“{ticket.csatComment}”</p>}
+            </CardContent>
+          </Card>
+        )}
+
+        <Card>
+          <CardContent className="space-y-3 p-5">
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><UserCircle2 className="h-3.5 w-3.5" /> Requester</p>
+            {customer ? (
+              <div>
+                <p className="font-medium">{customer.name}</p>
+                {customer.email && <p className="truncate text-sm text-muted-foreground">{customer.email}</p>}
+                {customer.phone && <p className="text-sm text-muted-foreground">{customer.phone}</p>}
+                {customer.company && <p className="text-sm text-muted-foreground">{customer.company}</p>}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No customer linked.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Followers */}
+        <Card>
+          <CardContent className="p-5">
+            <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><Users className="h-3.5 w-3.5" /> Followers</p>
+            <p className="mb-3 text-xs text-muted-foreground">Followers get notified about new replies and SLA breaches.</p>
+            <div className="max-h-44 space-y-1 overflow-y-auto">
+              {agents.filter((a) => a.id !== currentUser.id).map((a) => (
+                <label key={a.id} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-slate-50">
+                  <input type="checkbox" checked={followerIds.has(a.id)} onChange={() => toggleFollower(a.id)} className="h-3.5 w-3.5 accent-indigo-600" />
+                  <span className="truncate">{a.name}</span>
+                  {a.role !== "agent" && <span className="ml-auto text-[10px] uppercase text-muted-foreground">{a.role}</span>}
+                </label>
+              ))}
+              {agents.filter((a) => a.id !== currentUser.id).length === 0 && <p className="text-xs text-muted-foreground">No other agents in this workspace yet.</p>}
+            </div>
+            {followers.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-3">
+                {followers.map((f) => (
+                  <span key={f.id} className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700">{f.name}</span>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,150 @@
+"use client";
+
+import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Clock, ChevronRight, Mail, MessageSquare, Phone, Globe, User as UserIcon } from "lucide-react";
+import { cn, formatRelative, ticketNumber } from "@/lib/utils";
+import type { Ticket } from "@/lib/db/schema";
+
+const statusVariant: Record<string, "default" | "secondary" | "success" | "warning" | "info" | "destructive"> = {
+  open: "info",
+  pending: "warning",
+  resolved: "success",
+  closed: "secondary",
+};
+
+const priorityVariant: Record<string, "default" | "secondary" | "success" | "warning" | "destructive"> = {
+  low: "secondary",
+  medium: "default",
+  high: "warning",
+  urgent: "destructive",
+};
+
+const channelIcon: Record<string, React.ComponentType<{ className?: string }>> = {
+  email: Mail,
+  chat: MessageSquare,
+  phone: Phone,
+  web: Globe,
+  portal: UserIcon,
+};
+
+export function StatusBadge({ status }: { status: string }) {
+  return <Badge variant={statusVariant[status] ?? "secondary"}>{status}</Badge>;
+}
+
+export function PriorityBadge({ priority }: { priority: string }) {
+  return <Badge variant={priorityVariant[priority] ?? "default"}>{priority}</Badge>;
+}
+
+const SLA_STYLE: Record<string, { label: string; className: string }> = {
+  on_track: { label: "On track", className: "bg-emerald-50 text-emerald-700 border-emerald-100" },
+  at_risk: { label: "At risk", className: "bg-amber-50 text-amber-700 border-amber-100" },
+  breached: { label: "Breached", className: "bg-rose-50 text-rose-700 border-rose-100" },
+  met: { label: "SLA met", className: "bg-emerald-50 text-emerald-700 border-emerald-100" },
+  paused: { label: "Paused", className: "bg-slate-50 text-slate-600 border-slate-200" },
+};
+
+export function SlaBadge({ status }: { status: string }) {
+  const s = SLA_STYLE[status] ?? SLA_STYLE.on_track;
+  return (
+    <span className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium", s.className)}>
+      <Clock className="h-3 w-3" /> {s.label}
+    </span>
+  );
+}
+
+export function TicketRow({
+  ticket,
+  customerName,
+  assigneeName,
+  teamName,
+  liveSla,
+  selected,
+  onToggle,
+}: {
+  ticket: Ticket;
+  customerName: string | null;
+  assigneeName?: string | null;
+  teamName?: string | null;
+  liveSla?: string;
+  selected?: boolean;
+  onToggle?: (id: string) => void;
+}) {
+  const sla = ticket.status === "pending" ? "paused" : liveSla ?? ticket.slaStatus;
+  const ChannelIcon = channelIcon[ticket.channel] ?? Globe;
+
+  const rowContent = (
+    <>
+      {onToggle && (
+        <input
+          type="checkbox"
+          checked={!!selected}
+          onClick={(e) => e.stopPropagation()}
+          onChange={() => onToggle(ticket.id)}
+          className="h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 accent-primary"
+          aria-label={`Select ticket ${ticket.number}`}
+        />
+      )}
+
+      {/* Customer avatar */}
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-semibold text-primary">
+        {customerName ? customerName.charAt(0).toUpperCase() : ticket.number.toString().slice(-1)}
+      </div>
+
+      {/* Subject + meta */}
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="truncate text-sm font-medium">{ticket.subject}</p>
+          <SlaBadge status={sla} />
+        </div>
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          <span className="font-mono">#{ticketNumber(ticket.number)}</span>
+          <span className="inline-flex items-center gap-1">
+            <ChannelIcon className="h-3 w-3" /> {ticket.channel}
+          </span>
+          <span>{formatRelative(ticket.updatedAt)}</span>
+          {teamName && <span>· {teamName}</span>}
+        </p>
+      </div>
+
+      {/* Status / priority */}
+      <div className="hidden items-center gap-2 md:flex">
+        <Badge variant={priorityVariant[ticket.priority] ?? "default"} className="text-[10px]">
+          {ticket.priority}
+        </Badge>
+        <Badge variant={statusVariant[ticket.status] ?? "secondary"} className="text-[10px]">
+          {ticket.status}
+        </Badge>
+      </div>
+
+      {/* Assignee */}
+      <div className="hidden w-28 items-center gap-2 lg:flex">
+        {assigneeName ? (
+          <>
+            <Avatar className="h-6 w-6">
+              <AvatarFallback className="text-[10px]">{assigneeName.charAt(0)}</AvatarFallback>
+            </Avatar>
+            <span className="truncate text-xs text-muted-foreground">{assigneeName}</span>
+          </>
+        ) : (
+          <span className="text-xs italic text-muted-foreground/60">Unassigned</span>
+        )}
+      </div>
+
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5" />
+    </>
+  );
+
+  return (
+    <Link
+      href={`/dashboard/tickets/${ticket.id}`}
+      className={cn(
+        "group flex items-center gap-3 border-b border-border px-4 py-3.5 transition-colors last:border-0 hover:bg-accent/40",
+        selected && "bg-primary/5"
+      )}
+    >
+      {rowContent}
+    </Link>
+  );
+}

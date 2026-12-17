@@ -1,0 +1,338 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { api } from "@/lib/api-client";
+import { cn, formatRelative } from "@/lib/utils";
+import { Building2, UserCircle2, Tags, Mail, Plus, Trash2, Loader2, Save, Check, Timer, ChevronRight } from "lucide-react";
+
+type Tag = { id: string; name: string; color: string };
+type LogItem = { id: string; to: string; subject: string; body: string; kind: string; status: string; error: string | null; createdAt: string };
+
+const TABS = [
+  { id: "profile", label: "My profile", icon: UserCircle2 },
+  { id: "workspace", label: "Workspace", icon: Building2, admin: true },
+  { id: "tags", label: "Tags", icon: Tags, admin: true },
+  { id: "email", label: "Email outbox", icon: Mail, admin: true },
+] as const;
+
+const STATUS_STYLE: Record<string, string> = {
+  sent: "bg-emerald-100 text-emerald-700",
+  stub: "bg-amber-100 text-amber-700",
+  failed: "bg-rose-100 text-rose-700",
+};
+
+const KIND_LABELS: Record<string, string> = {
+  notification: "Notification", reply: "Reply", acknowledgement: "Auto-ack", csat: "CSAT survey",
+  invite: "Invite", password_reset: "Password reset",
+};
+
+export function SettingsManager({
+  isAdmin, tenant, profile, tags, emailLog,
+}: {
+  isAdmin: boolean;
+  tenant: { name: string; slug: string; plan: string; portal: { welcome?: string; supportEmail?: string } };
+  profile: { name: string; email: string; title: string; role: string };
+  tags: Tag[];
+  emailLog: LogItem[];
+}) {
+  const router = useRouter();
+  const [tab, setTab] = useState<string>("profile");
+  const visibleTabs = TABS.filter((t) => !("admin" in t && t.admin) || isAdmin);
+
+  // Workspace
+  const [workspace, setWorkspace] = useState({ name: tenant.name, welcome: tenant.portal.welcome ?? "", supportEmail: tenant.portal.supportEmail ?? "" });
+  // Profile
+  const [prof, setProf] = useState({ name: profile.name, title: profile.title, currentPassword: "", newPassword: "" });
+  // Tags
+  const [newTag, setNewTag] = useState({ name: "", color: "#6366f1" });
+  // Status
+  const [busy, setBusy] = useState("");
+  const [flash, setFlash] = useState<{ tab: string; message: string; ok: boolean } | null>(null);
+  const [openLog, setOpenLog] = useState<string | null>(null);
+
+  function notify(tabId: string, message: string, ok = true) {
+    setFlash({ tab: tabId, message, ok });
+    setTimeout(() => setFlash((f) => (f?.message === message ? null : f)), 4000);
+  }
+
+  async function saveWorkspace(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy("workspace");
+    try {
+      await api("/api/settings", {
+        method: "PATCH",
+        body: { name: workspace.name, portal: { welcome: workspace.welcome, supportEmail: workspace.supportEmail } },
+      });
+      notify("workspace", "Workspace settings saved.");
+      router.refresh();
+    } catch (e: any) {
+      notify("workspace", e.message ?? "Save failed", false);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (prof.newPassword && prof.newPassword.length < 8) return notify("profile", "New password must be at least 8 characters.", false);
+    setBusy("profile");
+    try {
+      await api("/api/profile", {
+        method: "PATCH",
+        body: {
+          name: prof.name,
+          title: prof.title || null,
+          ...(prof.newPassword ? { currentPassword: prof.currentPassword, newPassword: prof.newPassword } : {}),
+        },
+      });
+      setProf({ ...prof, currentPassword: "", newPassword: "" });
+      notify("profile", "Profile updated.");
+      router.refresh();
+    } catch (e: any) {
+      notify("profile", e.message ?? "Update failed", false);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function addTag(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTag.name.trim()) return;
+    setBusy("tag-new");
+    try {
+      await api("/api/manage/tags", { method: "POST", body: { name: newTag.name.trim().toLowerCase(), color: newTag.color } });
+      setNewTag({ name: "", color: "#6366f1" });
+      notify("tags", "Tag added.");
+      router.refresh();
+    } catch (e: any) {
+      notify("tags", e.message ?? "Could not add tag", false);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function removeTag(id: string) {
+    setBusy(id);
+    try {
+      await api(`/api/manage/tags/${id}`, { method: "DELETE" });
+      router.refresh();
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const flashFor = (tabId: string) =>
+    flash?.tab === tabId ? (
+      <p className={cn("rounded-md px-3 py-2 text-sm", flash.ok ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700")}>{flash.message}</p>
+    ) : null;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-2xl font-bold tracking-tight">Settings</h2>
+        <p className="mt-1 text-muted-foreground">Your profile, workspace details, tags and outbound email.</p>
+      </div>
+
+      <div className="flex flex-wrap gap-2 border-b pb-px">
+        {visibleTabs.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-t-lg px-4 py-2.5 text-sm font-medium transition",
+              tab === t.id ? "border-b-2 border-primary text-primary" : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <t.icon className="h-4 w-4" /> {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "profile" && (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>My profile</CardTitle>
+              <CardDescription>Signed in as {profile.email} · <span className="capitalize">{profile.role}</span></CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={saveProfile} className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="p-name">Full name</Label>
+                    <Input id="p-name" value={prof.name} onChange={(e) => setProf({ ...prof, name: e.target.value })} required />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="p-title">Job title</Label>
+                    <Input id="p-title" value={prof.title} onChange={(e) => setProf({ ...prof, title: e.target.value })} placeholder="e.g. Support Lead" />
+                  </div>
+                </div>
+                <div className="border-t pt-4">
+                  <p className="mb-3 text-sm font-medium">Change password</p>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="p-cur">Current password</Label>
+                      <Input id="p-cur" type="password" value={prof.currentPassword} onChange={(e) => setProf({ ...prof, currentPassword: e.target.value })} autoComplete="current-password" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="p-new">New password</Label>
+                      <Input id="p-new" type="password" value={prof.newPassword} onChange={(e) => setProf({ ...prof, newPassword: e.target.value })} placeholder="At least 8 characters" autoComplete="new-password" />
+                    </div>
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">Leave these blank to keep your current password.</p>
+                </div>
+                {flashFor("profile")}
+                <div className="flex justify-end">
+                  <Button type="submit" className="gradient-brand" disabled={busy === "profile"}>
+                    {busy === "profile" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save profile
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+          <Card className="h-fit">
+            <CardHeader><CardTitle className="text-base">Quick links</CardTitle></CardHeader>
+            <CardContent className="space-y-1 p-3">
+              {isAdmin && (
+                <Link href="/dashboard/sla" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-slate-50">
+                  <Timer className="h-4 w-4 text-primary" /> SLA & business hours <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
+                </Link>
+              )}
+              {isAdmin && (
+                <Link href="/dashboard/agents" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-slate-50">
+                  <UserCircle2 className="h-4 w-4 text-primary" /> Agents & teams <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
+                </Link>
+              )}
+              <Link href="/dashboard/automations" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-slate-50">
+                <Building2 className="h-4 w-4 text-primary" /> Automations <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
+              </Link>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {tab === "workspace" && isAdmin && (
+        <Card className="max-w-2xl">
+          <CardHeader>
+            <CardTitle>Workspace</CardTitle>
+            <CardDescription>Organization details and customer portal text. Slug: <code className="rounded bg-slate-100 px-1">{tenant.slug}</code> · Plan: <span className="capitalize">{tenant.plan}</span></CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={saveWorkspace} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="w-name">Workspace name</Label>
+                <Input id="w-name" value={workspace.name} onChange={(e) => setWorkspace({ ...workspace, name: e.target.value })} required />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="w-email">Support email shown in portal</Label>
+                <Input id="w-email" type="email" value={workspace.supportEmail} onChange={(e) => setWorkspace({ ...workspace, supportEmail: e.target.value })} placeholder="support@yourcompany.ng" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="w-welcome">Portal welcome message</Label>
+                <Textarea id="w-welcome" value={workspace.welcome} onChange={(e) => setWorkspace({ ...workspace, welcome: e.target.value })} rows={3} placeholder="Welcome! How can we help today?" />
+              </div>
+              {flashFor("workspace")}
+              <div className="flex justify-end">
+                <Button type="submit" className="gradient-brand" disabled={busy === "workspace"}>
+                  {busy === "workspace" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save workspace
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {tab === "tags" && isAdmin && (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>Tags</CardTitle>
+              <CardDescription>Reusable labels for categorising and filtering tickets.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {tags.length === 0 && <p className="text-sm text-muted-foreground">No tags yet.</p>}
+              <div className="flex flex-wrap gap-2">
+                {tags.map((t) => (
+                  <span key={t.id} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: t.color }} />
+                    {t.name}
+                    <button onClick={() => removeTag(t.id)} disabled={busy === t.id} className="ml-1 text-muted-foreground hover:text-rose-600" title="Delete tag"><Trash2 className="h-3.5 w-3.5" /></button>
+                  </span>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle className="text-base">New tag</CardTitle></CardHeader>
+            <CardContent>
+              <form onSubmit={addTag} className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="t-name">Name</Label>
+                  <Input id="t-name" value={newTag.name} onChange={(e) => setNewTag({ ...newTag, name: e.target.value })} placeholder="vip" required />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="t-color">Colour</Label>
+                  <div className="flex items-center gap-2">
+                    <input id="t-color" type="color" value={newTag.color} onChange={(e) => setNewTag({ ...newTag, color: e.target.value })} className="h-9 w-12 cursor-pointer rounded border" />
+                    <span className="font-mono text-xs text-muted-foreground">{newTag.color}</span>
+                  </div>
+                </div>
+                {flashFor("tags")}
+                <Button type="submit" variant="outline" className="w-full" disabled={busy === "tag-new"}>
+                  {busy === "tag-new" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add tag
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {tab === "email" && isAdmin && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Email outbox</CardTitle>
+            <CardDescription>
+              Every outbound email is logged here. With a placeholder Resend key, messages are captured as <span className="font-medium">stub</span> instead of being delivered. Add a real <code className="rounded bg-slate-100 px-1">RESEND_API_KEY</code> to send for real.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            {emailLog.length === 0 ? (
+              <p className="p-8 text-center text-sm text-muted-foreground">No emails yet. Reply to a ticket or resolve one to see messages here.</p>
+            ) : (
+              <div className="divide-y">
+                {emailLog.map((l) => (
+                  <div key={l.id}>
+                    <button onClick={() => setOpenLog(openLog === l.id ? null : l.id)} className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-slate-50">
+                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", STATUS_STYLE[l.status] ?? "bg-slate-100")}>{l.status}</span>
+                      <span className="hidden w-32 shrink-0 truncate rounded bg-slate-100 px-2 py-0.5 text-center text-[11px] text-slate-600 sm:inline">{KIND_LABELS[l.kind] ?? l.kind}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{l.subject}</span>
+                        <span className="block truncate text-xs text-muted-foreground">To {l.to}</span>
+                      </span>
+                      <span className="shrink-0 text-xs text-muted-foreground">{formatRelative(l.createdAt)}</span>
+                    </button>
+                    {openLog === l.id && (
+                      <div className="border-t bg-slate-50/70 px-5 py-4">
+                        <p className="mb-1 text-xs font-medium text-muted-foreground">To: {l.to}</p>
+                        <p className="mb-2 text-xs font-medium text-muted-foreground">Subject: {l.subject}</p>
+                        {l.error && <p className="mb-2 text-xs text-rose-600">Error: {l.error}</p>}
+                        <pre className="whitespace-pre-wrap rounded-lg border bg-white p-3 font-sans text-sm text-slate-700">{l.body}</pre>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}

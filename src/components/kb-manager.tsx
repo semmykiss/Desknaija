@@ -1,0 +1,205 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
+import { api } from "@/lib/api-client";
+import { cn, formatRelative } from "@/lib/utils";
+import { Plus, Trash2, Loader2, BookOpen, Eye, Pencil, Save, Globe, FileText, Search } from "lucide-react";
+
+type Article = {
+  id: string; title: string; slug: string; body: string; category: string | null;
+  published: boolean; viewCount: number; updatedAt: string;
+};
+
+const CATEGORIES = ["Getting Started", "Billing", "Account", "Technical", "Orders & Delivery", "Policies", "FAQ"];
+
+function ArticleForm({
+  initial, onSaved, onCancel,
+}: {
+  initial?: Article;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
+  const [form, setForm] = useState({
+    title: initial?.title ?? "",
+    category: initial?.category ?? "",
+    body: initial?.body ?? "",
+    published: initial?.published ?? false,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      if (initial) await api(`/api/manage/kb-articles/${initial.id}`, { method: "PATCH", body: form });
+      else await api("/api/manage/kb-articles", { method: "POST", body: form });
+      onSaved();
+    } catch (e: any) {
+      setError(e.message ?? "Could not save article");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-[1fr_14rem]">
+        <div className="space-y-1.5">
+          <Label>Title</Label>
+          <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. How to reset your password" required />
+        </div>
+        <div className="space-y-1.5">
+          <Label>Category</Label>
+          <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="h-10">
+            <option value="">No category</option>
+            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </Select>
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label>Article body</Label>
+        <textarea
+          value={form.body}
+          onChange={(e) => setForm({ ...form, body: e.target.value })}
+          rows={12}
+          placeholder={"Write clear steps. Blank lines separate paragraphs.\n\n1. First step\n2. Second step"}
+          className="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm leading-relaxed"
+          required
+        />
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={form.published} onChange={(e) => setForm({ ...form, published: e.target.checked })} className="h-4 w-4 accent-indigo-600" />
+        Published — visible to customers in the help centre
+      </label>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" className="gradient-brand" disabled={busy}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save article
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function KbManager({ articles }: { articles: Article[] }) {
+  const router = useRouter();
+  const [mode, setMode] = useState<"none" | "new" | string>("none");
+  const [busy, setBusy] = useState("");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("all");
+
+  const categories = [...new Set(articles.map((a) => a.category).filter(Boolean))] as string[];
+  const filtered = articles.filter((a) => {
+    if (category !== "all" && a.category !== category) return false;
+    if (query.trim() && !`${a.title} ${a.body}`.toLowerCase().includes(query.toLowerCase())) return false;
+    return true;
+  });
+
+  async function togglePublish(a: Article) {
+    setBusy(a.id);
+    try {
+      await api(`/api/manage/kb-articles/${a.id}`, { method: "PATCH", body: { published: !a.published } });
+      router.refresh();
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function remove(id: string) {
+    if (!confirm("Delete this article? This cannot be undone.")) return;
+    setBusy(id);
+    try {
+      await api(`/api/manage/kb-articles/${id}`, { method: "DELETE" });
+      router.refresh();
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">Knowledge Base</h2>
+          <p className="mt-1 text-muted-foreground">Help articles customers can browse and search in the portal.</p>
+        </div>
+        {mode !== "new" && (
+          <Button className="gradient-brand self-start" onClick={() => setMode("new")}><Plus className="h-4 w-4" /> New article</Button>
+        )}
+      </div>
+
+      {mode === "new" && (
+        <Card className="border-primary/30">
+          <CardHeader><CardTitle className="text-base">New article</CardTitle></CardHeader>
+          <CardContent>
+            <ArticleForm onSaved={() => { setMode("none"); router.refresh(); }} onCancel={() => setMode("none")} />
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[14rem] flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search articles…" className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm" />
+        </div>
+        <button onClick={() => setCategory("all")} className={cn("rounded-full px-3 py-1 text-xs font-medium", category === "all" ? "bg-primary text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200")}>All ({articles.length})</button>
+        {categories.map((c) => (
+          <button key={c} onClick={() => setCategory(c)} className={cn("rounded-full px-3 py-1 text-xs font-medium", category === c ? "bg-primary text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200")}>{c}</button>
+        ))}
+      </div>
+
+      {filtered.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 p-14 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-100"><BookOpen className="h-6 w-6 text-slate-400" /></div>
+            <p className="font-medium">{articles.length === 0 ? "No articles yet" : "No articles match your filter"}</p>
+            <p className="max-w-sm text-sm text-muted-foreground">{articles.length === 0 ? "Write your first help article — it will appear in the customer portal once published." : "Try a different search or category."}</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {filtered.map((a) => (
+            <Card key={a.id}>
+              <CardContent className="p-5">
+                {mode === a.id ? (
+                  <ArticleForm initial={a} onSaved={() => { setMode("none"); router.refresh(); }} onCancel={() => setMode("none")} />
+                ) : (
+                  <>
+                    <div className="mb-2 flex flex-wrap items-center gap-2">
+                      {a.category && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">{a.category}</span>}
+                      <button onClick={() => togglePublish(a)} disabled={busy === a.id} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition", a.published ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" : "bg-amber-100 text-amber-700 hover:bg-amber-200")} title="Click to toggle">
+                        {a.published ? <Globe className="h-3 w-3" /> : <FileText className="h-3 w-3" />} {a.published ? "Published" : "Draft"}
+                      </button>
+                    </div>
+                    <h3 className="font-semibold">{a.title}</h3>
+                    <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-sm text-muted-foreground">{a.body}</p>
+                    <div className="mt-3 flex items-center gap-4 text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1"><Eye className="h-3 w-3" /> {a.viewCount} views</span>
+                      <span>Updated {formatRelative(a.updatedAt)}</span>
+                      <div className="ml-auto flex items-center gap-1">
+                        {a.published && (
+                          <a href={`/portal/kb/${a.slug}`} target="_blank" rel="noreferrer" className="rounded-md p-1.5 hover:bg-slate-100 hover:text-foreground" title="Preview in portal"><Globe className="h-3.5 w-3.5" /></a>
+                        )}
+                        <button onClick={() => setMode(a.id)} className="rounded-md p-1.5 hover:bg-slate-100 hover:text-foreground" title="Edit"><Pencil className="h-3.5 w-3.5" /></button>
+                        <button onClick={() => remove(a.id)} disabled={busy === a.id} className="rounded-md p-1.5 hover:bg-rose-50 hover:text-rose-600" title="Delete"><Trash2 className="h-3.5 w-3.5" /></button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

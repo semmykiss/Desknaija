@@ -1,0 +1,428 @@
+import {
+  pgTable,
+  uuid,
+  text,
+  varchar,
+  boolean,
+  timestamp,
+  integer,
+  jsonb,
+  index,
+  uniqueIndex,
+  primaryKey,
+  pgEnum,
+} from "drizzle-orm/pg-core";
+
+// --------------------------- Enums ---------------------------------------
+export const userRoleEnum = pgEnum("user_role", ["owner", "admin", "agent", "customer"]);
+export const ticketStatusEnum = pgEnum("ticket_status", ["open", "pending", "resolved", "closed"]);
+export const ticketPriorityEnum = pgEnum("ticket_priority", ["low", "medium", "high", "urgent"]);
+export const ticketChannelEnum = pgEnum("ticket_channel", ["email", "portal", "chat", "call", "whatsapp", "api"]);
+export const messageAuthorEnum = pgEnum("message_author", ["agent", "customer", "system"]);
+export const slaStatusEnum = pgEnum("sla_status", ["on_track", "at_risk", "breached", "met"]);
+
+export const TICKET_TYPES = ["question", "incident", "problem", "feature"] as const;
+export type TicketType = (typeof TICKET_TYPES)[number];
+
+// --------------------------- Tenants -------------------------------------
+export const tenants = pgTable("tenants", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: varchar("name", { length: 200 }).notNull(),
+  slug: varchar("slug", { length: 100 }).notNull().unique(),
+  domain: varchar("domain", { length: 200 }),
+  plan: varchar("plan", { length: 50 }).default("free").notNull(),
+  settings: jsonb("settings").$type<Record<string, unknown>>().default({}).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+// --------------------------- Users ---------------------------------------
+export const users = pgTable("users", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 200 }).notNull(),
+  email: varchar("email", { length: 320 }).notNull(),
+  passwordHash: text("password_hash"),
+  role: userRoleEnum("role").default("customer").notNull(),
+  title: varchar("title", { length: 150 }),
+  availability: varchar("availability", { length: 20 }).default("online").notNull(),
+  avatarUrl: text("avatar_url"),
+  emailVerified: timestamp("email_verified", { withTimezone: true }),
+  twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("users_tenant_email_idx").on(t.tenantId, t.email),
+  index("users_tenant_idx").on(t.tenantId),
+]);
+
+// One-time tokens for agent invitations and password resets
+export const inviteTokens = pgTable("invite_tokens", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  email: varchar("email", { length: 320 }).notNull(),
+  name: varchar("name", { length: 200 }),
+  role: userRoleEnum("role").default("agent").notNull(),
+  token: varchar("token", { length: 128 }).notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  token: varchar("token", { length: 128 }).notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+// --------------------------- Teams --------------------------------------
+export const teams = pgTable("teams", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  description: text("description"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("teams_tenant_idx").on(t.tenantId)]);
+
+export const teamMembers = pgTable("team_members", {
+  teamId: uuid("team_id").references(() => teams.id, { onDelete: "cascade" }).notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+}, (t) => [primaryKey({ columns: [t.teamId, t.userId] })]);
+
+// --------------------------- Customers ----------------------------------
+export const customers = pgTable("customers", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  email: varchar("email", { length: 320 }),
+  phone: varchar("phone", { length: 50 }),
+  company: varchar("company", { length: 200 }),
+  avatarUrl: text("avatar_url"),
+  locale: varchar("locale", { length: 20 }).default("en").notNull(),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("customers_tenant_idx").on(t.tenantId),
+  uniqueIndex("customers_tenant_email_idx").on(t.tenantId, t.email),
+]);
+
+// --------------------------- Tickets -------------------------------------
+export const tickets = pgTable("tickets", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  number: integer("number").notNull(),
+  subject: varchar("subject", { length: 300 }).notNull(),
+  status: ticketStatusEnum("status").default("open").notNull(),
+  priority: ticketPriorityEnum("priority").default("medium").notNull(),
+  type: varchar("type", { length: 20 }).default("question").notNull(),
+  category: varchar("category", { length: 100 }),
+  channel: ticketChannelEnum("channel").default("portal").notNull(),
+  customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+  assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+  teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }),
+  slaPolicyId: uuid("sla_policy_id").references(() => slaPolicies.id, { onDelete: "set null" }),
+  firstResponseAt: timestamp("first_response_at", { withTimezone: true }),
+  firstResponseDueAt: timestamp("first_response_due_at", { withTimezone: true }),
+  pendingAt: timestamp("pending_at", { withTimezone: true }),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  dueAt: timestamp("due_at", { withTimezone: true }),
+  slaStatus: slaStatusEnum("sla_status").default("on_track").notNull(),
+  satisfactionScore: integer("satisfaction_score"),
+  csatComment: text("csat_comment"),
+  csatToken: varchar("csat_token", { length: 64 }),
+  csatSentAt: timestamp("csat_sent_at", { withTimezone: true }),
+  portalToken: varchar("portal_token", { length: 64 }),
+  reopenedCount: integer("reopened_count").default(0).notNull(),
+  followers: jsonb("followers").$type<string[]>().default([]).notNull(),
+  customFields: jsonb("custom_fields").$type<Record<string, unknown>>().default({}).notNull(),
+  tags: text("tags").array().default([]).notNull(),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("tickets_tenant_idx").on(t.tenantId),
+  index("tickets_tenant_status_idx").on(t.tenantId, t.status),
+  index("tickets_tenant_assignee_idx").on(t.tenantId, t.assigneeId),
+  uniqueIndex("tickets_tenant_number_idx").on(t.tenantId, t.number),
+]);
+
+// --------------------------- Messages ------------------------------------
+export const messages = pgTable("messages", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "cascade" }).notNull(),
+  authorType: messageAuthorEnum("author_type").notNull(),
+  authorId: uuid("author_id"),
+  authorName: varchar("author_name", { length: 200 }).notNull(),
+  body: text("body").notNull(),
+  isInternal: boolean("is_internal").default(false).notNull(),
+  attachments: jsonb("attachments").$type<Array<{ name: string; url: string; size: number }>>().default([]).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("messages_ticket_idx").on(t.ticketId)]);
+
+// --------------------------- Ticket events (change history) --------------
+export const ticketEvents = pgTable("ticket_events", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "cascade" }).notNull(),
+  type: varchar("type", { length: 50 }).notNull(),
+  actorId: uuid("actor_id"),
+  actorName: varchar("actor_name", { length: 200 }),
+  message: text("message").notNull(),
+  meta: jsonb("meta").$type<Record<string, unknown>>().default({}).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("ticket_events_ticket_idx").on(t.ticketId)]);
+
+// --------------------------- Tags ----------------------------------------
+export const tags = pgTable("tags", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 100 }).notNull(),
+  color: varchar("color", { length: 20 }).default("#6366f1").notNull(),
+}, (t) => [uniqueIndex("tags_tenant_name_idx").on(t.tenantId, t.name)]);
+
+// --------------------------- Canned replies & macros ---------------------
+export const cannedReplies = pgTable("canned_replies", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  title: varchar("title", { length: 200 }).notNull(),
+  shortcut: varchar("shortcut", { length: 50 }),
+  category: varchar("category", { length: 100 }),
+  body: text("body").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("canned_tenant_idx").on(t.tenantId)]);
+
+export type MacroAction =
+  | { type: "set_status"; value: string }
+  | { type: "set_priority"; value: string }
+  | { type: "set_type"; value: string }
+  | { type: "add_tag"; value: string }
+  | { type: "assign_me" }
+  | { type: "assign_user"; value: string }
+  | { type: "reply"; value: string };
+
+export const macros = pgTable("macros", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  description: varchar("description", { length: 300 }),
+  body: text("body").default("").notNull(),
+  actions: jsonb("actions").$type<MacroAction[]>().default([]).notNull(),
+  useCount: integer("use_count").default(0).notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("macros_tenant_idx").on(t.tenantId)]);
+
+// --------------------------- SLA Policies --------------------------------
+export const slaPolicies = pgTable("sla_policies", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  description: varchar("description", { length: 300 }),
+  firstResponseMinutes: integer("first_response_minutes").default(60).notNull(),
+  resolutionMinutes: integer("resolution_minutes").default(1440).notNull(),
+  /** Per-priority overrides: { urgent: { fr: 15, res: 240 }, ... } */
+  targets: jsonb("targets").$type<Record<string, { fr: number; res: number }>>().default({}).notNull(),
+  businessHoursOnly: boolean("business_hours_only").default(true).notNull(),
+  pauseOnPending: boolean("pause_on_pending").default(true).notNull(),
+  isDefault: boolean("is_default").default(false).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("sla_tenant_idx").on(t.tenantId)]);
+
+// --------------------------- Automation rules ----------------------------
+export type AutomationCondition = {
+  field: "priority" | "channel" | "subject" | "body" | "type" | "customerCompany" | "tag" | "customerEmailDomain";
+  op: "is" | "is_not" | "contains" | "not_contains" | "in";
+  value: string;
+};
+
+export type AutomationAction =
+  | { type: "assign_least_loaded"; value?: string } // optional teamId
+  | { type: "assign_user"; value: string }
+  | { type: "assign_team"; value: string }
+  | { type: "set_priority"; value: string }
+  | { type: "set_status"; value: string }
+  | { type: "add_tag"; value: string }
+  | { type: "set_type"; value: string }
+  | { type: "notify_team"; value?: string }
+  | { type: "auto_reply"; value: string };
+
+export const automationRules = pgTable("automation_rules", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  description: varchar("description", { length: 300 }),
+  event: varchar("event", { length: 50 }).default("ticket.created").notNull(),
+  conditions: jsonb("conditions").$type<AutomationCondition[]>().default([]).notNull(),
+  actions: jsonb("actions").$type<AutomationAction[]>().default([]).notNull(),
+  active: boolean("active").default(true).notNull(),
+  position: integer("position").default(0).notNull(),
+  runCount: integer("run_count").default(0).notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("automation_tenant_idx").on(t.tenantId)]);
+
+// --------------------------- Live Chat -----------------------------------
+export const chatVisitors = pgTable("chat_visitors", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  sessionId: varchar("session_id", { length: 128 }).notNull().unique(),
+  name: varchar("name", { length: 200 }),
+  email: varchar("email", { length: 320 }),
+  phone: varchar("phone", { length: 50 }),
+  company: varchar("company", { length: 200 }),
+  country: varchar("country", { length: 100 }),
+  city: varchar("city", { length: 100 }),
+  device: varchar("device", { length: 100 }),
+  browser: varchar("browser", { length: 100 }),
+  ipAddress: varchar("ip_address", { length: 50 }),
+  userAgent: text("user_agent"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).defaultNow().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("chat_visitors_tenant_idx").on(t.tenantId),
+  index("chat_visitors_session_idx").on(t.sessionId),
+]);
+
+export const chatConversations = pgTable("chat_conversations", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  visitorId: uuid("visitor_id").references(() => chatVisitors.id, { onDelete: "cascade" }).notNull(),
+  ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
+  assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+  status: varchar("status", { length: 20 }).default("open").notNull(), // open, pending, resolved, closed
+  subject: varchar("subject", { length: 300 }),
+  unreadCount: integer("unread_count").default(0).notNull(),
+  // Offline messaging: true when the visitor left a message outside business/agent hours
+  offline: boolean("offline").default(false).notNull(),
+  // Chat CSAT (SalesIQ-style feedback after resolution)
+  csatRating: integer("csat_rating"),
+  csatComment: text("csat_comment"),
+  csatAt: timestamp("csat_at", { withTimezone: true }),
+  lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("chat_conversations_tenant_idx").on(t.tenantId),
+  index("chat_conversations_visitor_idx").on(t.visitorId),
+  index("chat_conversations_assignee_idx").on(t.assigneeId),
+  index("chat_conversations_status_idx").on(t.status),
+]);
+
+export const chatMessages = pgTable("chat_messages", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  conversationId: uuid("conversation_id").references(() => chatConversations.id, { onDelete: "cascade" }).notNull(),
+  authorType: messageAuthorEnum("author_type").notNull(), // agent | customer | system
+  authorId: uuid("author_id"),
+  authorName: varchar("author_name", { length: 200 }).notNull(),
+  body: text("body").notNull(),
+  isInternal: boolean("is_internal").default(false).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("chat_messages_conversation_idx").on(t.conversationId),
+  index("chat_messages_tenant_idx").on(t.tenantId),
+]);
+
+// --------------------------- Saved ticket views --------------------------
+export const savedViews = pgTable("saved_views", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 150 }).notNull(),
+  filters: jsonb("filters").$type<Record<string, string>>().default({}).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("saved_views_tenant_idx").on(t.tenantId)]);
+
+// --------------------------- Knowledge Base ------------------------------
+export const kbArticles = pgTable("kb_articles", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  title: varchar("title", { length: 300 }).notNull(),
+  slug: varchar("slug", { length: 300 }).notNull(),
+  body: text("body").notNull(),
+  category: varchar("category", { length: 200 }),
+  published: boolean("published").default(false).notNull(),
+  viewCount: integer("view_count").default(0).notNull(),
+  authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("kb_tenant_idx").on(t.tenantId),
+  uniqueIndex("kb_tenant_slug_idx").on(t.tenantId, t.slug),
+]);
+
+// --------------------------- Notifications -------------------------------
+export const notifications = pgTable("notifications", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  title: varchar("title", { length: 300 }).notNull(),
+  body: text("body"),
+  type: varchar("type", { length: 50 }).default("ticket").notNull(),
+  read: boolean("read").default(false).notNull(),
+  link: text("link"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("notifications_user_idx").on(t.userId)]);
+
+// --------------------------- Audit Log -----------------------------------
+export const auditLogs = pgTable("audit_logs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  actorId: uuid("actor_id"),
+  actorName: varchar("actor_name", { length: 200 }),
+  action: varchar("action", { length: 100 }).notNull(),
+  entityType: varchar("entity_type", { length: 100 }).notNull(),
+  entityId: uuid("entity_id"),
+  details: jsonb("details").$type<Record<string, unknown>>().default({}).notNull(),
+  ipAddress: varchar("ip_address", { length: 50 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("audit_tenant_idx").on(t.tenantId)]);
+
+// --------------------------- Email outbox --------------------------------
+// Every outbound email is recorded; with a placeholder Resend key it is logged
+// as "stub" so the team can preview what would have been sent.
+export const emailLog = pgTable("email_log", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  to: varchar("to", { length: 320 }).notNull(),
+  subject: varchar("subject", { length: 400 }).notNull(),
+  body: text("body").notNull(),
+  kind: varchar("kind", { length: 50 }).default("notification").notNull(),
+  status: varchar("status", { length: 20 }).default("stub").notNull(),
+  error: text("error"),
+  ticketId: uuid("ticket_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("email_log_tenant_idx").on(t.tenantId)]);
+
+export type Tenant = typeof tenants.$inferSelect;
+export type NewTenant = typeof tenants.$inferInsert;
+export type User = typeof users.$inferSelect;
+export type Ticket = typeof tickets.$inferSelect;
+export type NewTicket = typeof tickets.$inferInsert;
+export type Message = typeof messages.$inferSelect;
+export type Customer = typeof customers.$inferSelect;
+export type TicketEvent = typeof ticketEvents.$inferSelect;
+export type SlaPolicy = typeof slaPolicies.$inferSelect;
+export type AutomationRule = typeof automationRules.$inferSelect;
+export type CannedReply = typeof cannedReplies.$inferSelect;
+export type Macro = typeof macros.$inferSelect;
+export type KbArticle = typeof kbArticles.$inferSelect;
+export type ChatVisitor = typeof chatVisitors.$inferSelect;
+export type NewChatVisitor = typeof chatVisitors.$inferInsert;
+export type ChatConversation = typeof chatConversations.$inferSelect;
+export type NewChatConversation = typeof chatConversations.$inferInsert;
+export type ChatMessage = typeof chatMessages.$inferSelect;
+export type NewChatMessage = typeof chatMessages.$inferInsert;
