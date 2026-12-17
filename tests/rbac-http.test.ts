@@ -9,79 +9,10 @@
  * each role/scope, including refused cases and cross-tenant attempts.
  */
 import { describe, expect, it, beforeAll } from "vitest";
+import { Client } from "./http-client";
 
-const BASE = process.env.RBAC_BASE_URL || "http://localhost:3000";
 const PASSWORD = "password123!";
 const run = process.env.RBAC_E2E === "1" ? describe : describe.skip;
-
-class Client {
-  cookies = new Map<string, string>();
-  label: string;
-  constructor(label: string) {
-    this.label = label;
-  }
-  private store(res: Response) {
-    const list = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
-    for (const c of list) {
-      const [pair] = c.split(";");
-      const i = pair.indexOf("=");
-      if (i > -1) this.cookies.set(pair.slice(0, i), pair.slice(i + 1));
-    }
-  }
-  private cookieHeader() {
-    return [...this.cookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
-  }
-  async raw(path: string, opts: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) {
-    const headers: Record<string, string> = { ...(opts.headers ?? {}) };
-    const cookie = this.cookieHeader();
-    if (cookie) headers.cookie = cookie;
-    let body: BodyInit | undefined;
-    if (opts.body !== undefined) {
-      headers["content-type"] = "application/json";
-      body = JSON.stringify(opts.body);
-    }
-    const res = await fetch(BASE + path, { method: opts.method ?? "GET", headers, body, redirect: "manual" });
-    this.store(res);
-    const text = await res.text();
-    let json: any = null;
-    try {
-      json = text ? JSON.parse(text) : null;
-    } catch {
-      json = { raw: text.slice(0, 300) };
-    }
-    return { status: res.status, body: json };
-  }
-  get(path: string) {
-    return this.raw(path);
-  }
-  post(path: string, body?: unknown) {
-    return this.raw(path, { method: "POST", body: body ?? {} });
-  }
-  patch(path: string, body: unknown) {
-    return this.raw(path, { method: "PATCH", body });
-  }
-  put(path: string, body: unknown) {
-    return this.raw(path, { method: "PUT", body });
-  }
-  del(path: string) {
-    return this.raw(path, { method: "DELETE" });
-  }
-  async login(email: string, password = PASSWORD) {
-    const csrf = await this.get("/api/auth/csrf");
-    const form = new URLSearchParams({ csrfToken: csrf.body.csrfToken, email, password });
-    const res = await fetch(BASE + "/api/auth/callback/credentials", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", cookie: this.cookieHeader() },
-      body: form,
-      redirect: "manual",
-    });
-    this.store(res);
-    // Verify the session is real.
-    const session = await this.get("/api/auth/session");
-    if (!session.body?.user?.email) throw new Error(`Login failed for ${email}: ${JSON.stringify(session.body)}`);
-    return session.body;
-  }
-}
 
 const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
 const email = (name: string) => `${name}.${suffix}@example.test`;
@@ -95,7 +26,7 @@ async function invite(owner: Client, input: { name: string; email: string; roleK
   const client = new Client(input.name);
   const accept = await client.post(`/api/invite/${token}`, { name: input.name, password: PASSWORD });
   if (accept.status !== 201) throw new Error(`Invite accept failed (${accept.status}): ${JSON.stringify(accept.body)}`);
-  const session = await client.login(input.email);
+  const session = await client.login(input.email, PASSWORD);
   return { client, userId: session.user.id as string };
 }
 
@@ -105,7 +36,7 @@ run("Phase 0 RBAC HTTP matrix (live server)", () => {
     S.ownerA = new Client("ownerA");
     const signupA = await S.ownerA.post("/api/auth/signup", { company: `Naija Support ${suffix}`, name: "Owner A", email: email("owner-a"), password: PASSWORD });
     expect(signupA.status).toBe(201);
-    await S.ownerA.login(email("owner-a"));
+    await S.ownerA.login(email("owner-a"), PASSWORD);
     S.ownerAId = (await S.ownerA.get("/api/auth/session")).body.user.id;
 
     const depts = await S.ownerA.get("/api/org/departments");
@@ -153,7 +84,7 @@ run("Phase 0 RBAC HTTP matrix (live server)", () => {
     S.ownerB = new Client("ownerB");
     const signupB = await S.ownerB.post("/api/auth/signup", { company: `Other Workspace ${suffix}`, name: "Owner B", email: email("owner-b"), password: PASSWORD });
     expect(signupB.status).toBe(201);
-    await S.ownerB.login(email("owner-b"));
+    await S.ownerB.login(email("owner-b"), PASSWORD);
     S.ownerBId = (await S.ownerB.get("/api/auth/session")).body.user.id;
     S.deptB = (await S.ownerB.get("/api/org/departments")).body.departments[0].department.id;
 
@@ -321,7 +252,7 @@ run("Phase 0 RBAC HTTP matrix (live server)", () => {
     expect((await S.temp.get("/api/tickets")).status).toBe(401);
     // Deactivated users cannot sign in again.
     const relogin = new Client("temp-relogin");
-    await expect(relogin.login(email("temp"))).rejects.toThrow();
+    await expect(relogin.login(email("temp"), PASSWORD)).rejects.toThrow();
     // Owner can reactivate; access is restored.
     expect((await S.ownerA.patch(`/api/agents/${S.tempId}`, { isActive: true })).status).toBe(200);
     expect((await S.temp.get("/api/tickets")).status).toBe(200);

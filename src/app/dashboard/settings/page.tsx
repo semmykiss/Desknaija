@@ -4,6 +4,7 @@ import { tenants, tags, emailLog, users } from "@/lib/db/schema";
 import { and, desc, eq } from "drizzle-orm";
 import { getSettings } from "@/lib/settings";
 import { hasPermission, hasTenantScope } from "@/lib/authz/policy";
+import { isFeatureEnabled } from "@/lib/features";
 import { SettingsManager } from "@/components/settings-manager";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,8 @@ export default async function SettingsPage() {
     <SettingsManager
       isAdmin={canManageSettings}
       tenant={{ name: tenant?.name ?? "", slug: tenant?.slug ?? "", plan: tenant?.plan ?? "free", portal: settings.portal ?? {} }}
+      sla={settings.sla}
+      slaMonitorEnabled={isFeatureEnabled("slaMonitor", tenant?.settings)}
       profile={{ name: me?.name ?? "", email: me?.email ?? "", title: me?.title ?? "", role: me?.role ?? actor.legacyRole }}
       tags={tagRows.map((t) => ({ id: t.id, name: t.name, color: t.color }))}
       emailLog={logRows.map((l) => ({

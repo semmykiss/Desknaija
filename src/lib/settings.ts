@@ -8,10 +8,26 @@ export type BusinessHours = {
 
 export type Holiday = { date: string; name: string };
 
+export type SlaMonitorSettings = {
+  /** Send in-app warnings/breach notifications at all (Phase 1a). */
+  warningsEnabled?: boolean;
+  /** Fire the at-risk warning when this fraction of the SLA window remains (0–1). */
+  atRiskPercent?: number;
+  /** On breach, also notify users with tenant-scoped ticket.assign (managers/admins). */
+  escalateToManagers?: boolean;
+};
+
 export type TenantSettings = {
   businessHours?: BusinessHours;
   holidays?: Holiday[];
   portal?: { welcome?: string; supportEmail?: string };
+  sla?: SlaMonitorSettings;
+};
+
+export const DEFAULT_SLA_MONITOR: Required<SlaMonitorSettings> = {
+  warningsEnabled: true,
+  atRiskPercent: 0.25,
+  escalateToManagers: true,
 };
 
 export const DEFAULT_BUSINESS_HOURS: BusinessHours = {
@@ -34,12 +50,25 @@ export const NIGERIAN_HOLIDAYS_2026: Holiday[] = [
   { date: "2026-12-26", name: "Boxing Day" },
 ];
 
-export function getSettings(raw: unknown): TenantSettings & { businessHours: BusinessHours; holidays: Holiday[] } {
+export function getSettings(raw: unknown): TenantSettings & {
+  businessHours: BusinessHours;
+  holidays: Holiday[];
+  sla: Required<SlaMonitorSettings>;
+} {
   const s = (raw ?? {}) as TenantSettings;
+  const slaRaw = s.sla ?? {};
+  const pct = typeof slaRaw.atRiskPercent === "number" && slaRaw.atRiskPercent > 0 && slaRaw.atRiskPercent <= 1
+    ? slaRaw.atRiskPercent
+    : DEFAULT_SLA_MONITOR.atRiskPercent;
   return {
     ...s,
     businessHours: s.businessHours ?? DEFAULT_BUSINESS_HOURS,
     holidays: s.holidays ?? NIGERIAN_HOLIDAYS_2026,
+    sla: {
+      warningsEnabled: slaRaw.warningsEnabled ?? DEFAULT_SLA_MONITOR.warningsEnabled,
+      atRiskPercent: pct,
+      escalateToManagers: slaRaw.escalateToManagers ?? DEFAULT_SLA_MONITOR.escalateToManagers,
+    },
   };
 }
 

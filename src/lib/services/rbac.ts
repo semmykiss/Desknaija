@@ -636,6 +636,31 @@ export async function listAssignments(tenantId: string, actor?: Actor) {
   return rows;
 }
 
+/**
+ * Active users of the tenant whose role assignments grant `permission` at
+ * TENANT scope (the "manager tier": tenant admins, tenant-scoped department
+ * managers, auditors, …). Used for SLA escalation and other tenant-wide
+ * announcements.
+ */
+export async function tenantScopedUserIds(tenantId: string, permission: PermissionCode): Promise<string[]> {
+  const rows = await db
+    .select({ userId: roleAssignments.userId })
+    .from(roleAssignments)
+    .innerJoin(roles, eq(roles.id, roleAssignments.roleId))
+    .innerJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
+    .innerJoin(users, eq(users.id, roleAssignments.userId))
+    .where(
+      and(
+        eq(roleAssignments.tenantId, tenantId),
+        eq(roleAssignments.isActive, true),
+        eq(roles.isActive, true),
+        eq(roleAssignments.scopeType, "tenant"),
+        eq(rolePermissions.permissionCode, permission)
+      )
+    );
+  return [...new Set(rows.map((r) => r.userId))];
+}
+
 export async function createRole(
   actor: Actor,
   input: { key?: string; name: string; description?: string | null; permissions: string[] }

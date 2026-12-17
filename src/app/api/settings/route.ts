@@ -21,6 +21,14 @@ const schema = z.object({
   portal: z
     .object({ welcome: z.string().max(500).optional(), supportEmail: z.string().email().optional().or(z.literal("")) })
     .optional(),
+  /** Phase 1a: SLA monitor behaviour. */
+  sla: z
+    .object({
+      warningsEnabled: z.boolean().optional(),
+      atRiskPercent: z.number().min(0.05).max(1).optional(),
+      escalateToManagers: z.boolean().optional(),
+    })
+    .optional(),
   /** Per-tenant feature flags (kill switches). */
   features: z.record(z.boolean()).optional(),
 });
@@ -37,7 +45,7 @@ export async function PATCH(req: Request) {
   if (!tenant) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
 
   const current = getSettings(tenant.settings);
-  const { name, businessHours, holidays, portal, features } = parsed.data;
+  const { name, businessHours, holidays, portal, sla, features } = parsed.data;
 
   let nextFeatures = { ...((tenant.settings as any)?.features ?? {}) };
   if (features) {
@@ -52,6 +60,7 @@ export async function PATCH(req: Request) {
     ...(businessHours ? { businessHours } : {}),
     ...(holidays ? { holidays } : {}),
     ...(portal ? { portal: { ...current.portal, ...portal } } : {}),
+    ...(sla ? { sla: { ...current.sla, ...sla } } : {}),
     ...(features ? { features: nextFeatures } : {}),
   };
 
@@ -67,7 +76,7 @@ export async function PATCH(req: Request) {
     action: features ? "settings.features.updated" : "settings.updated",
     entityType: "tenant",
     entityId: tenant.id,
-    details: { name: name ?? undefined, features: features ?? undefined, businessHoursChanged: Boolean(businessHours), holidaysChanged: Boolean(holidays), portalChanged: Boolean(portal) },
+    details: { name: name ?? undefined, features: features ?? undefined, businessHoursChanged: Boolean(businessHours), holidaysChanged: Boolean(holidays), portalChanged: Boolean(portal), slaChanged: Boolean(sla) },
   });
 
   return NextResponse.json({ ok: true, features: nextFeatures });

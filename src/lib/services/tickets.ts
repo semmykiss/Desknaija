@@ -23,7 +23,7 @@ import { visibleTicketSql } from "@/lib/authz/scope";
 import { getDefaultDepartment } from "./rbac";
 import { calculateSla, effectiveSlaStatus } from "./sla";
 import { getSettings } from "@/lib/settings";
-import { addTicketEvent, notifyUsers, notifyAgents, getAgentIds } from "./events";
+import { addTicketEvent, notifyUsers } from "./events";
 import { sendEmail, appUrl } from "./email";
 import { runAutomations } from "./automation";
 import { PRIORITY_LABELS, STATUS_LABELS, CHANNEL_LABELS, TICKET_TYPE_LABELS } from "@/lib/utils";
@@ -588,31 +588,18 @@ async function sendCsatSurvey(tenantId: string, ticket: Ticket, customersArr: Cu
 
 export async function refreshStoredSla(ticket: Ticket): Promise<Ticket> {
   const status = effectiveSlaStatus(ticket);
+  let current = ticket;
   if (status !== ticket.slaStatus && status !== "met") {
     const [updated] = await db.update(tickets).set({ slaStatus: status }).where(eq(tickets.id, ticket.id)).returning();
-    if (status === "breached" && ticket.status !== "resolved" && ticket.status !== "closed") {
-      await addTicketEvent({
-        tenantId: ticket.tenantId,
-        ticketId: ticket.id,
-        type: "sla",
-        actorName: "SLA monitor",
-        message: "SLA breached — the response or resolution deadline has passed",
-      });
-      const targets = ticket.assigneeId ? [ticket.assigneeId, ...(ticket.followers ?? [])] : await getAgentIds(ticket.tenantId);
-      await notifyUsers(ticket.tenantId, targets, {
-        title: `SLA breached: #${ticket.number}`,
-        body: ticket.subject,
-        type: "sla",
-        link: `/dashboard/tickets/${ticket.id}`,
-      });
-    }
-    return updated;
-  }
-  if (status === "met" && ticket.slaStatus !== "met") {
+    current = updated ?? ticket;
+  } else if (status === "met" && ticket.slaStatus !== "met") {
     const [updated] = await db.update(tickets).set({ slaStatus: "met" }).where(eq(tickets.id, ticket.id)).returning();
-    return updated;
+    current = updated ?? ticket;
   }
-  return ticket;
+  // Announce due at-risk/breach alerts (idempotent via the sla_alerts ledger).
+  const { fireSlaAlerts } = await import("./sla-monitor");
+  await fireSlaAlerts(ticket.tenantId, current);
+  return current;
 }
 
 /** Re-evaluates stored SLA states for all active tickets (used by cron + analytics). */

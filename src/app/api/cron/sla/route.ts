@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { tenants } from "@/lib/db/schema";
-import { recomputeSlaStatuses } from "@/lib/services/tickets";
+import { runSlaMonitor } from "@/lib/services/sla-monitor";
 import { getApiActor } from "@/lib/authz/http";
 import { hasTenantScope } from "@/lib/authz/policy";
 
 async function run() {
   const rows = await db.select({ id: tenants.id }).from(tenants);
-  const results: Record<string, { updated: number; breached: number }> = {};
+  const results: Record<string, { checked: number; updated: number; breached: number; alertsFired: number; notifications: number }> = {};
   for (const t of rows) {
-    results[t.id] = await recomputeSlaStatuses(t.id);
+    results[t.id] = await runSlaMonitor(t.id);
   }
   return results;
 }

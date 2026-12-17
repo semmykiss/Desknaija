@@ -52,7 +52,7 @@ async function main() {
           welcome: "Welcome to DeskNaija Demo support. Submit a request, track its progress, or browse our help articles below.",
           supportEmail: "support@desknaija.demo",
         },
-        features: { rbacV2: true },
+        features: { rbacV2: true, slaMonitor: true },
       },
     })
     .returning();

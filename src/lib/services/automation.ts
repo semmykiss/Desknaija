@@ -64,9 +64,10 @@ async function leastLoadedAgent(tenantId: string, teamId?: string): Promise<Agen
         from users u
         left join tickets t on t.assignee_id = u.id and t.tenant_id = u.tenant_id
         where u.tenant_id = ${tenantId}
+          and u.is_active = true
           and u.role in ('owner','admin','agent')
           and u.availability <> 'offline'
-          and exists (select 1 from team_members tm where tm.user_id = u.id and tm.team_id = ${teamId})
+          and exists (select 1 from team_members tm where tm.user_id = u.id and tm.team_id = ${teamId} and tm.is_active = true)
         group by u.id, u.name
         order by load asc, u.name asc
         limit 1`)
@@ -75,6 +76,7 @@ async function leastLoadedAgent(tenantId: string, teamId?: string): Promise<Agen
         from users u
         left join tickets t on t.assignee_id = u.id and t.tenant_id = u.tenant_id
         where u.tenant_id = ${tenantId}
+          and u.is_active = true
           and u.role in ('owner','admin','agent')
           and u.availability <> 'offline'
         group by u.id, u.name
@@ -90,10 +92,12 @@ async function leastLoadedAgent(tenantId: string, teamId?: string): Promise<Agen
  * Rules are evaluated in `position` order; every change is recorded on the
  * ticket timeline so agents can see why something happened.
  */
+export type AutomationEvent = "ticket.created" | "sla.at_risk" | "sla.breached";
+
 export async function runAutomations(params: {
   tenantId: string;
   ticket: Ticket;
-  event?: "ticket.created";
+  event?: AutomationEvent;
   ctx: AutomationContext;
   actorId?: string | null;
 }): Promise<Ticket> {
@@ -101,10 +105,20 @@ export async function runAutomations(params: {
   const ticket = params.ticket;
   const event = params.event ?? "ticket.created";
 
+  // Rules are tenant-wide when unscoped, otherwise they only apply inside
+  // their department/group (Phase 0 scope columns).
   const rules = await db
     .select()
     .from(automationRules)
-    .where(and(eq(automationRules.tenantId, tenantId), eq(automationRules.event, event), eq(automationRules.active, true)))
+    .where(
+      and(
+        eq(automationRules.tenantId, tenantId),
+        eq(automationRules.event, event),
+        eq(automationRules.active, true),
+        sql`(${automationRules.departmentId} is null or ${automationRules.departmentId} = ${ticket.departmentId ?? null})`,
+        sql`(${automationRules.groupId} is null or ${automationRules.groupId} = ${ticket.groupId ?? null})`
+      )
+    )
     .orderBy(automationRules.position, automationRules.createdAt);
 
   if (!rules.length) return params.ticket;
@@ -149,15 +163,18 @@ export async function runAutomations(params: {
         case "assign_team": {
           if (!action.value) break;
           const [team] = await db
-            .select({ id: teams.id, name: teams.name })
+            .select({ id: teams.id, name: teams.name, isActive: teams.isActive })
             .from(teams)
             .where(and(eq(teams.id, action.value), eq(teams.tenantId, tenantId)))
             .limit(1);
-          if (team) {
-            current = { ...current, teamId: team.id };
+          if (team && team.isActive !== false) {
+            current = { ...current, teamId: team.id, groupId: team.id };
             changed = true;
             parts.push(`assigned to team ${team.name}`);
-            const members = await db.select({ userId: teamMembers.userId }).from(teamMembers).where(eq(teamMembers.teamId, team.id));
+            const members = await db
+              .select({ userId: teamMembers.userId })
+              .from(teamMembers)
+              .where(and(eq(teamMembers.teamId, team.id), eq(teamMembers.isActive, true)));
             assignmentTargets.push(...members.map((m) => m.userId));
           }
           break;
@@ -266,6 +283,7 @@ export async function runAutomations(params: {
       .set({
         assigneeId: current.assigneeId,
         teamId: current.teamId,
+        groupId: current.groupId,
         priority: current.priority,
         status: current.status,
         type: current.type,
@@ -286,13 +304,16 @@ function actionTypes(actions: AutomationAction[]): string[] {
 
 async function teamOrEveryone(tenantId: string, teamId: string | null): Promise<string[]> {
   if (teamId) {
-    const members = await db.select({ userId: teamMembers.userId }).from(teamMembers).where(eq(teamMembers.teamId, teamId));
+    const members = await db
+      .select({ userId: teamMembers.userId })
+      .from(teamMembers)
+      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.isActive, true)));
     if (members.length) return members.map((m) => m.userId);
   }
   const agents = await db
     .select({ id: users.id })
     .from(users)
-    .where(and(eq(users.tenantId, tenantId), inArray(users.role, ["owner", "admin", "agent"])));
+    .where(and(eq(users.tenantId, tenantId), eq(users.isActive, true), inArray(users.role, ["owner", "admin", "agent"])));
   return agents.map((a) => a.id);
 }
 

@@ -182,6 +182,7 @@ function RuleForm({
   const [conditions, setConditions] = useState<Condition[]>(initial?.conditions?.length ? initial.conditions : [{ field: "subject", op: "contains", value: "" }]);
   const [actions, setActions] = useState<Action[]>(initial?.actions?.length ? initial.actions : [{ type: "assign_least_loaded", value: "" }]);
   const [active, setActive] = useState(initial?.active ?? true);
+  const [event, setEvent] = useState(initial?.event ?? "ticket.created");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -199,7 +200,7 @@ function RuleForm({
     }
     setBusy(true);
     try {
-      const payload = { name, description, event: "ticket.created", conditions: cleanConditions, actions, active, position: initial?.position ?? 0 };
+      const payload = { name, description, event, conditions: cleanConditions, actions, active, position: initial?.position ?? 0 };
       if (initial) await api(`/api/manage/automation-rules/${initial.id}`, { method: "PATCH", body: payload });
       else await api("/api/manage/automation-rules", { method: "POST", body: payload });
       onSaved();
@@ -212,7 +213,7 @@ function RuleForm({
 
   return (
     <form onSubmit={save} className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
         <div className="space-y-1.5">
           <Label>Rule name</Label>
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Route billing issues" required />
@@ -221,10 +222,20 @@ function RuleForm({
           <Label>Description</Label>
           <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this rule does" />
         </div>
+        <div className="space-y-1.5">
+          <Label>Trigger event</Label>
+          <Select value={event} onChange={(e) => setEvent(e.target.value)} className="h-10">
+            <option value="ticket.created">Ticket created</option>
+            <option value="sla.at_risk">SLA at risk</option>
+            <option value="sla.breached">SLA breached</option>
+          </Select>
+        </div>
       </div>
 
       <div className="rounded-lg border bg-white p-3">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">When a ticket is created and…</p>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {event === "ticket.created" ? "When a ticket is created and…" : event === "sla.at_risk" ? "When an SLA warning fires and…" : "When an SLA deadline is breached and…"}
+        </p>
         <div className="space-y-2">
           {conditions.map((c, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">

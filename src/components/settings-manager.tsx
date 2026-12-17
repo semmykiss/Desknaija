@@ -34,13 +34,15 @@ const KIND_LABELS: Record<string, string> = {
 };
 
 export function SettingsManager({
-  isAdmin, tenant, profile, tags, emailLog,
+  isAdmin, tenant, profile, tags, emailLog, sla, slaMonitorEnabled,
 }: {
   isAdmin: boolean;
   tenant: { name: string; slug: string; plan: string; portal: { welcome?: string; supportEmail?: string } };
   profile: { name: string; email: string; title: string; role: string };
   tags: Tag[];
   emailLog: LogItem[];
+  sla?: { warningsEnabled: boolean; atRiskPercent: number; escalateToManagers: boolean };
+  slaMonitorEnabled?: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<string>("profile");
@@ -48,6 +50,12 @@ export function SettingsManager({
 
   // Workspace
   const [workspace, setWorkspace] = useState({ name: tenant.name, welcome: tenant.portal.welcome ?? "", supportEmail: tenant.portal.supportEmail ?? "" });
+  // SLA monitor (Phase 1a)
+  const [slaForm, setSlaForm] = useState({
+    warningsEnabled: sla?.warningsEnabled ?? true,
+    atRiskPercent: Math.round((sla?.atRiskPercent ?? 0.25) * 100),
+    escalateToManagers: sla?.escalateToManagers ?? true,
+  });
   // Profile
   const [prof, setProf] = useState({ name: profile.name, title: profile.title, currentPassword: "", newPassword: "" });
   // Tags
@@ -71,6 +79,29 @@ export function SettingsManager({
         body: { name: workspace.name, portal: { welcome: workspace.welcome, supportEmail: workspace.supportEmail } },
       });
       notify("workspace", "Workspace settings saved.");
+      router.refresh();
+    } catch (e: any) {
+      notify("workspace", e.message ?? "Save failed", false);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveSla(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy("sla");
+    try {
+      await api("/api/settings", {
+        method: "PATCH",
+        body: {
+          sla: {
+            warningsEnabled: slaForm.warningsEnabled,
+            atRiskPercent: Math.min(1, Math.max(0.05, slaForm.atRiskPercent / 100)),
+            escalateToManagers: slaForm.escalateToManagers,
+          },
+        },
+      });
+      notify("workspace", "SLA monitoring settings saved.");
       router.refresh();
     } catch (e: any) {
       notify("workspace", e.message ?? "Save failed", false);
@@ -242,6 +273,65 @@ export function SettingsManager({
               <div className="flex justify-end">
                 <Button type="submit" className="gradient-brand" disabled={busy === "workspace"}>
                   {busy === "workspace" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save workspace
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {tab === "workspace" && isAdmin && (
+        <Card className="max-w-2xl">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2"><Timer className="h-4 w-4" /> SLA monitoring</CardTitle>
+            <CardDescription>
+              Warnings and escalations run from the SLA cron job. Each warning or breach is announced to the
+              assignee and followers exactly once (idempotent via the alert ledger).
+              {!slaMonitorEnabled && (
+                <span className="mt-1 block text-amber-700">
+                  The <code className="rounded bg-amber-100 px-1">slaMonitor</code> feature flag is currently off for this
+                  workspace — alerts will not fire until it is enabled.
+                </span>
+              )}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={saveSla} className="space-y-4">
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={slaForm.warningsEnabled}
+                  onChange={(e) => setSlaForm({ ...slaForm, warningsEnabled: e.target.checked })}
+                />
+                Send SLA warnings and breach alerts
+              </label>
+              <div className="space-y-1.5">
+                <Label htmlFor="sla-risk">At-risk threshold (% of the SLA window remaining)</Label>
+                <Input
+                  id="sla-risk"
+                  type="number"
+                  min={5}
+                  max={100}
+                  value={slaForm.atRiskPercent}
+                  onChange={(e) => setSlaForm({ ...slaForm, atRiskPercent: Number(e.target.value) })}
+                  className="w-32"
+                />
+                <p className="text-xs text-muted-foreground">
+                  The warning fires when this much (or less) of the first-response or resolution window is left. Default 25%.
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={slaForm.escalateToManagers}
+                  onChange={(e) => setSlaForm({ ...slaForm, escalateToManagers: e.target.checked })}
+                />
+                Escalate breaches to managers (everyone with tenant-wide ticket assignment rights)
+              </label>
+              {flashFor("workspace")}
+              <div className="flex justify-end">
+                <Button type="submit" variant="outline" disabled={busy === "sla"}>
+                  {busy === "sla" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save SLA settings
                 </Button>
               </div>
             </form>

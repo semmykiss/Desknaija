@@ -10,12 +10,16 @@
  * path stays intact so a flag can be switched off per tenant as a rollback.
  */
 
-export type FeatureFlag = "rbacV2";
+export type FeatureFlag = "rbacV2" | "slaMonitor";
 
 export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: string }> = {
   rbacV2: {
     env: "FEATURE_RBAC_V2",
     description: "Departments, groups and permission/scope RBAC (Phase 0)",
+  },
+  slaMonitor: {
+    env: "FEATURE_SLA_MONITOR",
+    description: "SLA at-risk warnings, breach escalation and SLA-event automations (Phase 1a)",
   },
 };
 

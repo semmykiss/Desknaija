@@ -290,6 +290,19 @@ export const ticketEvents = pgTable("ticket_events", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("ticket_events_ticket_idx").on(t.ticketId)]);
 
+// --------------------------- SLA alert ledger (Phase 1) -------------------
+// Idempotency ledger: a (ticket_id, kind) pair is only ever announced once.
+export const slaAlerts = pgTable("sla_alerts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "cascade" }).notNull(),
+  kind: varchar("kind", { length: 30 }).notNull(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("sla_alerts_ticket_kind_idx").on(t.ticketId, t.kind),
+  index("sla_alerts_tenant_idx").on(t.tenantId),
+]);
+
 // --------------------------- Tags ----------------------------------------
 export const tags = pgTable("tags", {
   id: uuid("id").defaultRandom().primaryKey(),
