@@ -1,20 +1,18 @@
-import { requireAdmin } from "@/lib/auth/session";
-import { db } from "@/lib/db";
-import { teams, teamMembers } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { requirePermission } from "@/lib/authz/actor";
 import { listAgents } from "@/lib/services/tickets";
+import { listGroups, listDepartments } from "@/lib/services/rbac";
 import { AgentsManager } from "@/components/agents-manager";
 
 export const dynamic = "force-dynamic";
 
 export default async function AgentsPage() {
-  const user = await requireAdmin();
-  const tenantId = user.tenantId;
+  const actor = await requirePermission("user.view");
+  const tenantId = actor.tenantId;
 
-  const [agentRows, teamRows, memberRows] = await Promise.all([
+  const [agentRows, groupRows, deptRows] = await Promise.all([
     listAgents(tenantId),
-    db.select().from(teams).where(eq(teams.tenantId, tenantId)).orderBy(teams.createdAt),
-    db.select({ teamId: teamMembers.teamId, userId: teamMembers.userId }).from(teamMembers),
+    listGroups(tenantId),
+    listDepartments(tenantId),
   ]);
 
   const agents = agentRows.map((a) => ({
@@ -28,15 +26,21 @@ export default async function AgentsPage() {
     resolvedCount: a.resolvedCount,
   }));
 
-  const memberSet = new Set(memberRows.map((m) => m.teamId));
-  const teamsData = teamRows
-    .filter((t) => memberSet.has(t.id) || t.tenantId === tenantId)
-    .map((t) => ({
-      id: t.id,
-      name: t.name,
-      description: t.description,
-      memberIds: memberRows.filter((m) => m.teamId === t.id).map((m) => m.userId),
-    }));
+  const teamsData = groupRows.map((g) => ({
+    id: g.group.id,
+    name: g.group.name,
+    description: g.group.description,
+    departmentId: g.group.departmentId,
+    isActive: g.group.isActive,
+    memberIds: g.memberIds,
+  }));
 
-  return <AgentsManager agents={agents} teams={teamsData} currentUserId={user.id} currentRole={user.role} />;
+  return (
+    <AgentsManager
+      agents={agents}
+      teams={teamsData}
+      departments={deptRows.map((d) => ({ id: d.department.id, name: d.department.name, isActive: d.department.isActive }))}
+      currentUserId={actor.userId}
+    />
+  );
 }

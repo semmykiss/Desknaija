@@ -15,7 +15,7 @@ import { minutesUntil, formatCountdown } from "@/lib/services/sla";
 import { api } from "@/lib/api-client";
 import {
   Send, Lock, CheckCircle2, UserCircle2, Loader2, MessageSquare, Tag as TagIcon, Zap, Sparkles, RefreshCw,
-  AlertTriangle, Star, Pencil, Clock, Users, X, Plus, Quote, PlayCircle, History,
+  AlertTriangle, Star, Pencil, Clock, Users, X, Plus, Quote, PlayCircle, History, ArrowRightLeft,
 } from "lucide-react";
 import type { Ticket, Message, TicketEvent, Customer, Macro, CannedReply } from "@/lib/db/schema";
 
@@ -26,11 +26,14 @@ type Props = {
   events: TicketEvent[];
   followers: { id: string; name: string }[];
   agents: { id: string; name: string; role: string }[];
-  teams: { id: string; name: string }[];
+  teams: { id: string; name: string; departmentId?: string | null }[];
+  departments?: { id: string; name: string }[];
+  departmentName?: string | null;
   macros: Macro[];
   cannedReplies: CannedReply[];
   liveSla: string;
   currentUser: { id: string; name: string };
+  canTransfer?: boolean;
 };
 
 type TimelineItem =
@@ -50,7 +53,7 @@ const EVENT_ICON: Record<string, { icon: any; className: string }> = {
   note: { icon: Lock, className: "text-amber-500" },
 };
 
-export function TicketDetail({ ticket, customer, messages, events, followers, agents, teams, macros, cannedReplies, liveSla, currentUser }: Props) {
+export function TicketDetail({ ticket, customer, messages, events, followers, agents, teams, departments = [], departmentName, macros, cannedReplies, liveSla, currentUser, canTransfer = false }: Props) {
   const router = useRouter();
   const [reply, setReply] = useState("");
   const [internal, setInternal] = useState(false);
@@ -60,6 +63,36 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
   const [category, setCategory] = useState(ticket.category ?? "");
   const [error, setError] = useState("");
   const [macroBusy, setMacroBusy] = useState(false);
+  const [transferDept, setTransferDept] = useState("");
+  const [transferGroup, setTransferGroup] = useState("");
+  const [transferReason, setTransferReason] = useState("");
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferMsg, setTransferMsg] = useState("");
+
+  const departmentGroups = teams.filter((t) => !t.departmentId || t.departmentId === ticket.departmentId);
+  const destinationGroups = teams.filter((t) => t.departmentId === transferDept);
+
+  async function transfer() {
+    if (!transferDept) { setTransferMsg("Choose a destination department."); return; }
+    setTransferBusy(true);
+    setTransferMsg("");
+    setError("");
+    try {
+      await api(`/api/tickets/${ticket.id}/transfer`, {
+        method: "POST",
+        body: { toDepartmentId: transferDept, toGroupId: transferGroup || null, reason: transferReason || null },
+      });
+      setTransferDept("");
+      setTransferGroup("");
+      setTransferReason("");
+      setTransferMsg("Ticket transferred.");
+      router.refresh();
+    } catch (e: any) {
+      setTransferMsg(e.message ?? "Transfer failed");
+    } finally {
+      setTransferBusy(false);
+    }
+  }
 
   const slaState = ticket.status === "pending" ? "paused" : liveSla;
   const followerIds = useMemo(() => new Set(ticket.followers ?? []), [ticket.followers]);
@@ -152,6 +185,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
             <h1 className="mt-3 text-2xl font-bold tracking-tight">{ticket.subject}</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {ticketNumber(ticket.number)} · created {formatRelative(ticket.createdAt)} by {customer?.name ?? "agent"}
+              {departmentName ? ` · ${departmentName}` : ""}
               {ticket.category ? ` · ${ticket.category}` : ""}
             </p>
           </CardContent>
@@ -289,10 +323,10 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
                 </Select>
               </div>
               <div>
-                <label className="text-xs font-medium text-muted-foreground">Team</label>
-                <Select value={ticket.teamId ?? ""} onChange={(e) => patch({ teamId: e.target.value || null })} disabled={updating} className="mt-1 h-9">
-                  <option value="">No team</option>
-                  {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                <label className="text-xs font-medium text-muted-foreground">Group</label>
+                <Select value={ticket.groupId ?? ""} onChange={(e) => patch({ teamId: e.target.value || null })} disabled={updating} className="mt-1 h-9">
+                  <option value="">No group</option>
+                  {departmentGroups.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </Select>
               </div>
             </div>
@@ -336,6 +370,58 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
             </div>
           </CardContent>
         </Card>
+
+        {/* Department transfer */}
+        {canTransfer && departments.length > 0 && (
+          <Card>
+            <CardContent className="space-y-3 p-5">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <ArrowRightLeft className="h-3.5 w-3.5" /> Transfer ticket
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Current department: <span className="font-medium text-foreground">{departmentName ?? "None"}</span>. Transfers are logged and clear the assignee.
+              </p>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground" htmlFor="transfer-dept">Destination department</label>
+                <Select
+                  id="transfer-dept"
+                  value={transferDept}
+                  onChange={(e) => { setTransferDept(e.target.value); setTransferGroup(""); }}
+                  disabled={transferBusy}
+                  className="mt-1 h-9"
+                >
+                  <option value="">Choose department…</option>
+                  {departments.filter((d) => d.id !== ticket.departmentId).map((d) => (
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground" htmlFor="transfer-group">Group (optional)</label>
+                <Select
+                  id="transfer-group"
+                  value={transferGroup}
+                  onChange={(e) => setTransferGroup(e.target.value)}
+                  disabled={transferBusy || !transferDept || destinationGroups.length === 0}
+                  className="mt-1 h-9"
+                >
+                  <option value="">No group</option>
+                  {destinationGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </Select>
+              </div>
+              <input
+                value={transferReason}
+                onChange={(e) => setTransferReason(e.target.value)}
+                placeholder="Reason (optional)"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              />
+              {transferMsg && <p className="text-xs text-muted-foreground">{transferMsg}</p>}
+              <Button size="sm" variant="outline" onClick={transfer} disabled={transferBusy || !transferDept}>
+                {transferBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRightLeft className="h-3.5 w-3.5" />} Transfer
+              </Button>
+            </CardContent>
+          </Card>
+        )}
 
         {/* SLA */}
         <Card>

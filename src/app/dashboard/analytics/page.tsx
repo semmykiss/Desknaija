@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { requireAgent } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/authz/actor";
+import { visibleTicketSql } from "@/lib/authz/scope";
 import { db } from "@/lib/db";
 import { sql } from "drizzle-orm";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -17,10 +18,11 @@ const RANGES = [
 type Row = Record<string, any>;
 
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-  const user = await requireAgent();
+  const actor = await requirePermission("report.view");
   const sp = await searchParams;
   const days = [7, 30, 90].includes(Number(sp.range)) ? Number(sp.range) : 30;
-  const tenantId = user.tenantId;
+  const tenantId = actor.tenantId;
+  const visible = visibleTicketSql(actor);
   const since = new Date(Date.now() - days * 24 * 3600_000);
   const prevSince = new Date(Date.now() - 2 * days * 24 * 3600_000);
 
@@ -37,36 +39,36 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         coalesce(sum(reopened_count), 0)::int as reopened,
         count(*) filter (where (resolved_at is not null and due_at is not null and resolved_at > due_at) or (status in ('open','pending') and due_at is not null and now() > due_at))::int as breached,
         count(*) filter (where resolved_at is not null and (due_at is null or resolved_at <= due_at))::int as resolved_on_time
-      from tickets where tenant_id = ${tenantId} and created_at >= ${since.toISOString()}::timestamptz
+      from tickets where tenant_id = ${tenantId} and created_at >= ${since.toISOString()}::timestamptz and ${visible}
     `),
     db.execute(sql`
       select count(*)::int as total, count(*) filter (where status in ('resolved','closed'))::int as resolved
-      from tickets where tenant_id = ${tenantId} and created_at >= ${prevSince.toISOString()}::timestamptz and created_at < ${since.toISOString()}::timestamptz
+      from tickets where tenant_id = ${tenantId} and created_at >= ${prevSince.toISOString()}::timestamptz and created_at < ${since.toISOString()}::timestamptz and ${visible}
     `),
     db.execute(sql`
       select to_char(d.day, 'YYYY-MM-DD') as day,
-        (select count(*)::int from tickets t where t.tenant_id = ${tenantId} and date_trunc('day', t.created_at) = d.day) as created,
-        (select count(*)::int from tickets t where t.tenant_id = ${tenantId} and t.resolved_at is not null and date_trunc('day', t.resolved_at) = d.day) as resolved
+        (select count(*)::int from tickets where tickets.tenant_id = ${tenantId} and date_trunc('day', tickets.created_at) = d.day and ${visible}) as created,
+        (select count(*)::int from tickets where tickets.tenant_id = ${tenantId} and tickets.resolved_at is not null and date_trunc('day', tickets.resolved_at) = d.day and ${visible}) as resolved
       from generate_series(date_trunc('day', ${since.toISOString()}::timestamptz), date_trunc('day', now()), interval '1 day') as d(day)
       order by d.day
     `),
-    db.execute(sql`select channel, count(*)::int as n from tickets where tenant_id = ${tenantId} and created_at >= ${since.toISOString()}::timestamptz group by channel order by n desc`),
-    db.execute(sql`select priority, count(*)::int as n from tickets where tenant_id = ${tenantId} and created_at >= ${since.toISOString()}::timestamptz group by priority order by n desc`),
-    db.execute(sql`select type, count(*)::int as n from tickets where tenant_id = ${tenantId} and created_at >= ${since.toISOString()}::timestamptz group by type order by n desc`),
+    db.execute(sql`select channel, count(*)::int as n from tickets where tenant_id = ${tenantId} and created_at >= ${since.toISOString()}::timestamptz and ${visible} group by channel order by n desc`),
+    db.execute(sql`select priority, count(*)::int as n from tickets where tenant_id = ${tenantId} and created_at >= ${since.toISOString()}::timestamptz and ${visible} group by priority order by n desc`),
+    db.execute(sql`select type, count(*)::int as n from tickets where tenant_id = ${tenantId} and created_at >= ${since.toISOString()}::timestamptz and ${visible} group by type order by n desc`),
     db.execute(sql`
       select u.id, u.name, u.title, u.availability,
-        count(t.id)::int as assigned,
-        count(t.id) filter (where t.status in ('resolved','closed'))::int as resolved,
-        coalesce(avg(extract(epoch from (t.resolved_at - t.created_at))/60) filter (where t.resolved_at is not null), 0)::float as avg_res,
-        coalesce(avg(t.satisfaction_score), 0)::float as csat,
-        count(t.satisfaction_score)::int as csat_count
+        count(tickets.id)::int as assigned,
+        count(tickets.id) filter (where tickets.status in ('resolved','closed'))::int as resolved,
+        coalesce(avg(extract(epoch from (tickets.resolved_at - tickets.created_at))/60) filter (where tickets.resolved_at is not null), 0)::float as avg_res,
+        coalesce(avg(tickets.satisfaction_score), 0)::float as csat,
+        count(tickets.satisfaction_score)::int as csat_count
       from users u
-      left join tickets t on t.assignee_id = u.id and t.tenant_id = u.tenant_id and t.created_at >= ${since.toISOString()}::timestamptz
-      where u.tenant_id = ${tenantId} and u.role in ('owner','admin','agent')
+      left join tickets on tickets.assignee_id = u.id and tickets.tenant_id = u.tenant_id and tickets.created_at >= ${since.toISOString()}::timestamptz and ${visible}
+      where u.tenant_id = ${tenantId} and u.role in ('owner','admin','agent') and u.is_active = true
       group by u.id, u.name, u.title, u.availability
       order by resolved desc, assigned desc
     `),
-    db.execute(sql`select satisfaction_score as score, count(*)::int as n from tickets where tenant_id = ${tenantId} and satisfaction_score is not null and created_at >= ${since.toISOString()}::timestamptz group by satisfaction_score order by satisfaction_score`),
+    db.execute(sql`select satisfaction_score as score, count(*)::int as n from tickets where tenant_id = ${tenantId} and satisfaction_score is not null and created_at >= ${since.toISOString()}::timestamptz and ${visible} group by satisfaction_score order by satisfaction_score`),
   ]);
 
   const s = (summaryRows as unknown as Row[])[0] ?? {};

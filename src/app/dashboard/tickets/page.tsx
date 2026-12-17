@@ -1,9 +1,12 @@
 import Link from "next/link";
-import { requireAgent } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/authz/actor";
+import { hasPermission } from "@/lib/authz/policy";
+import { visibleTicketSql } from "@/lib/authz/scope";
 import { db } from "@/lib/db";
 import { tickets, teams, tags, savedViews } from "@/lib/db/schema";
 import { and, eq, desc, isNull, sql } from "drizzle-orm";
 import { listTickets, listAgents } from "@/lib/services/tickets";
+import { listResources } from "@/lib/services/resources";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { TicketList } from "@/components/ticket-list";
@@ -21,9 +24,9 @@ export default async function TicketsPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const user = await requireAgent();
+  const actor = await requirePermission("ticket.view");
   const sp = await searchParams;
-  const tenantId = user.tenantId;
+  const tenantId = actor.tenantId;
 
   const queue = sp.queue ?? (sp.status && sp.status !== "all" ? sp.status : "all");
   const filters = {
@@ -38,15 +41,15 @@ export default async function TicketsPage({
   };
 
   const [rows, agentRows, teamRows, tagRows, viewRows, queueCounts] = await Promise.all([
-    listTickets(tenantId, { ...filters, userId: user.id }),
+    listTickets(tenantId, { ...filters, userId: actor.userId }, actor),
     listAgents(tenantId),
     db.select({ id: teams.id, name: teams.name }).from(teams).where(eq(teams.tenantId, tenantId)),
-    db.select({ id: tags.id, name: tags.name, color: tags.color }).from(tags).where(eq(tags.tenantId, tenantId)).orderBy(tags.name),
-    db.select().from(savedViews).where(and(eq(savedViews.tenantId, tenantId), eq(savedViews.userId, user.id))).orderBy(desc(savedViews.createdAt)),
+    listResources("tags", actor).then((rows) => rows.map((t: any) => ({ id: t.id as string, name: t.name as string, color: t.color as string }))),
+    db.select().from(savedViews).where(and(eq(savedViews.tenantId, tenantId), eq(savedViews.userId, actor.userId))).orderBy(desc(savedViews.createdAt)),
     db
       .select({
         all: sql<number>`count(*)::int`,
-        mine: sql<number>`count(*) filter (where ${tickets.assigneeId} = ${user.id})::int`,
+        mine: sql<number>`count(*) filter (where ${tickets.assigneeId} = ${actor.userId})::int`,
         unassigned: sql<number>`count(*) filter (where ${tickets.assigneeId} is null and ${tickets.status} in ('open','pending'))::int`,
         open: sql<number>`count(*) filter (where ${tickets.status} = 'open')::int`,
         pending: sql<number>`count(*) filter (where ${tickets.status} = 'pending')::int`,
@@ -56,7 +59,7 @@ export default async function TicketsPage({
         at_risk: sql<number>`count(*) filter (where ${tickets.status} = 'open' and ${tickets.dueAt} >= now() and (${tickets.dueAt} - now()) <= (${tickets.dueAt} - ${tickets.createdAt}) / 4)::int`,
       })
       .from(tickets)
-      .where(eq(tickets.tenantId, tenantId))
+      .where(and(eq(tickets.tenantId, tenantId), visibleTicketSql(actor)))
       .then((r) => r[0]),
   ]);
 
@@ -82,9 +85,11 @@ export default async function TicketsPage({
         title="Tickets"
         subtitle={`${rows.length} ticket${rows.length === 1 ? "" : "s"} in this view`}
         action={
-          <Button asChild className="gradient-brand self-start sm:self-auto">
-            <Link href="/dashboard/tickets/new"><Plus className="h-4 w-4" /> New ticket</Link>
-          </Button>
+          hasPermission(actor, "ticket.create") ? (
+            <Button asChild className="gradient-brand self-start sm:self-auto">
+              <Link href="/dashboard/tickets/new"><Plus className="h-4 w-4" /> New ticket</Link>
+            </Button>
+          ) : undefined
         }
       />
 

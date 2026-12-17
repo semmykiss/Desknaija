@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/auth/session";
+import { requireActor } from "@/lib/authz/actor";
+import { hasPermission } from "@/lib/authz/policy";
 import { getStats, listTickets } from "@/lib/services/tickets";
 import { StatCard } from "@/components/stat-card";
 import { TicketRow } from "@/components/ticket-row";
@@ -26,9 +27,13 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const user = await requireUser();
-  const stats = await getStats(user.tenantId);
-  const recent = await listTickets(user.tenantId);
+  const actor = await requireActor();
+  const canViewTickets = hasPermission(actor, "ticket.view");
+  const canCreateTicket = hasPermission(actor, "ticket.create");
+  const stats = canViewTickets
+    ? await getStats(actor.tenantId, actor)
+    : { total: 0, open: 0, pending: 0, resolved: 0, closed: 0, unassigned: 0, breached: 0, atRisk: 0, avgFirstResponseMin: 0, avgResolutionMin: 0, csatAvg: 0, csatCount: 0, reopened: 0 };
+  const recent = canViewTickets ? await listTickets(actor.tenantId, {}, actor) : [];
 
   const slaCompliance = stats.total ? Math.round(((stats.total - stats.breached) / stats.total) * 100) : 100;
   const resolutionRate = stats.total > 0 ? Math.round((stats.resolved / stats.total) * 100) : 0;
@@ -36,14 +41,16 @@ export default async function DashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Good day, ${user.name.split(" ")[0]} 👋`}
+        title={`Good day, ${actor.name.split(" ")[0]} 👋`}
         subtitle="Here's what's happening in your support workspace."
         action={
-          <Button asChild className="gradient-brand shadow-md">
-            <Link href="/dashboard/tickets/new">
-              <Plus className="h-4 w-4" /> New ticket
-            </Link>
-          </Button>
+          canCreateTicket ? (
+            <Button asChild className="gradient-brand shadow-md">
+              <Link href="/dashboard/tickets/new">
+                <Plus className="h-4 w-4" /> New ticket
+              </Link>
+            </Button>
+          ) : undefined
         }
       />
 

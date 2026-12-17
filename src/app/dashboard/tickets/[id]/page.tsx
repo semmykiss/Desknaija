@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { requireAgent } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/authz/actor";
 import { getTicket, listAgents } from "@/lib/services/tickets";
-import { db } from "@/lib/db";
-import { teams, macros, cannedReplies } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { listResources } from "@/lib/services/resources";
+import { listGroups, listDepartments } from "@/lib/services/rbac";
+import { canAccessTicket, coveredDepartments, hasTenantScope } from "@/lib/authz/policy";
 import { TicketDetail } from "@/components/ticket-detail";
 import { ArrowLeft } from "lucide-react";
 import { ticketNumber } from "@/lib/utils";
@@ -12,17 +12,36 @@ import { ticketNumber } from "@/lib/utils";
 export const dynamic = "force-dynamic";
 
 export default async function TicketDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireAgent();
+  const actor = await requirePermission("ticket.view");
   const { id } = await params;
-  const data = await getTicket(user.tenantId, id);
+  const data = await getTicket(actor.tenantId, id, actor);
   if (!data) notFound();
 
-  const [agentRows, teamRows, macroRows, cannedRows] = await Promise.all([
-    listAgents(user.tenantId),
-    db.select({ id: teams.id, name: teams.name }).from(teams).where(eq(teams.tenantId, user.tenantId)),
-    db.select().from(macros).where(eq(macros.tenantId, user.tenantId)).orderBy(macros.name),
-    db.select().from(cannedReplies).where(eq(cannedReplies.tenantId, user.tenantId)).orderBy(cannedReplies.title),
+  const [agentRows, allGroups, allDepartments, macroRows, cannedRows] = await Promise.all([
+    listAgents(actor.tenantId),
+    listGroups(actor.tenantId),
+    listDepartments(actor.tenantId),
+    listResources("macros", actor),
+    listResources("canned-replies", actor),
   ]);
+
+  // Only offer groups/departments that exist and are active; transfer targets are
+  // further validated server-side by the transfer endpoint.
+  const teamRows = allGroups
+    .filter((g) => g.group.isActive)
+    .map((g) => ({ id: g.group.id, name: g.group.name, departmentId: g.group.departmentId }));
+
+  const transferCovered = hasTenantScope(actor, "ticket.transfer")
+    ? null
+    : coveredDepartments(actor, "ticket.transfer").ids;
+  const departments = allDepartments
+    .filter((d) => d.department.isActive)
+    .filter((d) => transferCovered === null || transferCovered.includes(d.department.id))
+    .map((d) => ({ id: d.department.id, name: d.department.name }));
+
+  const canTransfer =
+    canAccessTicket(actor, data.ticket, data.departmentRestricted === true, "ticket.transfer") &&
+    departments.some((d) => d.id !== data.ticket.departmentId);
 
   return (
     <div className="space-y-4">
@@ -40,10 +59,13 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
         followers={data.followers}
         agents={agentRows.map((a) => ({ id: a.id, name: a.name, role: a.role }))}
         teams={teamRows}
-        macros={macroRows}
-        cannedReplies={cannedRows}
+        departments={departments}
+        departmentName={data.departmentName}
+        macros={macroRows as any}
+        cannedReplies={cannedRows as any}
         liveSla={data.liveSla}
-        currentUser={{ id: user.id, name: user.name }}
+        currentUser={{ id: actor.userId, name: actor.name }}
+        canTransfer={canTransfer}
       />
     </div>
   );

@@ -1,7 +1,9 @@
-import { requireAgent } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/authz/actor";
+import { hasTenantScope } from "@/lib/authz/policy";
+import { visibleTicketSql } from "@/lib/authz/scope";
 import { db } from "@/lib/db";
-import { customers, tickets } from "@/lib/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { customers } from "@/lib/db/schema";
+import { and, eq, sql } from "drizzle-orm";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Users, Mail, Building2, Smartphone, Monitor, MapPin, Globe, Clock, MessageSquare } from "lucide-react";
@@ -21,15 +23,23 @@ type ChatMeta = {
 };
 
 export default async function CustomersPage() {
-  const user = await requireAgent();
+  const actor = await requirePermission("customer.view");
+  const tenantWide = hasTenantScope(actor, "customer.view");
   const rows = await db
     .select({
       customer: customers,
-      ticketCount: sql<number>`(select count(*) from tickets where tickets.customer_id = ${customers.id})`,
-      openCount: sql<number>`(select count(*) from tickets where tickets.status = 'open' and tickets.customer_id = ${customers.id})`,
+      ticketCount: sql<number>`(select count(*)::int from tickets where tickets.customer_id = ${customers.id})`,
+      openCount: sql<number>`(select count(*)::int from tickets where tickets.status = 'open' and tickets.customer_id = ${customers.id})`,
     })
     .from(customers)
-    .where(eq(customers.tenantId, user.tenantId))
+    .where(
+      tenantWide
+        ? eq(customers.tenantId, actor.tenantId)
+        : and(
+            eq(customers.tenantId, actor.tenantId),
+            sql`exists (select 1 from tickets where tickets.customer_id = ${customers.id} and ${visibleTicketSql(actor)})`
+          )
+    )
     .orderBy(customers.createdAt);
 
   const chatContacts = rows.filter((r) => (r.customer.metadata as Record<string, unknown>)?.chat);

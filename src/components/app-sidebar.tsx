@@ -18,6 +18,7 @@ import {
   Menu,
   Headset,
   ChevronDown,
+  Building2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -34,42 +35,54 @@ const iconMap = {
   canned: MessageSquareText,
   knowledge: BookOpen,
   chat: MessageSquareText,
+  organisation: Building2,
 } as const;
 
 type NavItem = {
   href: string;
   label: string;
   icon: keyof typeof iconMap;
+  /** Any one of these permissions reveals the item. Omit for always-visible items. */
+  anyOf?: string[];
 };
 
 export function AppSidebar({
   role,
   name,
   email,
+  permissions = [],
 }: {
   role: string;
   name: string;
   email: string;
+  permissions?: string[];
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
+  const can = (anyOf?: string[]) => !anyOf || anyOf.some((p) => permissions.includes(p));
 
-  const workspaceItems: NavItem[] = [
+  const workspaceItems: NavItem[] = ([
     { href: "/dashboard", label: "Overview", icon: "dashboard" },
-    { href: "/dashboard/tickets", label: "Tickets", icon: "tickets" },
-    { href: "/dashboard/chat", label: "Live Chat", icon: "chat" },
-    { href: "/dashboard/customers", label: "Customers", icon: "customers" },
-    { href: "/dashboard/analytics", label: "Analytics", icon: "analytics" },
-  ];
+    { href: "/dashboard/tickets", label: "Tickets", icon: "tickets", anyOf: ["ticket.view"] },
+    { href: "/dashboard/chat", label: "Live Chat", icon: "chat", anyOf: ["chat.view"] },
+    { href: "/dashboard/customers", label: "Customers", icon: "customers", anyOf: ["customer.view"] },
+    { href: "/dashboard/analytics", label: "Analytics", icon: "analytics", anyOf: ["report.view"] },
+  ] as NavItem[]).filter((i) => can(i.anyOf));
 
-  const operationsItems: NavItem[] = [
-    { href: "/dashboard/knowledge", label: "Knowledge Base", icon: "knowledge" },
-    { href: "/dashboard/canned", label: "Canned Replies", icon: "canned" },
-    { href: "/dashboard/automations", label: "Automations", icon: "automations" },
-    { href: "/dashboard/sla", label: "SLA Policies", icon: "sla" },
-    { href: "/dashboard/agents", label: "Agents", icon: "agents" },
-    { href: "/dashboard/settings", label: "Settings", icon: "settings" },
-  ];
+  const operationsItems: NavItem[] = ([
+    { href: "/dashboard/knowledge", label: "Knowledge Base", icon: "knowledge", anyOf: ["kb.view"] },
+    { href: "/dashboard/canned", label: "Canned Replies", icon: "canned", anyOf: ["canned.view"] },
+    { href: "/dashboard/automations", label: "Automations", icon: "automations", anyOf: ["automation.view"] },
+    { href: "/dashboard/sla", label: "SLA Policies", icon: "sla", anyOf: ["sla.view"] },
+    { href: "/dashboard/agents", label: "Agents", icon: "agents", anyOf: ["user.view"] },
+    {
+      href: "/dashboard/organisation",
+      label: "Organisation",
+      icon: "organisation",
+      anyOf: ["department.view", "role.view", "group.view", "user.view", "audit.view"],
+    },
+    { href: "/dashboard/settings", label: "Settings", icon: "settings", anyOf: ["settings.view"] },
+  ] as NavItem[]).filter((i) => can(i.anyOf));
 
   const isActive = (href: string) =>
     pathname === href || (href !== "/dashboard" && pathname.startsWith(href));

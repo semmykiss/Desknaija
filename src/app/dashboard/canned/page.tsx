@@ -1,28 +1,26 @@
-import { requireAgent } from "@/lib/auth/session";
-import { db } from "@/lib/db";
-import { cannedReplies, macros, teams } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { requirePermission } from "@/lib/authz/actor";
+import { listResources } from "@/lib/services/resources";
 import { listAgents } from "@/lib/services/tickets";
 import { CannedManager } from "@/components/canned-manager";
 
 export const dynamic = "force-dynamic";
 
 export default async function CannedPage() {
-  const user = await requireAgent();
-  const tenantId = user.tenantId;
+  const actor = await requirePermission("canned.view");
+  const tenantId = actor.tenantId;
   const [canned, macroRows, agentRows, teamRows] = await Promise.all([
-    db.select().from(cannedReplies).where(eq(cannedReplies.tenantId, tenantId)).orderBy(cannedReplies.title),
-    db.select().from(macros).where(eq(macros.tenantId, tenantId)).orderBy(macros.name),
+    listResources("canned-replies", actor),
+    listResources("macros", actor),
     listAgents(tenantId),
-    db.select({ id: teams.id, name: teams.name }).from(teams).where(eq(teams.tenantId, tenantId)),
+    listResources("teams", actor),
   ]);
 
   return (
     <CannedManager
-      canned={canned.map((c) => ({ id: c.id, title: c.title, shortcut: c.shortcut, category: c.category, body: c.body }))}
-      macros={macroRows.map((m) => ({ id: m.id, name: m.name, description: m.description, body: m.body, actions: m.actions ?? [], useCount: m.useCount }))}
+      canned={canned.map((c: any) => ({ id: c.id, title: c.title, shortcut: c.shortcut, category: c.category, body: c.body, departmentId: c.departmentId ?? null, groupId: c.groupId ?? null }))}
+      macros={macroRows.map((m: any) => ({ id: m.id, name: m.name, description: m.description, body: m.body, actions: m.actions ?? [], useCount: m.useCount, departmentId: m.departmentId ?? null, groupId: m.groupId ?? null }))}
       agents={agentRows.map((a) => ({ id: a.id, name: a.name }))}
-      teams={teamRows}
+      teams={teamRows.map((t: any) => ({ id: t.id, name: t.name, departmentId: t.departmentId ?? null }))}
     />
   );
 }

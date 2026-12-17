@@ -5,8 +5,10 @@ import Link from "next/link";
 import { Bell, Search, ChevronDown, LogOut, Settings, UserCircle, HelpCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function Topbar({ name, role, email }: { name: string; role: string; email: string }) {
+export function Topbar({ name, role, email, permissions = [] }: { name: string; role: string; email: string; permissions?: string[] }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const canSettings = permissions.includes("settings.view");
+  const canCustomers = permissions.includes("customer.view");
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-border bg-[hsl(var(--surface))]/80 px-4 backdrop-blur-md sm:px-6 lg:px-8">
@@ -69,20 +71,24 @@ export function Topbar({ name, role, email }: { name: string; role: string; emai
                   <p className="truncate text-xs text-muted-foreground">{email}</p>
                 </div>
                 <div className="p-1.5">
-                  <Link
-                    href="/dashboard/settings"
-                    className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent"
-                    onClick={() => setUserMenuOpen(false)}
-                  >
-                    <Settings className="h-4 w-4 text-muted-foreground" /> Settings
-                  </Link>
-                  <Link
-                    href="/dashboard/customers"
-                    className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent"
-                    onClick={() => setUserMenuOpen(false)}
-                  >
-                    <UserCircle className="h-4 w-4 text-muted-foreground" /> My Profile
-                  </Link>
+                  {canSettings && (
+                    <Link
+                      href="/dashboard/settings"
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent"
+                      onClick={() => setUserMenuOpen(false)}
+                    >
+                      <Settings className="h-4 w-4 text-muted-foreground" /> Settings
+                    </Link>
+                  )}
+                  {canCustomers && (
+                    <Link
+                      href="/dashboard/customers"
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent"
+                      onClick={() => setUserMenuOpen(false)}
+                    >
+                      <UserCircle className="h-4 w-4 text-muted-foreground" /> Customers
+                    </Link>
+                  )}
                   <a
                     href="/api/auth/signout"
                     className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-destructive transition-colors hover:bg-destructive/10"

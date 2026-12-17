@@ -15,7 +15,8 @@ type Agent = {
   id: string; name: string; email: string; role: string; title: string | null;
   availability: string; openCount: number; resolvedCount: number;
 };
-type Team = { id: string; name: string; description: string | null; memberIds: string[] };
+type Team = { id: string; name: string; description: string | null; departmentId?: string | null; isActive?: boolean; memberIds: string[] };
+type Department = { id: string; name: string; isActive: boolean };
 
 const AVAILABILITY_STYLE: Record<string, string> = {
   online: "bg-emerald-100 text-emerald-700",
@@ -23,14 +24,15 @@ const AVAILABILITY_STYLE: Record<string, string> = {
   offline: "bg-slate-100 text-slate-500",
 };
 
-export function AgentsManager({ agents, teams, currentUserId, currentRole }: { agents: Agent[]; teams: Team[]; currentUserId: string; currentRole: string }) {
+export function AgentsManager({ agents, teams, departments = [], currentUserId }: { agents: Agent[]; teams: Team[]; departments?: Department[]; currentUserId: string }) {
   const router = useRouter();
   const [invite, setInvite] = useState({ name: "", email: "", role: "agent", title: "" });
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteError, setInviteError] = useState("");
   const [inviteLink, setInviteLink] = useState("");
   const [copied, setCopied] = useState(false);
-  const [teamForm, setTeamForm] = useState({ name: "", description: "" });
+  const activeDepartments = departments.filter((d) => d.isActive);
+  const [teamForm, setTeamForm] = useState({ name: "", description: "", departmentId: "" });
   const [teamBusy, setTeamBusy] = useState(false);
   const [busyId, setBusyId] = useState("");
 
@@ -65,7 +67,7 @@ export function AgentsManager({ agents, teams, currentUserId, currentRole }: { a
   }
 
   async function removeAgent(id: string) {
-    if (!confirm("Remove this agent? Their tickets will become unassigned.")) return;
+    if (!confirm("Deactivate this member? Their tickets stay; their history is preserved and they can be reactivated from Organisation.")) return;
     setBusyId(id);
     try {
       await api(`/api/agents/${id}`, { method: "DELETE" });
@@ -82,8 +84,9 @@ export function AgentsManager({ agents, teams, currentUserId, currentRole }: { a
     if (!teamForm.name.trim()) return;
     setTeamBusy(true);
     try {
-      await api("/api/manage/teams", { method: "POST", body: { ...teamForm, memberIds: [] } });
-      setTeamForm({ name: "", description: "" });
+      const departmentId = teamForm.departmentId || activeDepartments[0]?.id || "";
+      await api("/api/manage/teams", { method: "POST", body: { ...teamForm, departmentId, memberIds: [] } });
+      setTeamForm({ name: "", description: "", departmentId: "" });
       router.refresh();
     } finally {
       setTeamBusy(false);
@@ -102,11 +105,13 @@ export function AgentsManager({ agents, teams, currentUserId, currentRole }: { a
   }
 
   async function deleteTeam(id: string) {
-    if (!confirm("Delete this team? Tickets stay, but lose their team.")) return;
+    if (!confirm("Deactivate this group? Tickets keep their history and the group stays visible on old tickets.")) return;
     setBusyId(id);
     try {
-      await api(`/api/manage/teams/${id}`, { method: "DELETE" });
+      await api(`/api/manage/teams/${id}`, { method: "PATCH", body: { isActive: false } });
       router.refresh();
+    } catch (e: any) {
+      alert(e.message);
     } finally {
       setBusyId("");
     }
@@ -152,19 +157,8 @@ export function AgentsManager({ agents, teams, currentUserId, currentRole }: { a
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      {a.role === "owner" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700"><ShieldCheck className="h-3 w-3" /> Owner</span>
-                      ) : (
-                        <Select
-                          value={a.role}
-                          onChange={(e) => updateAgent(a.id, { role: e.target.value })}
-                          disabled={busy || isSelf || (a.role === "admin" && currentRole !== "owner" && false)}
-                          className="h-8 w-28 text-xs"
-                        >
-                          <option value="agent">Agent</option>
-                          <option value="admin">Admin</option>
-                        </Select>
-                      )}
+                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700" title="Change roles from Organisation → Roles">
+                        {a.role === "owner" ? <><ShieldCheck className="h-3 w-3" /> Owner</> : a.role}</span>
                       <Select
                         value={a.availability}
                         onChange={(e) => updateAgent(a.id, { availability: e.target.value })}
@@ -294,6 +288,19 @@ export function AgentsManager({ agents, teams, currentUserId, currentRole }: { a
               <div className="space-y-1.5">
                 <Label htmlFor="team-desc">Description</Label>
                 <Input id="team-desc" value={teamForm.description} onChange={(e) => setTeamForm({ ...teamForm, description: e.target.value })} placeholder="Handles payments & refunds" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="team-dept">Department</Label>
+                <Select
+                  id="team-dept"
+                  value={teamForm.departmentId || activeDepartments[0]?.id || ""}
+                  onChange={(e) => setTeamForm({ ...teamForm, departmentId: e.target.value })}
+                  className="h-10"
+                >
+                  {activeDepartments.map((d) => (
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))}
+                </Select>
               </div>
               <Button type="submit" variant="outline" className="w-full" disabled={teamBusy}>
                 {teamBusy && <Loader2 className="h-4 w-4 animate-spin" />} Create team

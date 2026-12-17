@@ -1,6 +1,9 @@
-import { requireUser } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/authz/actor";
+import { canAccessConversation } from "@/lib/authz/chat";
 import { getConversation, listMessages } from "@/lib/services/chat";
 import { ChatWindow } from "@/components/chat-window";
+import { isUuid } from "@/lib/authz/actor";
+import { notFound } from "next/navigation";
 
 export default async function ChatConversationPage({
   params,
@@ -8,27 +11,20 @@ export default async function ChatConversationPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const user = await requireUser();
+  const actor = await requirePermission("chat.view");
+  if (!isUuid(id)) notFound();
 
-  const conversation = await getConversation({ tenantId: user.tenantId, id });
-  if (!conversation) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <div className="text-center">
-          <h2 className="text-lg font-semibold">Conversation not found</h2>
-          <p className="text-sm text-muted-foreground">The chat conversation does not exist or you don't have access.</p>
-        </div>
-      </div>
-    );
-  }
+  const conversation = await getConversation({ tenantId: actor.tenantId, id });
+  if (!conversation) notFound();
+  if (!canAccessConversation(actor, conversation.conversation)) notFound();
 
-  const messages = await listMessages({ tenantId: user.tenantId, conversationId: id, limit: 200 });
+  const messages = await listMessages({ tenantId: actor.tenantId, conversationId: id, limit: 200 });
 
   return (
     <ChatWindow
       conversation={conversation}
       messages={messages}
-      currentUser={{ id: user.id, name: user.name }}
+      currentUser={{ id: actor.userId, name: actor.name }}
     />
   );
 }

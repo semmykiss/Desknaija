@@ -1,31 +1,29 @@
-import { requireAdmin } from "@/lib/auth/session";
-import { db } from "@/lib/db";
-import { automationRules, teams } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { requirePermission } from "@/lib/authz/actor";
+import { listResources } from "@/lib/services/resources";
 import { listAgents } from "@/lib/services/tickets";
 import { AutomationsManager } from "@/components/automations-manager";
 
 export const dynamic = "force-dynamic";
 
 export default async function AutomationsPage() {
-  const user = await requireAdmin();
-  const tenantId = user.tenantId;
+  const actor = await requirePermission("automation.view");
+  const tenantId = actor.tenantId;
 
   const [ruleRows, agentRows, teamRows] = await Promise.all([
-    db.select().from(automationRules).where(eq(automationRules.tenantId, tenantId)).orderBy(automationRules.position, automationRules.createdAt),
+    listResources("automation-rules", actor),
     listAgents(tenantId),
-    db.select({ id: teams.id, name: teams.name }).from(teams).where(eq(teams.tenantId, tenantId)),
+    listResources("teams", actor),
   ]);
 
   return (
     <AutomationsManager
-      rules={ruleRows.map((r) => ({
+      rules={ruleRows.map((r: any) => ({
         id: r.id, name: r.name, description: r.description, event: r.event,
         conditions: r.conditions ?? [], actions: r.actions ?? [], active: r.active,
         position: r.position, runCount: r.runCount,
       }))}
       agents={agentRows.map((a) => ({ id: a.id, name: a.name }))}
-      teams={teamRows}
+      teams={teamRows.map((t: any) => ({ id: t.id, name: t.name, departmentId: t.departmentId ?? null }))}
     />
   );
 }
