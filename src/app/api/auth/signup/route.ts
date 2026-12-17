@@ -32,7 +32,14 @@ export async function POST(req: Request) {
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/(^-|-$)/g, "") + "-" + Math.random().toString(36).slice(2, 6);
 
-    const [tenant] = await db.insert(tenants).values({ name: company, slug }).returning();
+    const [tenant] = await db
+      .insert(tenants)
+      .values({
+        name: company,
+        slug,
+        settings: { features: { rbacV2: true } },
+      })
+      .returning();
 
     await db.insert(slaPolicies).values({
       tenantId: tenant.id,
@@ -50,13 +57,32 @@ export async function POST(req: Request) {
       { tenantId: tenant.id, name: "feedback", color: "#ec4899" },
     ]);
 
-    await db.insert(users).values({
+    const [owner] = await db
+      .insert(users)
+      .values({
+        tenantId: tenant.id,
+        name,
+        email: normalizedEmail,
+        passwordHash: await hashPassword(password),
+        role: "owner",
+        emailVerified: new Date(),
+      })
+      .returning({ id: users.id });
+
+    // Provision the Phase 0 RBAC defaults: General department, system roles and
+    // the owner's tenant_admin assignment.
+    const { provisionTenantRbac } = await import("@/lib/services/rbac");
+    const { writeAudit } = await import("@/lib/audit");
+    await provisionTenantRbac(tenant.id, owner.id);
+
+    await writeAudit({
       tenantId: tenant.id,
-      name,
-      email: normalizedEmail,
-      passwordHash: await hashPassword(password),
-      role: "owner",
-      emailVerified: new Date(),
+      actorId: owner.id,
+      actorName: name,
+      action: "tenant.created",
+      entityType: "tenant",
+      entityId: tenant.id,
+      details: { slug, ownerEmail: normalizedEmail },
     });
 
     return NextResponse.json({ ok: true }, { status: 201 });

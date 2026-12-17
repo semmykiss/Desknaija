@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
+import { guardPermission } from "@/lib/authz/http";
+import { chatRestrictToUserId } from "@/lib/authz/chat";
 import { listVisitors } from "@/lib/services/chat";
 import { z } from "zod";
 
@@ -10,18 +11,20 @@ const querySchema = z.object({
 });
 
 export async function GET(req: Request) {
-  const session = await getSession();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await guardPermission("chat.view");
+  if (!guard.ok) return guard.response;
+  const actor = guard.actor;
 
   const { searchParams } = new URL(req.url);
   const parsed = querySchema.safeParse(Object.fromEntries(searchParams.entries()));
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
 
   const visitors = await listVisitors({
-    tenantId: session.user.tenantId,
+    tenantId: actor.tenantId,
     status: parsed.data.status,
     search: parsed.data.search,
     limit: parsed.data.limit,
+    restrictToUserId: chatRestrictToUserId(actor),
   });
 
   return NextResponse.json({ visitors });

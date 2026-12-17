@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { timingSafeEqual } from "crypto";
 import { db } from "@/lib/db";
 import { tenants, customers } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -13,18 +14,28 @@ const schema = z.object({
   tenantSlug: z.string().optional(),
 });
 
+function secretsMatch(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
 /**
  * Inbound email → ticket webhook.
  * Configure your email provider (Resend Inbound, Postmark, Mailgun…) to POST here
- * with the header `x-inbound-secret`.
+ * with the header `x-inbound-secret` matching INBOUND_EMAIL_SECRET.
+ * There is no built-in fallback secret: if the variable is unset the endpoint
+ * refuses every request.
  */
 export async function POST(req: Request) {
-  const secret = process.env.INBOUND_EMAIL_SECRET ?? "placeholder-inbound-secret";
-  if (req.headers.get("x-inbound-secret") !== secret) {
+  const secret = process.env.INBOUND_EMAIL_SECRET;
+  const provided = req.headers.get("x-inbound-secret");
+  if (!secret || !provided || !secretsMatch(provided, secret)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const parsed = schema.safeParse(await req.json());
+  const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
   const { from, name, subject, text, tenantSlug } = parsed.data;
   const email = from.toLowerCase();
@@ -47,15 +58,20 @@ export async function POST(req: Request) {
       .returning();
   }
 
-  const ticket = await createTicket({
-    tenantId: tenant.id,
-    subject,
-    body: text,
-    customerId: customer.id,
-    channel: "email",
-    authorName: customer.name,
-    source: "inbound-email",
-  });
+  try {
+    const ticket = await createTicket({
+      tenantId: tenant.id,
+      subject,
+      body: text,
+      customerId: customer.id,
+      channel: "email",
+      authorName: customer.name,
+      source: "inbound-email",
+    });
 
-  return NextResponse.json({ ok: true, ticketId: ticket.id, number: ticket.number }, { status: 201 });
+    return NextResponse.json({ ok: true, ticketId: ticket.id, number: ticket.number }, { status: 201 });
+  } catch (e) {
+    console.error("Inbound email failed", e);
+    return NextResponse.json({ error: "Could not create ticket" }, { status: 500 });
+  }
 }

@@ -1,32 +1,47 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
+import { guardPermission, readJson, errorResponse } from "@/lib/authz/http";
 import { updateResource, deleteResource, RESOURCES } from "@/lib/services/resources";
+import { updateGroup, setGroupMembers } from "@/lib/services/rbac";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ resource: string; id: string }> }) {
-  const session = await getSession();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { resource, id } = await params;
   const def = RESOURCES[resource];
   if (!def) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (!def.roles.includes(session.user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const guard = await guardPermission(def.managePermission);
+  if (!guard.ok) return guard.response;
 
-  const body = await req.json().catch(() => null);
-  if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+  const body = await readJson(req);
+  if (!body) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
 
-  const result = await updateResource(resource, id, body, { userId: session.user.id, tenantId: session.user.tenantId });
-  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-  return NextResponse.json({ row: result.row });
+  try {
+    if (resource === "teams") {
+      const group = await updateGroup(guard.actor, id, {
+        name: typeof body.name === "string" ? body.name : undefined,
+        description: typeof body.description === "string" || body.description === null ? (body.description as string | null) : undefined,
+        departmentId: typeof body.departmentId === "string" ? body.departmentId : undefined,
+        isActive: typeof body.isActive === "boolean" ? body.isActive : undefined,
+      });
+      if (Array.isArray(body.memberIds)) {
+        await setGroupMembers(guard.actor, id, body.memberIds as string[]);
+      }
+      return NextResponse.json({ row: group });
+    }
+    const result = await updateResource(resource, id, body, guard.actor);
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json({ row: result.row });
+  } catch (e) {
+    return errorResponse(e);
+  }
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ resource: string; id: string }> }) {
-  const session = await getSession();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { resource, id } = await params;
   const def = RESOURCES[resource];
   if (!def) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (!def.roles.includes(session.user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const guard = await guardPermission(def.managePermission);
+  if (!guard.ok) return guard.response;
 
-  const result = await deleteResource(resource, id, { userId: session.user.id, tenantId: session.user.tenantId });
+  const result = await deleteResource(resource, id, guard.actor);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({ ok: true });
 }

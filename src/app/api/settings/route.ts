@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
+import { guardTenantPermission, readJson } from "@/lib/authz/http";
 import { db } from "@/lib/db";
 import { tenants } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { getSettings } from "@/lib/settings";
+import { writeAudit } from "@/lib/audit";
+import { FEATURE_FLAGS, type FeatureFlag } from "@/lib/features";
 import { z } from "zod";
 
 const schema = z.object({
@@ -16,28 +18,41 @@ const schema = z.object({
     })
     .optional(),
   holidays: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), name: z.string().min(1).max(100) })).optional(),
-  portal: z.object({ welcome: z.string().max(500).optional(), supportEmail: z.string().email().optional().or(z.literal("")) }).optional(),
+  portal: z
+    .object({ welcome: z.string().max(500).optional(), supportEmail: z.string().email().optional().or(z.literal("")) })
+    .optional(),
+  /** Per-tenant feature flags (kill switches). */
+  features: z.record(z.boolean()).optional(),
 });
 
 export async function PATCH(req: Request) {
-  const session = await getSession();
-  if (!session?.user || !["owner", "admin"].includes(session.user.role))
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const guard = await guardTenantPermission("settings.manage");
+  if (!guard.ok) return guard.response;
+  const actor = guard.actor;
 
-  const parsed = schema.safeParse(await req.json());
+  const parsed = schema.safeParse(await readJson(req));
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
 
-  const [tenant] = await db.select().from(tenants).where(eq(tenants.id, session.user.tenantId)).limit(1);
+  const [tenant] = await db.select().from(tenants).where(eq(tenants.id, actor.tenantId)).limit(1);
   if (!tenant) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
 
   const current = getSettings(tenant.settings);
-  const { name, businessHours, holidays, portal } = parsed.data;
+  const { name, businessHours, holidays, portal, features } = parsed.data;
+
+  let nextFeatures = { ...((tenant.settings as any)?.features ?? {}) };
+  if (features) {
+    for (const [flag, enabled] of Object.entries(features)) {
+      if (!(flag in FEATURE_FLAGS)) return NextResponse.json({ error: `Unknown feature flag: ${flag}` }, { status: 400 });
+      nextFeatures[flag as FeatureFlag] = enabled;
+    }
+  }
 
   const nextSettings = {
-    ...tenant.settings,
+    ...((tenant.settings as Record<string, unknown>) ?? {}),
     ...(businessHours ? { businessHours } : {}),
     ...(holidays ? { holidays } : {}),
     ...(portal ? { portal: { ...current.portal, ...portal } } : {}),
+    ...(features ? { features: nextFeatures } : {}),
   };
 
   await db
@@ -45,5 +60,15 @@ export async function PATCH(req: Request) {
     .set({ ...(name ? { name } : {}), settings: nextSettings, updatedAt: new Date() })
     .where(eq(tenants.id, tenant.id));
 
-  return NextResponse.json({ ok: true });
+  await writeAudit({
+    tenantId: actor.tenantId,
+    actorId: actor.userId,
+    actorName: actor.name,
+    action: features ? "settings.features.updated" : "settings.updated",
+    entityType: "tenant",
+    entityId: tenant.id,
+    details: { name: name ?? undefined, features: features ?? undefined, businessHoursChanged: Boolean(businessHours), holidaysChanged: Boolean(holidays), portalChanged: Boolean(portal) },
+  });
+
+  return NextResponse.json({ ok: true, features: nextFeatures });
 }

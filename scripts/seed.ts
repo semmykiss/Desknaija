@@ -8,10 +8,11 @@
 import { randomBytes } from "crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import * as schema from "../src/lib/db/schema";
 import { DEFAULT_BUSINESS_HOURS, NIGERIAN_HOLIDAYS_2026 } from "../src/lib/settings";
+import { PERMISSION_CODES, PERMISSIONS, ROLE_DEFS, SYSTEM_ROLE_KEYS } from "../src/lib/authz/permissions";
 
 const connectionString =
   process.env.DATABASE_URL ?? "postgres://postgres:postgres@127.0.0.1:5432/desknaija";
@@ -31,8 +32,11 @@ async function main() {
   const at = (h: number) => new Date(now - h * H);
 
   // Clean demo tenant if it exists (idempotent — cascades to everything else).
+  // Audit logs are append-only; the seed reset is an explicit maintenance action.
+  await db.execute(sql`select set_config('app.audit_maintenance', 'on', false)`);
   const existing = await db.select().from(schema.tenants).where(eq(schema.tenants.slug, "desknaija-demo"));
   for (const t of existing) await db.delete(schema.tenants).where(eq(schema.tenants.id, t.id));
+  await db.execute(sql`select set_config('app.audit_maintenance', 'off', false)`);
 
   // ----------------------------- Workspace --------------------------------
   const [tenant] = await db
@@ -48,9 +52,37 @@ async function main() {
           welcome: "Welcome to DeskNaija Demo support. Submit a request, track its progress, or browse our help articles below.",
           supportEmail: "support@desknaija.demo",
         },
+        features: { rbacV2: true },
       },
     })
     .returning();
+
+  // ----------------------------- Phase 0 RBAC defaults ---------------------
+  // Permissions catalogue (global), General department, system roles and the
+  // default role assignments for the demo users.
+  await db
+    .insert(schema.permissions)
+    .values(PERMISSION_CODES.map((code) => ({ code, description: PERMISSIONS[code].description, category: PERMISSIONS[code].category })))
+    .onConflictDoNothing();
+  const [generalDept] = await db
+    .insert(schema.departments)
+    .values({ tenantId: tenant.id, name: "General", slug: "general", description: "Default department" })
+    .returning();
+  const roleIdByKey: Record<string, string> = {};
+  for (const key of SYSTEM_ROLE_KEYS) {
+    const def = ROLE_DEFS[key];
+    const [role] = await db
+      .insert(schema.roles)
+      .values({ tenantId: tenant.id, key, name: def.name, description: def.description, isSystem: true })
+      .returning();
+    roleIdByKey[key] = role.id;
+    if (def.permissions.length) {
+      await db
+        .insert(schema.rolePermissions)
+        .values(def.permissions.map((code) => ({ roleId: role.id, permissionCode: code })))
+        .onConflictDoNothing();
+    }
+  }
 
   // ----------------------------- SLA policies ------------------------------
   const [standardPolicy, premiumPolicy] = await db
@@ -105,6 +137,22 @@ async function main() {
     ])
     .returning();
 
+  // Phase 0 role assignments + department memberships.
+  // Ada and Tunde are tenant admins (Tunde keeps billing-lead access);
+  // Ngozi and Chinedu are agents scoped to the General department.
+  await db.insert(schema.userDepartments).values([
+    { tenantId: tenant.id, departmentId: generalDept.id, userId: ada.id },
+    { tenantId: tenant.id, departmentId: generalDept.id, userId: tunde.id },
+    { tenantId: tenant.id, departmentId: generalDept.id, userId: ngozi.id },
+    { tenantId: tenant.id, departmentId: generalDept.id, userId: chinedu.id },
+  ]).onConflictDoNothing();
+  await db.insert(schema.roleAssignments).values([
+    { tenantId: tenant.id, userId: ada.id, roleId: roleIdByKey.tenant_admin, scopeType: "tenant", assignedBy: ada.id },
+    { tenantId: tenant.id, userId: tunde.id, roleId: roleIdByKey.tenant_admin, scopeType: "tenant", assignedBy: ada.id },
+    { tenantId: tenant.id, userId: ngozi.id, roleId: roleIdByKey.agent, scopeType: "department", scopeId: generalDept.id, assignedBy: ada.id },
+    { tenantId: tenant.id, userId: chinedu.id, roleId: roleIdByKey.agent, scopeType: "department", scopeId: generalDept.id, assignedBy: ada.id },
+  ]).onConflictDoNothing();
+
   const agentById = { ada, tunde, ngozi, chinedu } as const;
   type AgentKey = keyof typeof agentById;
 
@@ -112,8 +160,8 @@ async function main() {
   const [csTeam, billingTeam] = await db
     .insert(schema.teams)
     .values([
-      { tenantId: tenant.id, name: "Customer Success", description: "Front-line support for account & product questions" },
-      { tenantId: tenant.id, name: "Billing & Payments", description: "Payments, refunds and invoice escalations" },
+      { tenantId: tenant.id, departmentId: generalDept.id, name: "Customer Success", description: "Front-line support for account & product questions" },
+      { tenantId: tenant.id, departmentId: generalDept.id, name: "Billing & Payments", description: "Payments, refunds and invoice escalations" },
     ])
     .returning();
 
@@ -443,6 +491,8 @@ async function main() {
         customerId: customer.id,
         assigneeId: assignee?.id ?? null,
         teamId: team?.id ?? null,
+        departmentId: generalDept.id,
+        groupId: team?.id ?? null,
         slaPolicyId: t.policy ?? standardPolicy.id,
         firstResponseAt,
         firstResponseDueAt,
@@ -529,6 +579,7 @@ async function main() {
         tenantId: tenant.id, number, subject: o.subject, status: "closed", priority: o.priority, type: o.type,
         category: o.tags[0] === "billing" ? "Billing" : o.tags[0] === "technical" ? "Technical" : "Account",
         channel: o.channel, customerId: customer.id, assigneeId: assignee.id, teamId: o.tags.includes("billing") ? billingTeam.id : csTeam.id,
+        departmentId: generalDept.id, groupId: o.tags.includes("billing") ? billingTeam.id : csTeam.id,
         slaPolicyId: standardPolicy.id, firstResponseAt: frAt, firstResponseDueAt: new Date(created.getTime() + d.fr),
         resolvedAt, closedAt, dueAt, slaStatus: resolvedAt <= dueAt ? "met" : "breached",
         satisfactionScore: o.satisfaction, csatComment: o.comment ?? null, csatToken: tok(), csatSentAt: new Date(resolvedAt.getTime() + 10 * M),

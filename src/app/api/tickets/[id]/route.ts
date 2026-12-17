@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
-import { addMessage, updateTicket, type TicketChanges } from "@/lib/services/tickets";
+import { guardPermission, readJson, unauthorized, errorResponse, forbidden } from "@/lib/authz/http";
+import { canAccessTicket, hasPermission, type Actor } from "@/lib/authz/policy";
+import { authorizeTicket, activeTenantUser } from "@/lib/authz/tickets";
+import { addMessage, updateTicket, getTicket, type TicketChanges } from "@/lib/services/tickets";
+import { ServiceError } from "@/lib/services/errors";
+import { db } from "@/lib/db";
+import { teams, departments, userDepartments } from "@/lib/db/schema";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 const patchSchema = z.object({
@@ -15,26 +21,84 @@ const patchSchema = z.object({
   subject: z.string().min(2).max(300).optional(),
 });
 
+async function isDepartmentMember(userId: string, departmentId: string): Promise<boolean> {
+  const rows = await db
+    .select({ userId: userDepartments.userId })
+    .from(userDepartments)
+    .where(
+      and(
+        eq(userDepartments.departmentId, departmentId),
+        eq(userDepartments.userId, userId),
+        eq(userDepartments.isActive, true)
+      )
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+/** Ticket detail (staff). Only visible tickets are returned. */
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const guard = await guardPermission("ticket.view");
+  if (!guard.ok) return guard.response;
+  const { id } = await params;
+  const data = await getTicket(guard.actor.tenantId, id, guard.actor);
+  if (!data) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+  return NextResponse.json({ ticket: data.ticket, customer: data.customer });
+}
+
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session?.user || session.user.role === "customer")
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await guardPermission("ticket.view");
+  if (!guard.ok) return guard.response;
+  const actor = guard.actor;
 
   const { id } = await params;
-  const parsed = patchSchema.safeParse(await req.json());
+  const parsed = patchSchema.safeParse(await readJson(req));
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+  const changes = parsed.data as TicketChanges;
 
   try {
+    const target = await authorizeTicket(actor, id, "ticket.update");
+
+    if (changes.status === "resolved" || changes.status === "closed") {
+      if (!canAccessTicket(actor, target, target.isRestricted, "ticket.close")) return forbidden("Missing permission: ticket.close");
+    }
+    if (changes.assigneeId !== undefined || changes.teamId !== undefined) {
+      if (!canAccessTicket(actor, target, target.isRestricted, "ticket.assign")) return forbidden("Missing permission: ticket.assign");
+    }
+    if (changes.assigneeId) {
+      const assignee = await activeTenantUser(actor.tenantId, changes.assigneeId);
+      if (!assignee) return NextResponse.json({ error: "Assignee not found" }, { status: 400 });
+      if (target.departmentId && target.isRestricted && !(await isDepartmentMember(assignee.id, target.departmentId))) {
+        return NextResponse.json({ error: "Assignee is not a member of this restricted department" }, { status: 400 });
+      }
+    }
+    if (changes.teamId) {
+      const [group] = await db
+        .select({ id: teams.id, departmentId: teams.departmentId, isActive: teams.isActive })
+        .from(teams)
+        .where(and(eq(teams.id, changes.teamId), eq(teams.tenantId, actor.tenantId)))
+        .limit(1);
+      if (!group || !group.isActive) return NextResponse.json({ error: "Group not found" }, { status: 400 });
+      if (target.departmentId && group.departmentId !== target.departmentId) {
+        return NextResponse.json({ error: "Group does not belong to the ticket's department. Transfer the ticket instead." }, { status: 400 });
+      }
+    }
+    if (changes.tags !== undefined && !hasPermission(actor, "ticket.update")) return forbidden();
+
     const updated = await updateTicket({
-      tenantId: session.user.tenantId,
+      tenantId: actor.tenantId,
       ticketId: id,
-      actorId: session.user.id,
-      actorName: session.user.name,
-      changes: parsed.data as TicketChanges,
+      actorId: actor.userId,
+      actorName: actor.name,
+      changes,
     });
     return NextResponse.json({ ticket: updated });
-  } catch {
-    return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+  } catch (e) {
+    if (e instanceof ServiceError) return errorResponse(e);
+    if (e instanceof Error && /not found|does not belong/i.test(e.message)) {
+      return NextResponse.json({ error: e.message }, { status: e.message === "Ticket not found" ? 404 : 400 });
+    }
+    return errorResponse(e);
   }
 }
 
@@ -45,26 +109,30 @@ const replySchema = z.object({
 });
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session?.user || session.user.role === "customer")
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await guardPermission("ticket.view");
+  if (!guard.ok) return guard.response;
+  const actor = guard.actor;
 
   const { id } = await params;
-  const parsed = replySchema.safeParse(await req.json());
+  const parsed = replySchema.safeParse(await readJson(req));
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
 
   try {
+    const target = await authorizeTicket(actor, id, parsed.data.isInternal ? "ticket.note" : "ticket.reply");
+    if (parsed.data.resolve && !canAccessTicket(actor, target, target.isRestricted, "ticket.close")) {
+      return forbidden("Missing permission: ticket.close");
+    }
     const message = await addMessage({
-      tenantId: session.user.tenantId,
+      tenantId: actor.tenantId,
       ticketId: id,
-      authorId: session.user.id,
-      authorName: session.user.name,
+      authorId: actor.userId,
+      authorName: actor.name,
       body: parsed.data.body,
       isInternal: parsed.data.isInternal,
       resolve: parsed.data.resolve,
     });
     return NextResponse.json({ message }, { status: 201 });
-  } catch {
-    return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+  } catch (e) {
+    return errorResponse(e);
   }
 }

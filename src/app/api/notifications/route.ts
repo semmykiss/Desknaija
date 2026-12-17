@@ -1,17 +1,18 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
+import { guardActor, readJson } from "@/lib/authz/http";
 import { db } from "@/lib/db";
 import { notifications } from "@/lib/db/schema";
 import { and, desc, eq, sql } from "drizzle-orm";
 
 export async function GET() {
-  const session = await getSession();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await guardActor();
+  if (!guard.ok) return guard.response;
+  const actor = guard.actor;
 
   const items = await db
     .select()
     .from(notifications)
-    .where(and(eq(notifications.userId, session.user.id), eq(notifications.tenantId, session.user.tenantId)))
+    .where(and(eq(notifications.userId, actor.userId), eq(notifications.tenantId, actor.tenantId)))
     .orderBy(desc(notifications.createdAt))
     .limit(25);
 
@@ -22,20 +23,21 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
-  const session = await getSession();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await guardActor();
+  if (!guard.ok) return guard.response;
+  const actor = guard.actor;
 
-  const body = await req.json().catch(() => ({}));
-  if (body?.id) {
+  const body = await readJson(req);
+  if (body?.id && typeof body.id === "string") {
     await db
       .update(notifications)
       .set({ read: true })
-      .where(and(eq(notifications.id, body.id), eq(notifications.userId, session.user.id)));
+      .where(and(eq(notifications.id, body.id), eq(notifications.userId, actor.userId), eq(notifications.tenantId, actor.tenantId)));
   } else {
     await db
       .update(notifications)
       .set({ read: true })
-      .where(and(eq(notifications.userId, session.user.id), sql`${notifications.read} = false`));
+      .where(and(eq(notifications.userId, actor.userId), eq(notifications.tenantId, actor.tenantId), sql`${notifications.read} = false`));
   }
   return NextResponse.json({ ok: true });
 }

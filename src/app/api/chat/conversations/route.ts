@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
+import { guardPermission, readJson, errorResponse } from "@/lib/authz/http";
+import { chatRestrictToUserId } from "@/lib/authz/chat";
 import {
   listConversations,
   createConversation,
-  getOrCreateVisitor,
   getUnreadCount,
 } from "@/lib/services/chat";
 import { z } from "zod";
@@ -22,43 +22,50 @@ const createBody = z.object({
 });
 
 export async function GET(req: Request) {
-  const session = await getSession();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await guardPermission("chat.view");
+  if (!guard.ok) return guard.response;
+  const actor = guard.actor;
 
   const { searchParams } = new URL(req.url);
   const parsed = listQuery.safeParse(Object.fromEntries(searchParams.entries()));
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
 
+  const restrictToUserId = chatRestrictToUserId(actor);
   const conversations = await listConversations({
-    tenantId: session.user.tenantId,
+    tenantId: actor.tenantId,
     status: parsed.data.status,
     assigneeId: parsed.data.assigneeId,
     search: parsed.data.search,
     limit: parsed.data.limit,
+    restrictToUserId,
   });
 
   const unreadCount = await getUnreadCount({
-    tenantId: session.user.tenantId,
-    userId: session.user.role === "agent" ? session.user.id : null,
+    tenantId: actor.tenantId,
+    userId: restrictToUserId,
   });
 
   return NextResponse.json({ conversations, unreadCount });
 }
 
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await guardPermission("chat.reply");
+  if (!guard.ok) return guard.response;
+  const actor = guard.actor;
 
-  const body = await req.json();
+  const body = await readJson(req);
   const parsed = createBody.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
 
-  const conversation = await createConversation({
-    tenantId: session.user.tenantId,
-    visitorId: parsed.data.visitorId,
-    subject: parsed.data.subject,
-    assigneeId: parsed.data.assigneeId,
-  });
-
-  return NextResponse.json({ conversation }, { status: 201 });
+  try {
+    const conversation = await createConversation({
+      tenantId: actor.tenantId,
+      visitorId: parsed.data.visitorId,
+      subject: parsed.data.subject,
+      assigneeId: parsed.data.assigneeId,
+    });
+    return NextResponse.json({ conversation }, { status: 201 });
+  } catch (e) {
+    return errorResponse(e);
+  }
 }
