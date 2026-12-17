@@ -50,6 +50,9 @@ export const users = pgTable("users", {
   emailVerified: timestamp("email_verified", { withTimezone: true }),
   twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  /** Phase 0: deactivation replaces hard delete. Inactive users cannot sign in. */
+  isActive: boolean("is_active").default(true).notNull(),
+  deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
@@ -67,9 +70,107 @@ export const inviteTokens = pgTable("invite_tokens", {
   token: varchar("token", { length: 128 }).notNull().unique(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  /** Phase 0: role + scope to grant on acceptance (roleKey defaults to "agent"). */
+  roleKey: varchar("role_key", { length: 60 }),
+  scopeType: varchar("scope_type", { length: 20 }),
+  scopeId: uuid("scope_id"),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+// ---------------------------------------------------------------------------
+// Phase 0 — Departments, groups, permission RBAC (see migrations/0001..0002)
+// ---------------------------------------------------------------------------
+export const departments = pgTable("departments", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  slug: varchar("slug", { length: 100 }).notNull(),
+  description: text("description"),
+  /** Restricted departments (e.g. HR): tickets visible only to department members and the requester. */
+  isRestricted: boolean("is_restricted").default(false).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("departments_tenant_slug_uq").on(t.tenantId, t.slug),
+  index("departments_tenant_idx").on(t.tenantId),
+]);
+
+export const userDepartments = pgTable("user_departments", {
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "cascade" }).notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.departmentId, t.userId] }),
+  index("user_departments_user_idx").on(t.tenantId, t.userId),
+]);
+
+export const permissions = pgTable("permissions", {
+  code: varchar("code", { length: 100 }).primaryKey(),
+  description: varchar("description", { length: 300 }).notNull(),
+  category: varchar("category", { length: 50 }).notNull(),
+});
+
+export const roles = pgTable("roles", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+  key: varchar("key", { length: 60 }).notNull(),
+  name: varchar("name", { length: 120 }).notNull(),
+  description: varchar("description", { length: 300 }),
+  isSystem: boolean("is_system").default(false).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("roles_tenant_idx").on(t.tenantId)]);
+
+export const rolePermissions = pgTable("role_permissions", {
+  roleId: uuid("role_id").references(() => roles.id, { onDelete: "cascade" }).notNull(),
+  permissionCode: varchar("permission_code", { length: 100 }).references(() => permissions.code, { onDelete: "cascade" }).notNull(),
+}, (t) => [primaryKey({ columns: [t.roleId, t.permissionCode] })]);
+
+export const roleAssignments = pgTable("role_assignments", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  roleId: uuid("role_id").references(() => roles.id, { onDelete: "restrict" }).notNull(),
+  /** own | group | department | tenant */
+  scopeType: varchar("scope_type", { length: 20 }).notNull(),
+  scopeId: uuid("scope_id"),
+  isActive: boolean("is_active").default(true).notNull(),
+  assignedBy: uuid("assigned_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("role_assignments_user_idx").on(t.tenantId, t.userId, t.isActive)]);
+
+export const categories = pgTable("categories", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 100 }).notNull(),
+  description: varchar("description", { length: 300 }),
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "restrict" }),
+  groupId: uuid("group_id").references(() => teams.id, { onDelete: "set null" }),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const ticketTransfers = pgTable("ticket_transfers", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "cascade" }).notNull(),
+  fromDepartmentId: uuid("from_department_id").references(() => departments.id, { onDelete: "set null" }),
+  toDepartmentId: uuid("to_department_id").references(() => departments.id, { onDelete: "set null" }),
+  fromGroupId: uuid("from_group_id").references(() => teams.id, { onDelete: "set null" }),
+  toGroupId: uuid("to_group_id").references(() => teams.id, { onDelete: "set null" }),
+  fromAssigneeId: uuid("from_assignee_id"),
+  toAssigneeId: uuid("to_assignee_id"),
+  actorId: uuid("actor_id"),
+  reason: text("reason"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("ticket_transfers_ticket_idx").on(t.ticketId)]);
 
 export const passwordResetTokens = pgTable("password_reset_tokens", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -86,12 +187,18 @@ export const teams = pgTable("teams", {
   tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
   name: varchar("name", { length: 200 }).notNull(),
   description: text("description"),
+  /** Phase 0: a team is a support group inside a department. */
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "restrict" }),
+  isActive: boolean("is_active").default(true).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("teams_tenant_idx").on(t.tenantId)]);
 
 export const teamMembers = pgTable("team_members", {
   teamId: uuid("team_id").references(() => teams.id, { onDelete: "cascade" }).notNull(),
   userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+  isActive: boolean("is_active").default(true).notNull(),
 }, (t) => [primaryKey({ columns: [t.teamId, t.userId] })]);
 
 // --------------------------- Customers ----------------------------------
@@ -126,6 +233,9 @@ export const tickets = pgTable("tickets", {
   customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
   assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
   teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }),
+  /** Phase 0: owning department (always set by services) + optional group (mirrors team_id). */
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "restrict" }),
+  groupId: uuid("group_id").references(() => teams.id, { onDelete: "set null" }),
   slaPolicyId: uuid("sla_policy_id").references(() => slaPolicies.id, { onDelete: "set null" }),
   firstResponseAt: timestamp("first_response_at", { withTimezone: true }),
   firstResponseDueAt: timestamp("first_response_due_at", { withTimezone: true }),
@@ -186,6 +296,7 @@ export const tags = pgTable("tags", {
   tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
   name: varchar("name", { length: 100 }).notNull(),
   color: varchar("color", { length: 20 }).default("#6366f1").notNull(),
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "restrict" }),
 }, (t) => [uniqueIndex("tags_tenant_name_idx").on(t.tenantId, t.name)]);
 
 // --------------------------- Canned replies & macros ---------------------
@@ -196,6 +307,8 @@ export const cannedReplies = pgTable("canned_replies", {
   shortcut: varchar("shortcut", { length: 50 }),
   category: varchar("category", { length: 100 }),
   body: text("body").notNull(),
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "restrict" }),
+  groupId: uuid("group_id").references(() => teams.id, { onDelete: "set null" }),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -218,6 +331,8 @@ export const macros = pgTable("macros", {
   body: text("body").default("").notNull(),
   actions: jsonb("actions").$type<MacroAction[]>().default([]).notNull(),
   useCount: integer("use_count").default(0).notNull(),
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "restrict" }),
+  groupId: uuid("group_id").references(() => teams.id, { onDelete: "set null" }),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -236,6 +351,8 @@ export const slaPolicies = pgTable("sla_policies", {
   businessHoursOnly: boolean("business_hours_only").default(true).notNull(),
   pauseOnPending: boolean("pause_on_pending").default(true).notNull(),
   isDefault: boolean("is_default").default(false).notNull(),
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "restrict" }),
+  groupId: uuid("group_id").references(() => teams.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("sla_tenant_idx").on(t.tenantId)]);
 
@@ -268,6 +385,8 @@ export const automationRules = pgTable("automation_rules", {
   active: boolean("active").default(true).notNull(),
   position: integer("position").default(0).notNull(),
   runCount: integer("run_count").default(0).notNull(),
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "restrict" }),
+  groupId: uuid("group_id").references(() => teams.id, { onDelete: "set null" }),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -426,3 +545,7 @@ export type ChatConversation = typeof chatConversations.$inferSelect;
 export type NewChatConversation = typeof chatConversations.$inferInsert;
 export type ChatMessage = typeof chatMessages.$inferSelect;
 export type NewChatMessage = typeof chatMessages.$inferInsert;
+export type Department = typeof departments.$inferSelect;
+export type Role = typeof roles.$inferSelect;
+export type RoleAssignment = typeof roleAssignments.$inferSelect;
+export type TicketTransfer = typeof ticketTransfers.$inferSelect;

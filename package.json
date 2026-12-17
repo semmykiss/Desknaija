@@ -10,7 +10,10 @@
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
     "db:local": "node scripts/local-db.mjs",
-    "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts"
+    "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
+    "migrate": "node scripts/migrate.mjs",
+    "test": "vitest run",
+    "test:e2e": "node scripts/smoke.mjs && node scripts/chat-e2e.mjs && node scripts/salesiq-e2e.mjs && node scripts/csat-e2e.mjs && node scripts/realtime-contacts-e2e.mjs"
   },
   "dependencies": {
     "@auth/drizzle-adapter": "^1.7.4",
@@ -54,7 +57,8 @@
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.9"
   },
   "allowScripts": {
     "esbuild@0.18.20": true,
