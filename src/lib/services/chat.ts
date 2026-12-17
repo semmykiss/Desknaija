@@ -10,7 +10,7 @@ import {
   ticketEvents,
   notifications,
 } from "@/lib/db/schema";
-import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
+import { eq, and, or, desc, asc, sql, inArray, isNull } from "drizzle-orm";
 import { addTicketEvent, notifyUsers, getAgentIds } from "./events";
 import { sendEmail } from "./email";
 import { appUrl } from "./email";
@@ -84,9 +84,21 @@ export async function getOrCreateVisitor(params: {
   return visitor;
 }
 
-export async function listVisitors(params: { tenantId: string; status?: string; search?: string; limit?: number }) {
-  const { tenantId, status, search, limit = 50 } = params;
+export async function listVisitors(params: {
+  tenantId: string;
+  status?: string;
+  search?: string;
+  limit?: number;
+  /** When set, only visitors with a conversation visible to this user (own or unassigned) are returned. */
+  restrictToUserId?: string | null;
+}) {
+  const { tenantId, search, limit = 50, restrictToUserId } = params;
   const conditions = [eq(chatVisitors.tenantId, tenantId)];
+  if (restrictToUserId) {
+    conditions.push(
+      sql`exists (select 1 from chat_conversations c where c.visitor_id = ${chatVisitors.id} and c.tenant_id = ${tenantId} and (c.assignee_id is null or c.assignee_id = ${restrictToUserId}))`
+    );
+  }
   if (search) {
     conditions.push(
       sql`(${chatVisitors.name} ilike ${`%${search}%`} or ${chatVisitors.email} ilike ${`%${search}%`} or ${chatVisitors.sessionId} ilike ${`%${search}%`})`
@@ -117,9 +129,14 @@ export async function listConversations(params: {
   assigneeId?: string | null;
   search?: string;
   limit?: number;
+  /** When set (non-tenant-scoped chat staff), only own or unassigned conversations are returned. */
+  restrictToUserId?: string | null;
 }) {
-  const { tenantId, status, assigneeId, search, limit = 50 } = params;
-  const conditions = [eq(chatConversations.tenantId, tenantId)];
+  const { tenantId, status, assigneeId, search, limit = 50, restrictToUserId } = params;
+  const conditions: any[] = [eq(chatConversations.tenantId, tenantId)];
+  if (restrictToUserId) {
+    conditions.push(or(eq(chatConversations.assigneeId, restrictToUserId), isNull(chatConversations.assigneeId)));
+  }
   if (status) conditions.push(eq(chatConversations.status, status));
   if (assigneeId) conditions.push(eq(chatConversations.assigneeId, assigneeId));
   if (search) {
@@ -169,6 +186,20 @@ export async function createConversation(params: {
   assigneeId?: string | null;
   offline?: boolean;
 }) {
+  const [visitor] = await db
+    .select({ id: chatVisitors.id })
+    .from(chatVisitors)
+    .where(and(eq(chatVisitors.id, params.visitorId), eq(chatVisitors.tenantId, params.tenantId)))
+    .limit(1);
+  if (!visitor) throw new Error("Visitor not found");
+  if (params.assigneeId) {
+    const [assignee] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, params.assigneeId), eq(users.tenantId, params.tenantId), eq(users.isActive, true)))
+      .limit(1);
+    if (!assignee) throw new Error("Assignee not found");
+  }
   const [conv] = await db
     .insert(chatConversations)
     .values({
@@ -197,8 +228,15 @@ export async function assignConversation(params: {
       and(eq(chatConversations.id, params.conversationId), eq(chatConversations.tenantId, params.tenantId))
     )
     .returning();
+  if (!conv) throw new Error("Conversation not found");
 
   if (params.assigneeId) {
+    const [assignee] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, params.assigneeId), eq(users.tenantId, params.tenantId), eq(users.isActive, true)))
+      .limit(1);
+    if (!assignee) throw new Error("Assignee not found");
     await notifyUsers(params.tenantId, [params.assigneeId], {
       title: "New chat assigned",
       body: `You've been assigned to a live chat.`,
@@ -291,7 +329,13 @@ export async function convertChatToTicket(params: {
 
   // Find or create customer
   let customer = conv.visitor?.email
-    ? (await db.select().from(customers).where(eq(customers.email, conv.visitor.email)).limit(1))[0]
+    ? (
+        await db
+          .select()
+          .from(customers)
+          .where(and(eq(customers.tenantId, params.tenantId), eq(customers.email, conv.visitor.email)))
+          .limit(1)
+      )[0]
     : null;
   if (!customer) {
     [customer] = await db
@@ -311,6 +355,8 @@ export async function convertChatToTicket(params: {
     .from(tickets)
     .where(eq(tickets.tenantId, params.tenantId));
 
+  const { getDefaultDepartment } = await import("./rbac");
+  const defaultDept = await getDefaultDepartment(params.tenantId);
   const [ticket] = await db
     .insert(tickets)
     .values({
@@ -323,6 +369,7 @@ export async function convertChatToTicket(params: {
       channel: "chat",
       customerId: customer.id,
       assigneeId: conv.conversation.assigneeId ?? null,
+      departmentId: defaultDept?.id ?? null,
       tags: ["chat-converted"],
       metadata: { source: "chat", conversationId: conv.conversation.id },
     })
@@ -402,6 +449,7 @@ export async function countOnlineAgents(tenantId: string): Promise<number> {
     .where(
       and(
         eq(users.tenantId, tenantId),
+        eq(users.isActive, true),
         inArray(users.role, ["owner", "admin", "agent"]),
         eq(users.availability, "online")
       )

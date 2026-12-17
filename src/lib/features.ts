@@ -1,0 +1,45 @@
+/**
+ * Feature flags (Phase 0).
+ *
+ * Order of precedence:
+ *   1. Environment override  FEATURE_<FLAG>=1|0  (for CI / staging / emergency kill-switch)
+ *   2. Per-tenant setting    tenants.settings.features.<flag> === true
+ *   3. Default               off
+ *
+ * New modules are always shipped behind a flag and default to off; the legacy
+ * path stays intact so a flag can be switched off per tenant as a rollback.
+ */
+
+export type FeatureFlag = "rbacV2";
+
+export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: string }> = {
+  rbacV2: {
+    env: "FEATURE_RBAC_V2",
+    description: "Departments, groups and permission/scope RBAC (Phase 0)",
+  },
+};
+
+const TRUTHY = new Set(["1", "true", "on", "yes"]);
+const FALSY = new Set(["0", "false", "off", "no"]);
+
+export function isFeatureEnabled(
+  flag: FeatureFlag,
+  tenantSettings: unknown,
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  const raw = env[FEATURE_FLAGS[flag].env];
+  if (raw !== undefined && raw !== "") {
+    const v = raw.trim().toLowerCase();
+    if (TRUTHY.has(v)) return true;
+    if (FALSY.has(v)) return false;
+  }
+  const features = (tenantSettings as { features?: Record<string, unknown> } | null | undefined)?.features;
+  return features?.[flag] === true;
+}
+
+/** Returns a copy of tenant settings with the given feature flag set. */
+export function withFeatureFlag(settings: unknown, flag: FeatureFlag, enabled: boolean): Record<string, unknown> {
+  const base = (settings && typeof settings === "object" ? settings : {}) as Record<string, unknown>;
+  const features = { ...((base.features as Record<string, unknown> | undefined) ?? {}), [flag]: enabled };
+  return { ...base, features };
+}

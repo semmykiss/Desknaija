@@ -10,12 +10,17 @@ import {
   tenants,
   users,
   teams,
+  departments,
   type Ticket,
   type Message,
   type TicketEvent,
   type Customer,
 } from "@/lib/db/schema";
 import { eq, and, or, desc, asc, sql, count, inArray, isNull, ne, type SQL } from "drizzle-orm";
+import type { Actor } from "@/lib/authz/policy";
+import { canSeeTicket } from "@/lib/authz/policy";
+import { visibleTicketSql } from "@/lib/authz/scope";
+import { getDefaultDepartment } from "./rbac";
 import { calculateSla, effectiveSlaStatus } from "./sla";
 import { getSettings } from "@/lib/settings";
 import { addTicketEvent, notifyUsers, notifyAgents, getAgentIds } from "./events";
@@ -33,7 +38,12 @@ export type CreateTicketInput = {
   body: string;
   customerId?: string | null;
   assigneeId?: string | null;
+  /** Legacy alias for the owning group. */
   teamId?: string | null;
+  /** Owning department. Defaults to the group's department, else the tenant's default department. */
+  departmentId?: string | null;
+  /** Owning group (mirrored into legacy `team_id`). */
+  groupId?: string | null;
   priority?: Ticket["priority"];
   channel?: Ticket["channel"];
   type?: string;
@@ -50,11 +60,40 @@ export async function createTicket(input: CreateTicketInput): Promise<Ticket> {
   const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
   const settings = getSettings(tenant?.settings);
 
-  const [policy] = await db
+  // Phase 0: every ticket belongs to exactly one department and at most one group.
+  const requestedGroupId = input.groupId ?? input.teamId ?? null;
+  let group: { id: string; departmentId: string | null } | null = null;
+  if (requestedGroupId) {
+    const [g] = await db
+      .select({ id: teams.id, departmentId: teams.departmentId })
+      .from(teams)
+      .where(and(eq(teams.id, requestedGroupId), eq(teams.tenantId, tenantId), eq(teams.isActive, true)))
+      .limit(1);
+    if (!g) throw new Error("Group not found");
+    group = g;
+  }
+  const departmentId = input.departmentId ?? group?.departmentId ?? (await getDefaultDepartment(tenantId))?.id ?? null;
+  if (departmentId) {
+    const [dept] = await db
+      .select({ id: departments.id })
+      .from(departments)
+      .where(and(eq(departments.id, departmentId), eq(departments.tenantId, tenantId), eq(departments.isActive, true)))
+      .limit(1);
+    if (!dept) throw new Error("Department not found");
+    if (group && group.departmentId !== dept.id) throw new Error("Group does not belong to the chosen department");
+  }
+
+  // SLA policy precedence: group-scoped > department-scoped > tenant default.
+  const policies = await db
     .select()
     .from(slaPolicies)
-    .where(and(eq(slaPolicies.tenantId, tenantId), eq(slaPolicies.isDefault, true)))
-    .limit(1);
+    .where(eq(slaPolicies.tenantId, tenantId));
+  const policy =
+    (group && policies.find((p) => p.groupId === group!.id)) ||
+    (departmentId && policies.find((p) => p.departmentId === departmentId && !p.groupId)) ||
+    policies.find((p) => p.isDefault && !p.departmentId && !p.groupId) ||
+    policies.find((p) => p.isDefault) ||
+    null;
 
   const [{ nextNumber = 1 } = {}] = await db
     .select({ nextNumber: sql<number>`coalesce(max(${tickets.number}), 0) + 1` })
@@ -87,7 +126,9 @@ export async function createTicket(input: CreateTicketInput): Promise<Ticket> {
       channel: input.channel ?? "portal",
       customerId: input.customerId ?? null,
       assigneeId: input.assigneeId ?? null,
-      teamId: input.teamId ?? null,
+      teamId: group?.id ?? null,
+      departmentId,
+      groupId: group?.id ?? null,
       slaPolicyId: policy?.id ?? null,
       firstResponseDueAt: sla.firstResponseDueAt,
       dueAt: sla.dueAt,
@@ -148,8 +189,11 @@ export async function createTicket(input: CreateTicketInput): Promise<Ticket> {
     },
   });
 
-  // Notify: assigned agent (if not already notified by automation) + all other agents.
-  const agentIds = await getAgentIds(tenantId);
+  // Notify: assigned agent (if not already notified by automation) + every other
+  // active staff member whose scope (and restricted-department membership) lets them see it.
+  const { usersWhoCanSeeTicket } = await import("@/lib/authz/tickets");
+  const visibleIds = await usersWhoCanSeeTicket(tenantId, finalTicket);
+  const agentIds = visibleIds.filter((id) => id !== input.authorId || finalTicket.assigneeId === id);
   const toNotify = finalTicket.assigneeId ? agentIds.filter((id) => id !== finalTicket.assigneeId) : agentIds;
   await notifyUsers(tenantId, toNotify, {
     title: `New ticket #${ticket.number}`,
@@ -316,8 +360,12 @@ export async function addCustomerMessage(params: {
     createdAt: now,
   });
 
-  const notifyIds = ticket.assigneeId ? [ticket.assigneeId, ...(ticket.followers ?? [])] : await getAgentIds(params.tenantId);
-  await notifyUsers(params.tenantId, notifyIds.filter((id) => id !== customer?.id), {
+  let notifyIds = ticket.assigneeId ? [ticket.assigneeId, ...(ticket.followers ?? [])] : [];
+  if (!ticket.assigneeId) {
+    const { usersWhoCanSeeTicket } = await import("@/lib/authz/tickets");
+    notifyIds = [...(await usersWhoCanSeeTicket(params.tenantId, ticket)), ...(ticket.followers ?? [])];
+  }
+  await notifyUsers(params.tenantId, [...new Set(notifyIds)].filter((id) => id !== customer?.id), {
     title: `${wasResolved ? "Reopened" : "New reply"}: #${ticket.number}`,
     body: ticket.subject,
     type: "customer_reply",
@@ -437,11 +485,20 @@ export async function updateTicket(params: {
 
   if (changes.teamId !== undefined && changes.teamId !== ticket.teamId) {
     patch.teamId = changes.teamId;
+    patch.groupId = changes.teamId;
     if (changes.teamId) {
-      const [team] = await db.select({ name: teams.name }).from(teams).where(eq(teams.id, changes.teamId)).limit(1);
-      parts.push(`moved the ticket to team ${team?.name ?? "team"}`);
+      const [team] = await db
+        .select({ name: teams.name, departmentId: teams.departmentId, isActive: teams.isActive, tenantId: teams.tenantId })
+        .from(teams)
+        .where(eq(teams.id, changes.teamId))
+        .limit(1);
+      if (!team || team.tenantId !== tenantId || !team.isActive) throw new Error("Group not found");
+      if (ticket.departmentId && team.departmentId && team.departmentId !== ticket.departmentId) {
+        throw new Error("Group does not belong to the ticket's department. Transfer the ticket instead.");
+      }
+      parts.push(`moved the ticket to group ${team?.name ?? "group"}`);
     } else {
-      parts.push("removed the ticket from its team");
+      parts.push("removed the ticket from its group");
     }
   }
 
@@ -595,8 +652,12 @@ export type TicketFilters = {
 
 const PRIORITY_ORDER = sql`case ${tickets.priority} when 'urgent' then 0 when 'high' then 1 when 'medium' then 2 else 3 end`;
 
-export async function listTickets(tenantId: string, filters: TicketFilters = {}) {
+export async function listTickets(tenantId: string, filters: TicketFilters = {}, actor?: Actor) {
   const conditions: SQL[] = [eq(tickets.tenantId, tenantId)];
+  if (actor) {
+    if (actor.tenantId !== tenantId) return [];
+    conditions.push(visibleTicketSql(actor));
+  }
   const queue = filters.queue ?? "all";
 
   if (filters.status && filters.status !== "all") conditions.push(eq(tickets.status, filters.status as Ticket["status"]));
@@ -639,7 +700,8 @@ export async function listTickets(tenantId: string, filters: TicketFilters = {})
       customerName: customers.name,
       customerEmail: customers.email,
       assigneeName: sql<string | null>`(select name from users where id = ${tickets.assigneeId})`,
-      teamName: sql<string | null>`(select name from teams where id = ${tickets.teamId})`,
+      teamName: sql<string | null>`(select name from teams where id = ${tickets.groupId})`,
+      departmentName: sql<string | null>`(select name from departments where id = ${tickets.departmentId})`,
     })
     .from(tickets)
     .leftJoin(customers, eq(tickets.customerId, customers.id))
@@ -653,19 +715,28 @@ export async function listTickets(tenantId: string, filters: TicketFilters = {})
   return mapped;
 }
 
-export async function getTicket(tenantId: string, ticketId: string) {
+export async function getTicket(tenantId: string, ticketId: string, actor?: Actor) {
   const [result] = await db
     .select({
       ticket: tickets,
       customer: customers,
       assigneeName: sql<string | null>`(select name from users where id = ${tickets.assigneeId})`,
-      teamName: sql<string | null>`(select name from teams where id = ${tickets.teamId})`,
+      teamName: sql<string | null>`(select name from teams where id = ${tickets.groupId})`,
+      departmentName: sql<string | null>`(select name from departments where id = ${tickets.departmentId})`,
+      departmentRestricted: departments.isRestricted,
     })
     .from(tickets)
     .leftJoin(customers, eq(tickets.customerId, customers.id))
+    .leftJoin(departments, eq(departments.id, tickets.departmentId))
     .where(and(eq(tickets.id, ticketId), eq(tickets.tenantId, tenantId)))
     .limit(1);
   if (!result) return null;
+  if (actor) {
+    if (actor.tenantId !== tenantId) return null;
+    if (!canSeeTicket(actor, { departmentId: result.ticket.departmentId, groupId: result.ticket.groupId, assigneeId: result.ticket.assigneeId }, result.departmentRestricted === true)) {
+      return null;
+    }
+  }
 
   const [ticketMessages, events] = await Promise.all([
     db.select().from(messages).where(eq(messages.ticketId, ticketId)).orderBy(messages.createdAt),
@@ -692,7 +763,11 @@ export function buildTimeline(messagesArr: Message[], eventsArr: TicketEvent[]):
   return items.sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
-export async function getStats(tenantId: string) {
+export async function getStats(tenantId: string, actor?: Actor) {
+  if (actor && actor.tenantId !== tenantId) {
+    return { total: 0, open: 0, pending: 0, resolved: 0, closed: 0, unassigned: 0, breached: 0, atRisk: 0, avgFirstResponseMin: 0, avgResolutionMin: 0, csatAvg: 0, csatCount: 0, reopened: 0 };
+  }
+  const where = actor ? and(eq(tickets.tenantId, tenantId), visibleTicketSql(actor)) : eq(tickets.tenantId, tenantId);
   const [row] = await db
     .select({
       total: count(),
@@ -710,13 +785,165 @@ export async function getStats(tenantId: string) {
       reopened: sql<number>`coalesce(sum(${tickets.reopenedCount}), 0)::int`,
     })
     .from(tickets)
-    .where(eq(tickets.tenantId, tenantId));
+    .where(where);
   return (
     row ?? {
       total: 0, open: 0, pending: 0, resolved: 0, closed: 0, unassigned: 0, breached: 0, atRisk: 0,
       avgFirstResponseMin: 0, avgResolutionMin: 0, csatAvg: 0, csatCount: 0, reopened: 0,
     }
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Department / group transfer (logged in ticket_transfers + append-only audit)*/
+/* -------------------------------------------------------------------------- */
+
+export async function transferTicket(params: {
+  actor: Actor;
+  ticketId: string;
+  toDepartmentId: string;
+  toGroupId?: string | null;
+  reason?: string | null;
+}): Promise<Ticket> {
+  const { actor } = params;
+  const { ticketTransfers } = await import("@/lib/db/schema");
+  const { authorizeTicket } = await import("@/lib/authz/tickets");
+  const { ServiceError } = await import("./errors");
+  const { writeAudit } = await import("@/lib/audit");
+  const { isUuid } = await import("@/lib/authz/actor");
+
+  const ticket = await authorizeTicket(actor, params.ticketId, "ticket.transfer");
+  if (!isUuid(params.toDepartmentId)) throw new ServiceError(400, "Choose a destination department");
+  const [fromDept] = await db.select().from(departments).where(eq(departments.id, ticket.departmentId ?? "00000000-0000-0000-0000-000000000000")).limit(1);
+  const [toDept] = await db
+    .select()
+    .from(departments)
+    .where(and(eq(departments.id, params.toDepartmentId), eq(departments.tenantId, actor.tenantId), eq(departments.isActive, true)))
+    .limit(1);
+  if (!toDept) throw new ServiceError(400, "Destination department not found or inactive");
+  // A transfer needs a covering access path to the destination as well as the source.
+  const { coveredDepartments, canForGroup } = await import("@/lib/authz/policy");
+  const covered = coveredDepartments(actor, "ticket.transfer");
+  if (!covered.all && !covered.ids.includes(toDept.id)) {
+    throw new ServiceError(403, "You cannot transfer tickets into that department");
+  }
+  if (toDept.isRestricted && !actor.departmentIds.includes(toDept.id)) {
+    throw new ServiceError(403, "You are not a member of that restricted department");
+  }
+
+  let toGroup: { id: string; name: string } | null = null;
+  if (params.toGroupId) {
+    if (!isUuid(params.toGroupId)) throw new ServiceError(400, "Group not found");
+    const [g] = await db
+      .select({ id: teams.id, name: teams.name, departmentId: teams.departmentId, isActive: teams.isActive })
+      .from(teams)
+      .where(and(eq(teams.id, params.toGroupId), eq(teams.tenantId, actor.tenantId)))
+      .limit(1);
+    if (!g || !g.isActive) throw new ServiceError(400, "Group not found or inactive");
+    if (g.departmentId !== toDept.id) throw new ServiceError(400, "Group does not belong to the destination department");
+    if (!canForGroup(actor, "ticket.transfer", g.id, g.departmentId)) {
+      throw new ServiceError(403, "You cannot transfer tickets into that group");
+    }
+    toGroup = { id: g.id, name: g.name };
+  }
+  if ((ticket.departmentId ?? null) === toDept.id && (ticket.groupId ?? null) === (toGroup?.id ?? null)) {
+    throw new ServiceError(400, "The ticket is already in that department and group");
+  }
+
+  let fromGroup: { id: string; name: string } | null = null;
+  if (ticket.groupId) {
+    const [g] = await db.select({ id: teams.id, name: teams.name }).from(teams).where(eq(teams.id, ticket.groupId)).limit(1);
+    fromGroup = g ?? null;
+  }
+
+  // SLA policy for the destination scope (group > department > tenant default).
+  const policies = await db.select().from(slaPolicies).where(eq(slaPolicies.tenantId, actor.tenantId));
+  const nextPolicy =
+    (toGroup && policies.find((p) => p.groupId === toGroup!.id)) ||
+    policies.find((p) => p.departmentId === toDept.id && !p.groupId) ||
+    policies.find((p) => p.isDefault && !p.departmentId && !p.groupId) ||
+    null;
+
+  const now = new Date();
+  const [updated] = await db
+    .update(tickets)
+    .set({
+      departmentId: toDept.id,
+      groupId: toGroup?.id ?? null,
+      teamId: toGroup?.id ?? null,
+      assigneeId: null,
+      slaPolicyId: nextPolicy?.id ?? null,
+      updatedAt: now,
+    })
+    .where(and(eq(tickets.id, ticket.id), eq(tickets.tenantId, actor.tenantId)))
+    .returning();
+
+  await db.insert(ticketTransfers).values({
+    tenantId: actor.tenantId,
+    ticketId: ticket.id,
+    fromDepartmentId: ticket.departmentId,
+    toDepartmentId: toDept.id,
+    fromGroupId: ticket.groupId,
+    toGroupId: toGroup?.id ?? null,
+    fromAssigneeId: ticket.assigneeId,
+    toAssigneeId: null,
+    actorId: actor.userId,
+    reason: params.reason?.trim() || null,
+  });
+
+  await addTicketEvent({
+    tenantId: actor.tenantId,
+    ticketId: ticket.id,
+    type: "transferred",
+    actorId: actor.userId,
+    actorName: actor.name,
+    message: `transferred the ticket from ${fromDept?.name ?? "no department"}${fromGroup ? ` / ${fromGroup.name}` : ""} to ${toDept.name}${toGroup ? ` / ${toGroup.name}` : ""}${params.reason?.trim() ? ` — ${params.reason.trim()}` : ""}`,
+  });
+
+  await writeAudit({
+    tenantId: actor.tenantId,
+    actorId: actor.userId,
+    actorName: actor.name,
+    action: "ticket.transferred",
+    entityType: "ticket",
+    entityId: ticket.id,
+    details: {
+      ticketNumber: ticket.number,
+      fromDepartmentId: ticket.departmentId,
+      toDepartmentId: toDept.id,
+      fromGroupId: ticket.groupId,
+      toGroupId: toGroup?.id ?? null,
+      fromAssigneeId: ticket.assigneeId,
+      reason: params.reason?.trim() || null,
+    },
+  });
+
+  return updated;
+}
+
+export async function listTicketTransfers(tenantId: string) {
+  const { ticketTransfers } = await import("@/lib/db/schema");
+  return db
+    .select({
+      id: ticketTransfers.id,
+      ticketId: ticketTransfers.ticketId,
+      ticketNumber: tickets.number,
+      ticketSubject: tickets.subject,
+      fromDepartmentId: ticketTransfers.fromDepartmentId,
+      toDepartmentId: ticketTransfers.toDepartmentId,
+      fromGroupId: ticketTransfers.fromGroupId,
+      toGroupId: ticketTransfers.toGroupId,
+      fromAssigneeId: ticketTransfers.fromAssigneeId,
+      toAssigneeId: ticketTransfers.toAssigneeId,
+      actorId: ticketTransfers.actorId,
+      reason: ticketTransfers.reason,
+      createdAt: ticketTransfers.createdAt,
+    })
+    .from(ticketTransfers)
+    .innerJoin(tickets, eq(tickets.id, ticketTransfers.ticketId))
+    .where(eq(ticketTransfers.tenantId, tenantId))
+    .orderBy(desc(ticketTransfers.createdAt))
+    .limit(100);
 }
 
 export async function listAgents(tenantId: string) {
@@ -733,7 +960,7 @@ export async function listAgents(tenantId: string) {
       resolvedCount: sql<number>`(select count(*) from tickets where tickets.assignee_id = ${users.id} and tickets.status in ('resolved','closed'))::int`,
     })
     .from(users)
-    .where(and(eq(users.tenantId, tenantId), inArray(users.role, ["owner", "admin", "agent"])))
+    .where(and(eq(users.tenantId, tenantId), eq(users.isActive, true), inArray(users.role, ["owner", "admin", "agent"])))
     .orderBy(users.createdAt);
   return rows;
 }

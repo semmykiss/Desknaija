@@ -32,7 +32,7 @@ export const authOptions: NextAuthOptions = {
           .where(eq(users.email, email.toLowerCase()))
           .limit(1);
 
-        if (!user || !(await verifyPassword(password, user.passwordHash))) return null;
+        if (!user || !user.isActive || !(await verifyPassword(password, user.passwordHash))) return null;
 
         return {
           id: user.id,
