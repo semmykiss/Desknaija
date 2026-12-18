@@ -10,6 +10,7 @@ import { api } from "@/lib/api-client";
 import { cn, PRIORITY_LABELS } from "@/lib/utils";
 import { WEEKDAY_LABELS } from "@/lib/settings";
 import { Plus, Trash2, Loader2, Save, Timer, CalendarDays, Clock } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 
 type Policy = {
   id: string; name: string; description: string | null; firstResponseMinutes: number; resolutionMinutes: number;
@@ -75,7 +76,7 @@ function PolicyForm({ initial, onSaved, onCancel }: { initial: Partial<Policy> &
       </div>
 
       <div className="rounded-lg border">
-        <div className="grid grid-cols-[1fr_7rem_7rem] items-center gap-2 border-b bg-slate-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <div className="grid grid-cols-[1fr_7rem_7rem] items-center gap-2 border-b bg-muted/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           <span>Priority</span><span>First response</span><span>Resolution</span>
         </div>
         {PRIORITIES.map((pr) => {
@@ -98,15 +99,15 @@ function PolicyForm({ initial, onSaved, onCancel }: { initial: Partial<Policy> &
       <p className="-mt-2 text-[11px] text-muted-foreground">Tip: 60 min = 1 hour · 480 min = 8 business hours · 1440 min = 24 h · 2880 min = 48 h. Business-hours policies count only open hours.</p>
 
       <div className="flex flex-wrap gap-4 text-sm">
-        <label className="flex items-center gap-2"><input type="checkbox" checked={p.businessHoursOnly} onChange={(e) => setP({ ...p, businessHoursOnly: e.target.checked })} className="h-4 w-4 accent-indigo-600" /> Business hours only</label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={p.pauseOnPending} onChange={(e) => setP({ ...p, pauseOnPending: e.target.checked })} className="h-4 w-4 accent-indigo-600" /> Pause SLA when Pending</label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={p.isDefault} onChange={(e) => setP({ ...p, isDefault: e.target.checked })} className="h-4 w-4 accent-indigo-600" /> Default policy for new tickets</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={p.businessHoursOnly} onChange={(e) => setP({ ...p, businessHoursOnly: e.target.checked })} className="h-4 w-4 accent-primary" /> Business hours only</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={p.pauseOnPending} onChange={(e) => setP({ ...p, pauseOnPending: e.target.checked })} className="h-4 w-4 accent-primary" /> Pause SLA when Pending</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={p.isDefault} onChange={(e) => setP({ ...p, isDefault: e.target.checked })} className="h-4 w-4 accent-primary" /> Default policy for new tickets</label>
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex justify-end gap-2">
         {onCancel && <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>}
-        <Button type="submit" className="gradient-brand" disabled={busy}>
+        <Button type="submit" variant="brand" disabled={busy}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save policy
         </Button>
       </div>
@@ -188,10 +189,11 @@ export function SlaManager({ policies, businessHours, holidays }: { policies: Po
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">SLA & Business Hours</h2>
-        <p className="mt-1 text-muted-foreground">Response and resolution targets, plus the hours the SLA clock runs.</p>
-      </div>
+      <PageHeader
+        title="SLA & Business Hours"
+        subtitle="Response and resolution targets, plus the hours the SLA clock runs."
+        icon={<Timer className="h-5 w-5" />}
+      />
 
       <div className="grid gap-6 xl:grid-cols-3">
         {/* Business hours */}
@@ -208,7 +210,7 @@ export function SlaManager({ policies, businessHours, holidays }: { policies: Po
                   onClick={() => toggleDay(d)}
                   className={cn(
                     "h-9 w-11 rounded-md border text-xs font-medium transition",
-                    hours.days.includes(d) ? "border-primary bg-primary/10 text-primary" : "border-slate-200 text-muted-foreground hover:border-slate-300"
+                    hours.days.includes(d) ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-input"
                   )}
                 >
                   {label}
@@ -225,7 +227,7 @@ export function SlaManager({ policies, businessHours, holidays }: { policies: Po
                 <Input id="bh-end" type="time" value={hours.end} onChange={(e) => setHours({ ...hours, end: e.target.value })} />
               </div>
             </div>
-            <Button onClick={saveHours} disabled={busy === "hours"} className="gradient-brand w-full">
+            <Button onClick={saveHours} disabled={busy === "hours"} variant="brand" className="w-full">
               {busy === "hours" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} {saved === "hours" ? "Saved ✓" : "Save business hours"}
             </Button>
             {error && <p className="text-sm text-destructive">{error}</p>}
@@ -245,7 +247,7 @@ export function SlaManager({ policies, businessHours, holidays }: { policies: Po
                 <div key={h.date} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
                   <span className="w-24 shrink-0 font-mono text-xs text-muted-foreground">{h.date}</span>
                   <span className="min-w-0 flex-1 truncate">{h.name}</span>
-                  <button onClick={() => saveHolidays(hol.filter((x) => x.date !== h.date))} disabled={busy === "holidays"} className="text-muted-foreground hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                  <button onClick={() => saveHolidays(hol.filter((x) => x.date !== h.date))} disabled={busy === "holidays"} className="text-muted-foreground hover:text-destructive"><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
               ))}
             </div>
@@ -258,7 +260,7 @@ export function SlaManager({ policies, businessHours, holidays }: { policies: Po
         </Card>
 
         {/* How SLA works */}
-        <Card className="bg-slate-50/60">
+        <Card className="bg-muted/40">
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><Timer className="h-4 w-4" /> How the SLA clock works</CardTitle>
           </CardHeader>
@@ -307,17 +309,17 @@ export function SlaManager({ policies, businessHours, holidays }: { policies: Po
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-semibold">{policy.name}</p>
-                        {policy.isDefault && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700">Default</span>}
-                        {policy.businessHoursOnly && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">Business hours</span>}
-                        {policy.pauseOnPending && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">Pauses on Pending</span>}
+                        {policy.isDefault && <span className="rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-medium text-success">Default</span>}
+                        {policy.businessHoursOnly && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">Business hours</span>}
+                        {policy.pauseOnPending && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">Pauses on Pending</span>}
                       </div>
                       {policy.description && <p className="mt-0.5 text-sm text-muted-foreground">{policy.description}</p>}
                       <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
                         {PRIORITIES.map((pr) => {
                           const t = policy.targets?.[pr] ?? { fr: policy.firstResponseMinutes, res: policy.resolutionMinutes };
                           return (
-                            <div key={pr} className="rounded-md bg-slate-50 px-2 py-1.5">
-                              <p className="font-medium text-slate-700">{PRIORITY_LABELS[pr]}</p>
+                            <div key={pr} className="rounded-md bg-muted/40 px-2 py-1.5">
+                              <p className="font-medium text-foreground/80">{PRIORITY_LABELS[pr]}</p>
                               <p className="text-muted-foreground">FR {t.fr}m · Res {t.res}m</p>
                             </div>
                           );
@@ -329,7 +331,7 @@ export function SlaManager({ policies, businessHours, holidays }: { policies: Po
                         <Button size="sm" variant="outline" onClick={() => setDefault(policy.id)} disabled={busy === policy.id}>Make default</Button>
                       )}
                       <Button size="sm" variant="outline" onClick={() => setEditingId(policy.id)}>Edit</Button>
-                      <Button size="sm" variant="ghost" onClick={() => removePolicy(policy.id)} disabled={busy === policy.id} className="text-muted-foreground hover:text-rose-600"><Trash2 className="h-4 w-4" /></Button>
+                      <Button size="sm" variant="ghost" onClick={() => removePolicy(policy.id)} disabled={busy === policy.id} className="text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
                     </div>
                   </div>
                 )}

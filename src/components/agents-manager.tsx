@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select";
 import { api } from "@/lib/api-client";
 import { cn, initials } from "@/lib/utils";
 import { UserPlus, Trash2, Copy, Check, Users, Loader2, ShieldCheck } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 
 type Agent = {
   id: string; name: string; email: string; role: string; title: string | null;
@@ -19,9 +20,9 @@ type Team = { id: string; name: string; description: string | null; departmentId
 type Department = { id: string; name: string; isActive: boolean };
 
 const AVAILABILITY_STYLE: Record<string, string> = {
-  online: "bg-emerald-100 text-emerald-700",
-  away: "bg-amber-100 text-amber-700",
-  offline: "bg-slate-100 text-slate-500",
+  online: "bg-success/15 text-success",
+  away: "bg-warning/15 text-warning",
+  offline: "bg-muted text-muted-foreground",
 };
 
 export function AgentsManager({ agents, teams, departments = [], currentUserId }: { agents: Agent[]; teams: Team[]; departments?: Department[]; currentUserId: string }) {
@@ -126,10 +127,11 @@ export function AgentsManager({ agents, teams, departments = [], currentUserId }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Agents & Teams</h2>
-        <p className="mt-1 text-muted-foreground">Manage who handles support, their availability, and how they're grouped.</p>
-      </div>
+      <PageHeader
+        title="Agents & Teams"
+        subtitle="Manage who handles support, their availability, and how they're grouped."
+        icon={<Users className="h-5 w-5" />}
+      />
 
       <div className="grid gap-6 xl:grid-cols-3">
         {/* Agents */}
@@ -148,7 +150,7 @@ export function AgentsManager({ agents, teams, departments = [], currentUserId }
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                       <div className="relative">
                         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{initials(a.name)}</div>
-                        <span className={cn("absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white", a.availability === "online" ? "bg-emerald-500" : a.availability === "away" ? "bg-amber-400" : "bg-slate-300")} />
+                        <span className={cn("absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white", a.availability === "online" ? "bg-success" : a.availability === "away" ? "bg-warning" : "bg-border")} />
                       </div>
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">{a.name} {isSelf && <span className="text-xs font-normal text-muted-foreground">(you)</span>}</p>
@@ -157,7 +159,7 @@ export function AgentsManager({ agents, teams, departments = [], currentUserId }
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700" title="Change roles from Organisation → Roles">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-xs font-medium text-foreground/80" title="Change roles from Organisation → Roles">
                         {a.role === "owner" ? <><ShieldCheck className="h-3 w-3" /> Owner</> : a.role}</span>
                       <Select
                         value={a.availability}
@@ -170,7 +172,7 @@ export function AgentsManager({ agents, teams, departments = [], currentUserId }
                         <option value="offline">Offline</option>
                       </Select>
                       {!isSelf && a.role !== "owner" && (
-                        <button onClick={() => removeAgent(a.id)} disabled={busy} className="rounded-md p-1.5 text-muted-foreground hover:bg-rose-50 hover:text-rose-600" title="Remove agent">
+                        <button onClick={() => removeAgent(a.id)} disabled={busy} className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" title="Remove agent">
                           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                         </button>
                       )}
@@ -212,16 +214,16 @@ export function AgentsManager({ agents, teams, departments = [], currentUserId }
                 </div>
               </div>
               {inviteError && <p className="text-sm text-destructive">{inviteError}</p>}
-              <Button type="submit" className="gradient-brand w-full" disabled={inviteBusy}>
+              <Button type="submit" variant="brand" className="w-full" disabled={inviteBusy}>
                 {inviteBusy && <Loader2 className="h-4 w-4 animate-spin" />} Send invitation
               </Button>
             </form>
             {inviteLink && (
-              <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
-                <p className="text-xs font-medium text-emerald-800">Invitation created — email is in demo (stub) mode, so share this link:</p>
+              <div className="mt-4 rounded-lg border border-success/20 bg-success/10 p-3">
+                <p className="text-xs font-medium text-success">Invitation created — email is in demo (stub) mode, so share this link:</p>
                 <div className="mt-2 flex items-center gap-2">
-                  <code className="min-w-0 flex-1 truncate rounded bg-white px-2 py-1.5 text-[11px] text-emerald-900">{inviteLink}</code>
-                  <button onClick={copyLink} className="rounded-md bg-emerald-600 p-1.5 text-white hover:bg-emerald-700" title="Copy link">
+                  <code className="min-w-0 flex-1 truncate rounded bg-card px-2 py-1.5 text-[11px] text-success">{inviteLink}</code>
+                  <button onClick={copyLink} className="rounded-md bg-success p-1.5 text-white hover:bg-success" title="Copy link">
                     {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                   </button>
                 </div>
@@ -247,7 +249,7 @@ export function AgentsManager({ agents, teams, departments = [], currentUserId }
                     <p className="font-medium">{t.name}</p>
                     {t.description && <p className="text-xs text-muted-foreground">{t.description}</p>}
                   </div>
-                  <button onClick={() => deleteTeam(t.id)} disabled={busyId === t.id} className="rounded-md p-1.5 text-muted-foreground hover:bg-rose-50 hover:text-rose-600" title="Delete team">
+                  <button onClick={() => deleteTeam(t.id)} disabled={busyId === t.id} className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" title="Delete team">
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
@@ -262,7 +264,7 @@ export function AgentsManager({ agents, teams, departments = [], currentUserId }
                         disabled={busyId === t.id}
                         className={cn(
                           "rounded-full border px-2.5 py-1 text-xs font-medium transition",
-                          member ? "border-primary bg-primary/10 text-primary" : "border-slate-200 text-muted-foreground hover:border-slate-300"
+                          member ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-input"
                         )}
                       >
                         {member ? "✓ " : "+ "}{a.name}

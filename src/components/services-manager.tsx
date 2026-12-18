@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { LifeBuoy, Plus, Loader2, Power, Pencil, X } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 
 export type ServiceRow = {
   id: string;
@@ -49,16 +50,14 @@ export function ServicesManager({ services, departments }: { services: ServiceRo
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Service catalogue</h2>
-        <p className="mt-1 text-muted-foreground">
-          Services customers can pick from in the portal. Each request filed against a service is tagged with it so the
-          right team can pick it up. Deactivate to hide a service without breaking old tickets.
-        </p>
-      </div>
+      <PageHeader
+        title="Service catalogue"
+        subtitle="Services customers can pick from in the portal. Each request filed against a service is tagged with it so the right team can pick it up. Deactivate to hide a service without breaking old tickets."
+        icon={<LifeBuoy className="h-5 w-5" />}
+      />
 
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700" role="alert">{error}</div>
+        <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-2.5 text-sm text-destructive" role="alert">{error}</div>
       )}
 
       <div className="grid gap-6 xl:grid-cols-3">

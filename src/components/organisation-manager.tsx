@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import {
   Building2, Users, ShieldCheck, History, Plus, Loader2, Lock, Power, Trash2, UserPlus, UserMinus, KeyRound, ClipboardList,
 } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 
 type Department = {
   id: string; name: string; slug: string; description: string | null; isRestricted: boolean; isActive: boolean;
@@ -106,21 +107,25 @@ export function OrganisationManager(props: Props) {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Organisation</h2>
-        <p className="mt-1 text-muted-foreground">
-          Departments, support groups, members, roles and the audit trail. Nothing with ticket history is ever deleted.
-        </p>
-      </div>
+      <PageHeader
+        title="Organisation"
+        subtitle="Departments, support groups, members, roles and the audit trail. Nothing with ticket history is ever deleted."
+        icon={<Building2 className="h-5 w-5" />}
+      />
 
-      <div className="flex flex-wrap gap-1.5 rounded-lg bg-slate-100 p-1">
+      <div className="scrollbar-thin -mx-1 flex gap-1 overflow-x-auto rounded-xl border border-border/70 bg-card p-1 shadow-xs" role="tablist" aria-label="Organisation sections">
         {tabs.map((t) => (
           <button
             key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
             onClick={() => { setTab(t.key); setError(""); }}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition",
-              tab === t.key ? "bg-white text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+              "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+              tab === t.key
+                ? "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)]"
+                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
             )}
           >
             <t.icon className="h-4 w-4" /> {t.label}
@@ -129,7 +134,7 @@ export function OrganisationManager(props: Props) {
       </div>
 
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700" role="alert">{error}</div>
+        <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-2.5 text-sm text-destructive" role="alert">{error}</div>
       )}
 
       {tab === "departments" && p.departmentView && (
@@ -248,7 +253,7 @@ function DepartmentsTab({
                             }
                             className={cn(
                               "rounded-full border px-2.5 py-1 text-xs font-medium transition",
-                              member ? "border-primary bg-primary/10 text-primary" : "border-slate-200 text-muted-foreground hover:border-slate-300"
+                              member ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-input"
                             )}
                           >
                             {member ? "✓ " : "+ "}{m.name}
@@ -381,7 +386,7 @@ function GroupsTab({
                         }
                         className={cn(
                           "rounded-full border px-2.5 py-1 text-xs font-medium transition disabled:cursor-default",
-                          member ? "border-primary bg-primary/10 text-primary" : "border-slate-200 text-muted-foreground hover:border-slate-300"
+                          member ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-input"
                         )}
                       >
                         {member ? "✓ " : "+ "}{m.name}
@@ -680,7 +685,7 @@ function RolesTab({
                 {showPerms === r.id && (
                   <p className="mt-2 flex flex-wrap gap-1">
                     {r.permissions.length === 0 && <span className="text-xs text-muted-foreground">No permissions (deny by default).</span>}
-                    {r.permissions.map((code) => <code key={code} className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px]">{code}</code>)}
+                    {r.permissions.map((code) => <code key={code} className="rounded bg-muted px-1.5 py-0.5 text-[11px]">{code}</code>)}
                   </p>
                 )}
               </div>
@@ -916,7 +921,7 @@ function TaxonomyTab({
               <div key={f.id} className={cn("flex flex-wrap items-center gap-3 px-5 py-3", !f.isActive && "opacity-60")}>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">
-                    {f.name} {f.isRequired && <span className="text-rose-600">*</span>}{" "}
+                    {f.name} {f.isRequired && <span className="text-destructive">*</span>}{" "}
                     <span className="font-mono text-xs font-normal text-muted-foreground">{f.slug}</span>
                     <Badge variant="secondary" className="ml-2">{FIELD_TYPE_LABELS[f.fieldType] ?? f.fieldType}</Badge>
                     {!f.isActive && <Badge variant="secondary" className="ml-1">Inactive</Badge>}

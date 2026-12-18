@@ -8,13 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { PageHeader } from "@/components/page-header";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
 import { MfaSecurityCard } from "@/components/mfa-security-card";
 import { ChannelsManager, type ChannelRow } from "@/components/channels-manager";
 import { WebhooksManager, type WebhookRow } from "@/components/webhooks-manager";
 import { ApiKeysManager, type ApiKeyRow } from "@/components/api-keys-manager";
-import { Building2, UserCircle2, Tags, Mail, Inbox, Plus, Trash2, Loader2, Save, Check, Timer, ChevronRight, Webhook, KeyRound } from "lucide-react";
+import { Building2, UserCircle2, Tags, Mail, Inbox, Plus, Trash2, Loader2, Save, Timer, ChevronRight, Webhook, KeyRound, Settings } from "lucide-react";
 
 type Tag = { id: string; name: string; color: string };
 type LogItem = { id: string; to: string; subject: string; body: string; kind: string; status: string; error: string | null; createdAt: string };
@@ -30,9 +31,9 @@ const TABS = [
 ] as const;
 
 const STATUS_STYLE: Record<string, string> = {
-  sent: "bg-emerald-100 text-emerald-700",
-  stub: "bg-amber-100 text-amber-700",
-  failed: "bg-rose-100 text-rose-700",
+  sent: "bg-success/15 text-success",
+  stub: "bg-warning/15 text-warning",
+  failed: "bg-destructive/10 text-destructive",
 };
 
 const KIND_LABELS: Record<string, string> = {
@@ -87,7 +88,7 @@ export function SettingsManager({
   // Profile
   const [prof, setProf] = useState({ name: profile.name, title: profile.title, currentPassword: "", newPassword: "" });
   // Tags
-  const [newTag, setNewTag] = useState({ name: "", color: "#6366f1" });
+  const [newTag, setNewTag] = useState({ name: "", color: "#0f8a9e" });
   // Status
   const [busy, setBusy] = useState("");
   const [flash, setFlash] = useState<{ tab: string; message: string; ok: boolean } | null>(null);
@@ -167,7 +168,7 @@ export function SettingsManager({
     setBusy("tag-new");
     try {
       await api("/api/manage/tags", { method: "POST", body: { name: newTag.name.trim().toLowerCase(), color: newTag.color } });
-      setNewTag({ name: "", color: "#6366f1" });
+      setNewTag({ name: "", color: "#0f8a9e" });
       notify("tags", "Tag added.");
       router.refresh();
     } catch (e: any) {
@@ -189,24 +190,30 @@ export function SettingsManager({
 
   const flashFor = (tabId: string) =>
     flash?.tab === tabId ? (
-      <p className={cn("rounded-md px-3 py-2 text-sm", flash.ok ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700")}>{flash.message}</p>
+      <p className={cn("rounded-md px-3 py-2 text-sm", flash.ok ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}>{flash.message}</p>
     ) : null;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Settings</h2>
-        <p className="mt-1 text-muted-foreground">Your profile, workspace details, tags and outbound email.</p>
-      </div>
+      <PageHeader
+        title="Settings"
+        subtitle="Your profile, workspace details, channels, integrations and outbound email."
+        icon={<Settings className="h-5 w-5" />}
+      />
 
-      <div className="flex flex-wrap gap-2 border-b pb-px">
+      <div className="scrollbar-thin -mx-1 flex gap-1 overflow-x-auto rounded-xl border border-border/70 bg-card p-1 shadow-xs" role="tablist" aria-label="Settings sections">
         {visibleTabs.map((t) => (
           <button
             key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
             className={cn(
-              "inline-flex items-center gap-2 rounded-t-lg px-4 py-2.5 text-sm font-medium transition",
-              tab === t.id ? "border-b-2 border-primary text-primary" : "text-muted-foreground hover:text-foreground"
+              "inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+              tab === t.id
+                ? "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)]"
+                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
             )}
           >
             <t.icon className="h-4 w-4" /> {t.label}
@@ -250,7 +257,7 @@ export function SettingsManager({
                 </div>
                 {flashFor("profile")}
                 <div className="flex justify-end">
-                  <Button type="submit" className="gradient-brand" disabled={busy === "profile"}>
+                  <Button type="submit" variant="brand" disabled={busy === "profile"}>
                     {busy === "profile" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save profile
                   </Button>
                 </div>
@@ -261,16 +268,16 @@ export function SettingsManager({
             <CardHeader><CardTitle className="text-base">Quick links</CardTitle></CardHeader>
             <CardContent className="space-y-1 p-3">
               {isAdmin && (
-                <Link href="/dashboard/sla" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-slate-50">
+                <Link href="/dashboard/sla" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-muted/40">
                   <Timer className="h-4 w-4 text-primary" /> SLA & business hours <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
                 </Link>
               )}
               {isAdmin && (
-                <Link href="/dashboard/agents" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-slate-50">
+                <Link href="/dashboard/agents" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-muted/40">
                   <UserCircle2 className="h-4 w-4 text-primary" /> Agents & teams <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
                 </Link>
               )}
-              <Link href="/dashboard/automations" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-slate-50">
+              <Link href="/dashboard/automations" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-muted/40">
                 <Building2 className="h-4 w-4 text-primary" /> Automations <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
               </Link>
             </CardContent>
@@ -282,7 +289,7 @@ export function SettingsManager({
         <Card className="max-w-2xl">
           <CardHeader>
             <CardTitle>Workspace</CardTitle>
-            <CardDescription>Organization details and customer portal text. Slug: <code className="rounded bg-slate-100 px-1">{tenant.slug}</code> · Plan: <span className="capitalize">{tenant.plan}</span></CardDescription>
+            <CardDescription>Organization details and customer portal text. Slug: <code className="rounded bg-muted px-1">{tenant.slug}</code> · Plan: <span className="capitalize">{tenant.plan}</span></CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={saveWorkspace} className="space-y-4">
@@ -300,7 +307,7 @@ export function SettingsManager({
               </div>
               {flashFor("workspace")}
               <div className="flex justify-end">
-                <Button type="submit" className="gradient-brand" disabled={busy === "workspace"}>
+                <Button type="submit" variant="brand" disabled={busy === "workspace"}>
                   {busy === "workspace" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save workspace
                 </Button>
               </div>
@@ -317,8 +324,8 @@ export function SettingsManager({
               Warnings and escalations run from the SLA cron job. Each warning or breach is announced to the
               assignee and followers exactly once (idempotent via the alert ledger).
               {!slaMonitorEnabled && (
-                <span className="mt-1 block text-amber-700">
-                  The <code className="rounded bg-amber-100 px-1">slaMonitor</code> feature flag is currently off for this
+                <span className="mt-1 block text-warning">
+                  The <code className="rounded bg-warning/15 px-1">slaMonitor</code> feature flag is currently off for this
                   workspace — alerts will not fire until it is enabled.
                 </span>
               )}
@@ -382,7 +389,7 @@ export function SettingsManager({
                   <span key={t.id} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm">
                     <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: t.color }} />
                     {t.name}
-                    <button onClick={() => removeTag(t.id)} disabled={busy === t.id} className="ml-1 text-muted-foreground hover:text-rose-600" title="Delete tag"><Trash2 className="h-3.5 w-3.5" /></button>
+                    <button onClick={() => removeTag(t.id)} disabled={busy === t.id} className="ml-1 text-muted-foreground hover:text-destructive" title="Delete tag"><Trash2 className="h-3.5 w-3.5" /></button>
                   </span>
                 ))}
               </div>
@@ -430,7 +437,7 @@ export function SettingsManager({
           <CardHeader>
             <CardTitle>Email outbox</CardTitle>
             <CardDescription>
-              Every outbound email is logged here. With a placeholder Resend key, messages are captured as <span className="font-medium">stub</span> instead of being delivered. Add a real <code className="rounded bg-slate-100 px-1">RESEND_API_KEY</code> to send for real.
+              Every outbound email is logged here. With a placeholder Resend key, messages are captured as <span className="font-medium">stub</span> instead of being delivered. Add a real <code className="rounded bg-muted px-1">RESEND_API_KEY</code> to send for real.
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0">
@@ -440,9 +447,9 @@ export function SettingsManager({
               <div className="divide-y">
                 {emailLog.map((l) => (
                   <div key={l.id}>
-                    <button onClick={() => setOpenLog(openLog === l.id ? null : l.id)} className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-slate-50">
-                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", STATUS_STYLE[l.status] ?? "bg-slate-100")}>{l.status}</span>
-                      <span className="hidden w-32 shrink-0 truncate rounded bg-slate-100 px-2 py-0.5 text-center text-[11px] text-slate-600 sm:inline">{KIND_LABELS[l.kind] ?? l.kind}</span>
+                    <button onClick={() => setOpenLog(openLog === l.id ? null : l.id)} className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-muted/40">
+                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize", STATUS_STYLE[l.status] ?? "bg-muted text-muted-foreground")}>{l.status}</span>
+                      <span className="hidden w-32 shrink-0 truncate rounded bg-muted px-2 py-0.5 text-center text-[11px] text-muted-foreground sm:inline">{KIND_LABELS[l.kind] ?? l.kind}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{l.subject}</span>
                         <span className="block truncate text-xs text-muted-foreground">To {l.to}</span>
@@ -450,11 +457,11 @@ export function SettingsManager({
                       <span className="shrink-0 text-xs text-muted-foreground">{formatRelative(l.createdAt)}</span>
                     </button>
                     {openLog === l.id && (
-                      <div className="border-t bg-slate-50/70 px-5 py-4">
+                      <div className="border-t bg-muted/40 px-5 py-4">
                         <p className="mb-1 text-xs font-medium text-muted-foreground">To: {l.to}</p>
                         <p className="mb-2 text-xs font-medium text-muted-foreground">Subject: {l.subject}</p>
-                        {l.error && <p className="mb-2 text-xs text-rose-600">Error: {l.error}</p>}
-                        <pre className="whitespace-pre-wrap rounded-lg border bg-white p-3 font-sans text-sm text-slate-700">{l.body}</pre>
+                        {l.error && <p className="mb-2 text-xs text-destructive">Error: {l.error}</p>}
+                        <pre className="whitespace-pre-wrap rounded-lg border bg-card p-3 font-sans text-sm text-foreground/80">{l.body}</pre>
                       </div>
                     )}
                   </div>

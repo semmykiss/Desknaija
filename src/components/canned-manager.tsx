@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select";
 import { api } from "@/lib/api-client";
 import { cn, PRIORITY_LABELS, STATUS_LABELS, TICKET_TYPE_LABELS } from "@/lib/utils";
 import { Plus, Trash2, Loader2, MessageSquareQuote, PlayCircle, Save, Pencil, X } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 
 type Canned = { id: string; title: string; shortcut: string | null; category: string | null; body: string };
 type MacroAction = { type: string; value?: string };
@@ -85,7 +86,7 @@ function MacroForm({
       <div className="space-y-2">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Actions (run in order)</p>
         {actions.map((a, i) => (
-          <div key={i} className="flex flex-wrap items-start gap-2 rounded-lg border bg-slate-50/60 p-3">
+          <div key={i} className="flex flex-wrap items-start gap-2 rounded-lg border bg-muted/40 p-3">
             <Select value={a.type} onChange={(e) => update(i, { type: e.target.value, value: "" })} className="h-9 w-40">
               {Object.entries(MACRO_ACTION_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </Select>
@@ -117,7 +118,7 @@ function MacroForm({
                 className="w-full flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm sm:min-w-[16rem]"
               />
             )}
-            <button type="button" onClick={() => setActions((as) => as.filter((_, idx) => idx !== i))} className="rounded-md p-1.5 text-muted-foreground hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>
+            <button type="button" onClick={() => setActions((as) => as.filter((_, idx) => idx !== i))} className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
           </div>
         ))}
         <button type="button" onClick={() => setActions((as) => [...as, { type: "add_tag", value: "" }])} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
@@ -128,7 +129,7 @@ function MacroForm({
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex justify-end gap-2">
         {onCancel && <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>}
-        <Button type="submit" className="gradient-brand" disabled={busy}>
+        <Button type="submit" variant="brand" disabled={busy}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save macro
         </Button>
       </div>
@@ -202,10 +203,11 @@ export function CannedManager({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Canned Replies & Macros</h2>
-        <p className="mt-1 text-muted-foreground">Save time with reusable responses and one-click actions on tickets.</p>
-      </div>
+      <PageHeader
+        title="Canned Replies & Macros"
+        subtitle="Save time with reusable responses and one-click actions on tickets."
+        icon={<MessageSquareQuote className="h-5 w-5" />}
+      />
 
       <div className="grid gap-6 xl:grid-cols-2">
         {/* Canned replies */}
@@ -228,7 +230,7 @@ export function CannedManager({
                     <textarea value={editForm.body} onChange={(e) => setEditForm({ ...editForm, body: e.target.value })} rows={4} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
                     <div className="flex justify-end gap-2">
                       <Button size="sm" variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
-                      <Button size="sm" className="gradient-brand" onClick={() => saveCanned(c.id)} disabled={busy === c.id}>{busy === c.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Save</Button>
+                      <Button size="sm" variant="brand" onClick={() => saveCanned(c.id)} disabled={busy === c.id}>{busy === c.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Save</Button>
                     </div>
                   </div>
                 ) : (
@@ -237,16 +239,16 @@ export function CannedManager({
                       <div className="min-w-0">
                         <p className="font-medium">{c.title}</p>
                         <p className="text-xs text-muted-foreground">
-                          {c.shortcut && <code className="mr-2 rounded bg-slate-100 px-1 py-0.5">{c.shortcut}</code>}
-                          {c.category && <span className="rounded-full bg-slate-100 px-2 py-0.5">{c.category}</span>}
+                          {c.shortcut && <code className="mr-2 rounded bg-muted px-1 py-0.5">{c.shortcut}</code>}
+                          {c.category && <span className="rounded-full bg-muted px-2 py-0.5">{c.category}</span>}
                         </p>
                       </div>
                       <div className="flex shrink-0 gap-1">
-                        <button onClick={() => { setEditing(c.id); setEditForm({ title: c.title, shortcut: c.shortcut ?? "", category: c.category ?? "", body: c.body }); }} className="rounded-md p-1.5 text-muted-foreground hover:bg-slate-100 hover:text-foreground" title="Edit"><Pencil className="h-3.5 w-3.5" /></button>
-                        <button onClick={() => removeCanned(c.id)} disabled={busy === c.id} className="rounded-md p-1.5 text-muted-foreground hover:bg-rose-50 hover:text-rose-600" title="Delete"><Trash2 className="h-3.5 w-3.5" /></button>
+                        <button onClick={() => { setEditing(c.id); setEditForm({ title: c.title, shortcut: c.shortcut ?? "", category: c.category ?? "", body: c.body }); }} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" title="Edit"><Pencil className="h-3.5 w-3.5" /></button>
+                        <button onClick={() => removeCanned(c.id)} disabled={busy === c.id} className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 className="h-3.5 w-3.5" /></button>
                       </div>
                     </div>
-                    <p className="mt-2 whitespace-pre-wrap line-clamp-3 text-sm text-slate-600">{c.body}</p>
+                    <p className="mt-2 whitespace-pre-wrap line-clamp-3 text-sm text-muted-foreground">{c.body}</p>
                   </>
                 )}
               </CardContent>
@@ -326,13 +328,13 @@ export function CannedManager({
                         {m.description && <p className="text-xs text-muted-foreground">{m.description}</p>}
                       </div>
                       <div className="flex shrink-0 gap-1">
-                        <button onClick={() => setMacroMode(m.id)} className="rounded-md p-1.5 text-muted-foreground hover:bg-slate-100 hover:text-foreground" title="Edit"><Pencil className="h-3.5 w-3.5" /></button>
-                        <button onClick={() => removeMacro(m.id)} disabled={busy === m.id} className="rounded-md p-1.5 text-muted-foreground hover:bg-rose-50 hover:text-rose-600" title="Delete"><Trash2 className="h-3.5 w-3.5" /></button>
+                        <button onClick={() => setMacroMode(m.id)} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" title="Edit"><Pencil className="h-3.5 w-3.5" /></button>
+                        <button onClick={() => removeMacro(m.id)} disabled={busy === m.id} className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 className="h-3.5 w-3.5" /></button>
                       </div>
                     </div>
                     <div className="mt-3 flex flex-wrap gap-1.5">
                       {m.actions.map((a, i) => (
-                        <span key={i} className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", a.type === "reply" ? "bg-indigo-50 text-indigo-700" : "bg-slate-100 text-slate-600")}>
+                        <span key={i} className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", a.type === "reply" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>
                           {MACRO_ACTION_LABELS[a.type] ?? a.type}
                           {a.type === "assign_me" ? "" : `: ${a.type === "set_status" ? STATUS_LABELS[a.value ?? ""] ?? a.value : a.type === "set_priority" ? PRIORITY_LABELS[a.value ?? ""] ?? a.value : a.type === "set_type" ? TICKET_TYPE_LABELS[a.value ?? ""] ?? a.value : a.type === "reply" ? `“${(a.value ?? "").slice(0, 40)}${(a.value ?? "").length > 40 ? "…" : ""}”` : a.value}`}
                         </span>

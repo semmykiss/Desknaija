@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
 import { Plus, Trash2, Loader2, BookOpen, Eye, Pencil, Save, Globe, FileText, Search } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 
 type Article = {
   id: string; title: string; slug: string; body: string; category: string | null; categoryId: string | null;
@@ -84,13 +85,13 @@ function ArticleForm({
         />
       </div>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={form.published} onChange={(e) => setForm({ ...form, published: e.target.checked })} className="h-4 w-4 accent-indigo-600" />
+        <input type="checkbox" checked={form.published} onChange={(e) => setForm({ ...form, published: e.target.checked })} className="h-4 w-4 accent-primary" />
         Published — visible to customers in the help centre
       </label>
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" className="gradient-brand" disabled={busy}>
+        <Button type="submit" variant="brand" disabled={busy}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save article
         </Button>
       </div>
@@ -160,15 +161,16 @@ export function KbManager({ articles, categories, canManage }: { articles: Artic
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Knowledge Base</h2>
-          <p className="mt-1 text-muted-foreground">Help articles customers can browse and search in the portal.</p>
-        </div>
-        {mode !== "new" && (
-          <Button className="gradient-brand self-start" onClick={() => setMode("new")}><Plus className="h-4 w-4" /> New article</Button>
-        )}
-      </div>
+      <PageHeader
+        title="Knowledge Base"
+        subtitle="Help articles customers can browse and search in the portal."
+        icon={<BookOpen className="h-5 w-5" />}
+        action={
+          mode !== "new" ? (
+            <Button variant="brand" onClick={() => setMode("new")}><Plus className="h-4 w-4" /> New article</Button>
+          ) : undefined
+        }
+      />
 
       {mode === "new" && (
         <Card className="border-primary/30">
@@ -192,7 +194,7 @@ export function KbManager({ articles, categories, canManage }: { articles: Artic
                   {categories.map((c) => (
                     <span key={c.id} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs">
                       {c.name}
-                      <button onClick={() => removeCategory(c.id)} disabled={busy === "cat-" + c.id} className="text-muted-foreground hover:text-rose-600" title="Delete category">
+                      <button onClick={() => removeCategory(c.id)} disabled={busy === "cat-" + c.id} className="text-muted-foreground hover:text-destructive" title="Delete category">
                         <Trash2 className="h-3 w-3" />
                       </button>
                     </span>
@@ -216,11 +218,11 @@ export function KbManager({ articles, categories, canManage }: { articles: Artic
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search articles…" className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm" />
         </div>
-        <button onClick={() => setCategory("all")} className={cn("rounded-full px-3 py-1 text-xs font-medium", category === "all" ? "bg-primary text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200")}>All ({articles.length})</button>
+        <button onClick={() => setCategory("all")} className={cn("rounded-full px-3 py-1 text-xs font-medium", category === "all" ? "bg-primary text-white" : "bg-muted text-muted-foreground hover:bg-muted")}>All ({articles.length})</button>
         {categories.map((c) => {
           const n = articles.filter((a) => a.categoryId === c.id).length;
           return (
-            <button key={c.id} onClick={() => setCategory(c.id)} className={cn("rounded-full px-3 py-1 text-xs font-medium", category === c.id ? "bg-primary text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200")}>
+            <button key={c.id} onClick={() => setCategory(c.id)} className={cn("rounded-full px-3 py-1 text-xs font-medium", category === c.id ? "bg-primary text-white" : "bg-muted text-muted-foreground hover:bg-muted")}>
               {c.name} ({n})
             </button>
           );
@@ -230,7 +232,7 @@ export function KbManager({ articles, categories, canManage }: { articles: Artic
       {filtered.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 p-14 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-100"><BookOpen className="h-6 w-6 text-slate-400" /></div>
+            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted"><BookOpen className="h-6 w-6 text-muted-foreground/70" /></div>
             <p className="font-medium">{articles.length === 0 ? "No articles yet" : "No articles match your filter"}</p>
             <p className="max-w-sm text-sm text-muted-foreground">{articles.length === 0 ? "Write your first help article — it will appear in the customer portal once published." : "Try a different search or category."}</p>
           </CardContent>
@@ -246,9 +248,9 @@ export function KbManager({ articles, categories, canManage }: { articles: Artic
                   <>
                     <div className="mb-2 flex flex-wrap items-center gap-2">
                       {(nameOf(a.categoryId) ?? a.category) && (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">{nameOf(a.categoryId) ?? a.category}</span>
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{nameOf(a.categoryId) ?? a.category}</span>
                       )}
-                      <button onClick={() => togglePublish(a)} disabled={busy === a.id} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition", a.published ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" : "bg-amber-100 text-amber-700 hover:bg-amber-200")} title="Click to toggle">
+                      <button onClick={() => togglePublish(a)} disabled={busy === a.id} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition", a.published ? "bg-success/15 text-success hover:bg-success/25" : "bg-warning/15 text-warning hover:bg-warning/25")} title="Click to toggle">
                         {a.published ? <Globe className="h-3 w-3" /> : <FileText className="h-3 w-3" />} {a.published ? "Published" : "Draft"}
                       </button>
                     </div>
@@ -259,10 +261,10 @@ export function KbManager({ articles, categories, canManage }: { articles: Artic
                       <span>Updated {formatRelative(a.updatedAt)}</span>
                       <div className="ml-auto flex items-center gap-1">
                         {a.published && (
-                          <a href={`/portal/kb/${a.slug}`} target="_blank" rel="noreferrer" className="rounded-md p-1.5 hover:bg-slate-100 hover:text-foreground" title="Preview in portal"><Globe className="h-3.5 w-3.5" /></a>
+                          <a href={`/portal/kb/${a.slug}`} target="_blank" rel="noreferrer" className="rounded-md p-1.5 hover:bg-muted hover:text-foreground" title="Preview in portal"><Globe className="h-3.5 w-3.5" /></a>
                         )}
-                        <button onClick={() => setMode(a.id)} className="rounded-md p-1.5 hover:bg-slate-100 hover:text-foreground" title="Edit"><Pencil className="h-3.5 w-3.5" /></button>
-                        <button onClick={() => remove(a.id)} disabled={busy === a.id} className="rounded-md p-1.5 hover:bg-rose-50 hover:text-rose-600" title="Delete"><Trash2 className="h-3.5 w-3.5" /></button>
+                        <button onClick={() => setMode(a.id)} className="rounded-md p-1.5 hover:bg-muted hover:text-foreground" title="Edit"><Pencil className="h-3.5 w-3.5" /></button>
+                        <button onClick={() => remove(a.id)} disabled={busy === a.id} className="rounded-md p-1.5 hover:bg-destructive/10 hover:text-destructive" title="Delete"><Trash2 className="h-3.5 w-3.5" /></button>
                       </div>
                     </div>
                   </>

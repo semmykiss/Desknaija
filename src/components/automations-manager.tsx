@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select";
 import { api } from "@/lib/api-client";
 import { cn, PRIORITY_LABELS, CHANNEL_LABELS, TICKET_TYPE_LABELS, STATUS_LABELS } from "@/lib/utils";
 import { Plus, Trash2, Loader2, Zap, ArrowRight, Power, Save } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 
 type Condition = { field: string; op: string; value: string };
 type Action = { type: string; value?: string };
@@ -106,12 +107,12 @@ function ActionEditor({
 }) {
   const needsValue = !["assign_least_loaded", "notify_team"].includes(action.type);
   return (
-    <div className="space-y-2 rounded-lg border bg-slate-50/60 p-3">
+    <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
       <div className="flex items-center gap-2">
         <Select value={action.type} onChange={(e) => onChange({ type: e.target.value, value: "" })} className="h-9 flex-1">
           {Object.entries(ACTION_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </Select>
-        <button type="button" onClick={onRemove} className="rounded-md p-1.5 text-muted-foreground hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>
+        <button type="button" onClick={onRemove} className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
       </div>
       {action.type === "assign_user" && (
         <Select value={action.value ?? ""} onChange={(e) => onChange({ ...action, value: e.target.value })} className="h-9">
@@ -232,7 +233,7 @@ function RuleForm({
         </div>
       </div>
 
-      <div className="rounded-lg border bg-white p-3">
+      <div className="rounded-lg border bg-card p-3">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {event === "ticket.created" ? "When a ticket is created and…" : event === "sla.at_risk" ? "When an SLA warning fires and…" : "When an SLA deadline is breached and…"}
         </p>
@@ -247,7 +248,7 @@ function RuleForm({
                 {OPS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </Select>
               <ConditionValue c={c} onChange={(v) => updateCondition(i, { value: v })} />
-              <button type="button" onClick={() => setConditions((cs) => cs.filter((_, idx) => idx !== i))} disabled={conditions.length === 1} className="rounded-md p-1.5 text-muted-foreground hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30"><Trash2 className="h-4 w-4" /></button>
+              <button type="button" onClick={() => setConditions((cs) => cs.filter((_, idx) => idx !== i))} disabled={conditions.length === 1} className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"><Trash2 className="h-4 w-4" /></button>
             </div>
           ))}
         </div>
@@ -257,7 +258,7 @@ function RuleForm({
         <p className="mt-2 text-[11px] text-muted-foreground">Conditions with an empty value are ignored. No conditions = every new ticket.</p>
       </div>
 
-      <div className="rounded-lg border bg-white p-3">
+      <div className="rounded-lg border bg-card p-3">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Then do these actions</p>
         <div className="space-y-2">
           {actions.map((a, i) => (
@@ -276,11 +277,11 @@ function RuleForm({
         </button>
       </div>
 
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="h-4 w-4 accent-indigo-600" /> Rule is active</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="h-4 w-4 accent-primary" /> Rule is active</label>
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" className="gradient-brand" disabled={busy}>
+        <Button type="submit" variant="brand" disabled={busy}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save rule
         </Button>
       </div>
@@ -316,20 +317,21 @@ export function AutomationsManager({ rules, agents, teams }: { rules: Rule[]; ag
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Automations</h2>
-          <p className="mt-1 text-muted-foreground">Route, tag and acknowledge new tickets automatically — like Freshdesk Dispatch'r and Zendesk Triggers.</p>
-        </div>
-        {mode !== "new" && (
-          <Button className="gradient-brand self-start" onClick={() => setMode("new")}><Plus className="h-4 w-4" /> New rule</Button>
-        )}
-      </div>
+      <PageHeader
+        title="Automations"
+        subtitle="Route, tag and acknowledge new tickets automatically — like Freshdesk Dispatch'r and Zendesk Triggers."
+        icon={<Zap className="h-5 w-5" />}
+        action={
+          mode !== "new" ? (
+            <Button variant="brand" onClick={() => setMode("new")}><Plus className="h-4 w-4" /> New rule</Button>
+          ) : undefined
+        }
+      />
 
       {mode === "new" && (
         <Card className="border-primary/30">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><Zap className="h-4 w-4 text-violet-500" /> New automation rule</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base"><Zap className="h-4 w-4 text-chart-5" /> New automation rule</CardTitle>
             <CardDescription>Runs when a ticket is created, in order of creation among rules.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -352,7 +354,7 @@ export function AutomationsManager({ rules, agents, teams }: { rules: Rule[]; ag
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-semibold">{r.name}</p>
-                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", r.active ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500")}>
+                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", r.active ? "bg-success/15 text-success" : "bg-muted text-muted-foreground")}>
                         {r.active ? "Active" : "Paused"}
                       </span>
                       <span className="text-[11px] text-muted-foreground">ran {r.runCount}×</span>
@@ -362,12 +364,12 @@ export function AutomationsManager({ rules, agents, teams }: { rules: Rule[]; ag
                       <div className="flex flex-wrap items-start gap-2">
                         <span className="w-12 shrink-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">When</span>
                         <span className="flex flex-wrap gap-1.5">
-                          {r.conditions.length === 0 && <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs">Any new ticket</span>}
+                          {r.conditions.length === 0 && <span className="rounded-md bg-muted px-2 py-0.5 text-xs">Any new ticket</span>}
                           {r.conditions.map((c, i) => {
                             const field = FIELDS.find((f) => f.value === c.field)?.label ?? c.field;
                             const op = OPS.find((o) => o.value === c.op)?.label ?? c.op;
                             const val = c.field === "priority" ? PRIORITY_LABELS[c.value] ?? c.value : c.field === "channel" ? CHANNEL_LABELS[c.value] ?? c.value : c.field === "type" ? TICKET_TYPE_LABELS[c.value] ?? c.value : c.value;
-                            return <span key={i} className="rounded-md bg-slate-100 px-2 py-0.5 text-xs">{field} {op} “{val}”</span>;
+                            return <span key={i} className="rounded-md bg-muted px-2 py-0.5 text-xs">{field} {op} “{val}”</span>;
                           })}
                         </span>
                       </div>
@@ -375,8 +377,8 @@ export function AutomationsManager({ rules, agents, teams }: { rules: Rule[]; ag
                         <span className="w-12 shrink-0 pt-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Then</span>
                         <div className="flex-1 space-y-1">
                           {r.actions.map((a, i) => (
-                            <p key={i} className="flex items-start gap-1.5 text-xs text-slate-700">
-                              <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-500" /> {describeAction(a, agents, teams)}
+                            <p key={i} className="flex items-start gap-1.5 text-xs text-foreground/80">
+                              <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-chart-5" /> {describeAction(a, agents, teams)}
                             </p>
                           ))}
                         </div>
@@ -384,11 +386,11 @@ export function AutomationsManager({ rules, agents, teams }: { rules: Rule[]; ag
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    <button onClick={() => toggle(r)} disabled={busy === r.id} className={cn("rounded-md p-2 transition", r.active ? "text-emerald-600 hover:bg-emerald-50" : "text-slate-400 hover:bg-slate-100")} title={r.active ? "Pause rule" : "Activate rule"}>
+                    <button onClick={() => toggle(r)} disabled={busy === r.id} className={cn("rounded-md p-2 transition", r.active ? "text-success hover:bg-success/10" : "text-muted-foreground/70 hover:bg-muted")} title={r.active ? "Pause rule" : "Activate rule"}>
                       <Power className="h-4 w-4" />
                     </button>
                     <Button size="sm" variant="outline" onClick={() => setMode(r.id)}>Edit</Button>
-                    <button onClick={() => remove(r.id)} disabled={busy === r.id} className="rounded-md p-2 text-muted-foreground hover:bg-rose-50 hover:text-rose-600" title="Delete rule">
+                    <button onClick={() => remove(r.id)} disabled={busy === r.id} className="rounded-md p-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" title="Delete rule">
                       {busy === r.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                     </button>
                   </div>
