@@ -382,17 +382,17 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
               {STATUS_LABEL[conversation.conversation.status]}
             </Badge>
             {conversation.conversation.offline && (
-              <Badge variant="outline" className="h-8 text-[10px] border-amber-200 bg-amber-50 text-amber-700">
+              <Badge variant="outline" className="h-8 text-[10px] border-warning/20 bg-warning/10 text-warning">
                 Offline message
               </Badge>
             )}
             {conversation.conversation.csatRating != null && (
               <span
-                className="inline-flex h-8 items-center gap-0.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 text-xs font-medium text-amber-600"
+                className="inline-flex h-8 items-center gap-0.5 rounded-md border border-warning/20 bg-warning/10 px-2.5 text-xs font-medium text-warning"
                 title={conversation.conversation.csatComment || `Rated ${conversation.conversation.csatRating}/5`}
               >
                 <span>{"★".repeat(conversation.conversation.csatRating)}</span>
-                <span className="text-amber-300">{"★".repeat(5 - conversation.conversation.csatRating)}</span>
+                <span className="text-warning/40">{"★".repeat(5 - conversation.conversation.csatRating)}</span>
               </span>
             )}
             {conversation.ticket && (
@@ -408,8 +408,8 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
             </Badge>
             <Button
               size="sm"
-              variant={isClosed ? "outline" : "default"}
-              className="gradient-brand h-8 px-3 text-xs"
+              variant={isClosed ? "outline" : "brand"}
+              className="h-8 px-3 text-xs"
               onClick={handleToggleStatus}
               disabled={busy}
             >
@@ -428,7 +428,7 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
         <div
           className={cn(
             "fixed bottom-6 right-6 z-50 rounded-lg px-4 py-2.5 text-sm font-medium text-white shadow-lg",
-            toast.kind === "success" ? "bg-emerald-600" : "bg-rose-600"
+            toast.kind === "success" ? "bg-success" : "bg-destructive"
           )}
         >
           {toast.text}
@@ -453,7 +453,7 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
             <div className="space-y-2">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Visitor info</p>
               <div className="flex items-center gap-2 text-sm">
-                <span className={cn("h-2 w-2 rounded-full", isVisitorOnline ? "bg-emerald-500" : "bg-slate-300")} />
+                <span className={cn("h-2 w-2 rounded-full", isVisitorOnline ? "bg-success" : "bg-border")} />
                 <span className="text-muted-foreground">
                   {isVisitorOnline ? "Last seen just now" : formatRelative(conversation.visitor?.lastSeenAt ?? new Date())}
                 </span>
@@ -509,9 +509,9 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
               <div className="min-w-0">
                 <h3 className="truncate text-sm font-semibold">{visitorName}</h3>
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span className={cn("h-2 w-2 rounded-full", isVisitorOnline ? "bg-emerald-500" : "bg-slate-300")} />
+                  <span className={cn("h-2 w-2 rounded-full", isVisitorOnline ? "bg-success" : "bg-border")} />
                   {isVisitorOnline ? "Online" : "Offline"} · {conversation.conversation.status}
-                  {live && <span className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-emerald-600"><span className="h-1 w-1 rounded-full bg-emerald-500" />live</span>}
+                  {live && <span className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-success"><span className="h-1 w-1 rounded-full bg-success" />live</span>}
                 </p>
               </div>
             </div>
@@ -559,7 +559,7 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
                         {m.authorName} · {formatRelative(m.createdAt)}
                       </p>
                       {m.isInternal && (
-                        <span className="mt-1 block text-[10px] font-medium text-amber-300">Internal note</span>
+                        <span className="mt-1 block text-[10px] font-medium text-warning/60">Internal note</span>
                       )}
                     </div>
                     {m.authorType === "agent" && (
@@ -599,7 +599,7 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
                 disabled={isClosed}
                 className="h-10 flex-1 rounded-lg border border-input bg-secondary/40 px-3 text-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-60"
               />
-              <Button type="submit" className="gradient-brand h-10 w-10 shrink-0" disabled={!inputValue.trim() || isClosed}>
+              <Button type="submit" variant="brand" className="h-10 w-10 shrink-0" disabled={!inputValue.trim() || isClosed}>
                 <Send className="h-4 w-4" />
               </Button>
             </div>

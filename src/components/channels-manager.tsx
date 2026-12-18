@@ -30,9 +30,9 @@ export type ChannelRow = {
 };
 
 const STATUS_STYLE: Record<string, string> = {
-  active: "bg-emerald-100 text-emerald-700",
-  error: "bg-rose-100 text-rose-700",
-  disabled: "bg-slate-200 text-slate-600",
+  active: "bg-success/15 text-success",
+  error: "bg-destructive/10 text-destructive",
+  disabled: "bg-muted text-muted-foreground",
 };
 
 const CRED_LABEL: Record<ChannelRow["credentialSource"], string> = {
@@ -101,14 +101,14 @@ export function ChannelsManager({
           <CardDescription>
             Connect a shared mailbox with Microsoft Graph. Inbound mail becomes tickets (threaded by conversation and
             Message-ID) and outbound replies are sent from the same mailbox. The app registration needs the Graph
-            application permission <code className="rounded bg-slate-100 px-1">Mail.ReadWrite</code> and{" "}
-            <code className="rounded bg-slate-100 px-1">Mail.Send</code>, restricted to this mailbox with an Exchange
+            application permission <code className="rounded bg-muted px-1">Mail.ReadWrite</code> and{" "}
+            <code className="rounded bg-muted px-1">Mail.Send</code>, restricted to this mailbox with an Exchange
             Online application access policy.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {!encryptionReady && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/10 p-3 text-sm text-warning">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 <code className="font-medium">APP_ENCRYPTION_KEY</code> is not set, so client secrets cannot be stored.
@@ -117,8 +117,8 @@ export function ChannelsManager({
               </span>
             </div>
           )}
-          {error && <p className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
-          {notice && <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{notice}</p>}
+          {error && <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+          {notice && <p className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">{notice}</p>}
 
           {channels.length === 0 ? (
             <p className="text-sm text-muted-foreground">No mailbox connected yet.</p>
@@ -130,8 +130,8 @@ export function ChannelsManager({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{c.name}</span>
-                        <Badge className={cn("border-0", STATUS_STYLE[c.status] ?? "bg-slate-100")}>{c.status}</Badge>
-                        <Badge className="border-0 bg-slate-100 text-slate-600">{c.type}</Badge>
+                        <Badge className={cn("border-0", STATUS_STYLE[c.status] ?? "bg-muted")}>{c.status}</Badge>
+                        <Badge className="border-0 bg-muted text-muted-foreground">{c.type}</Badge>
                       </div>
                       <p className="mt-0.5 truncate text-sm text-muted-foreground">{c.address}</p>
                       <p className="mt-1 text-xs text-muted-foreground">
@@ -184,7 +184,7 @@ export function ChannelsManager({
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="text-rose-600"
+                            className="text-destructive"
                             disabled={busy === `secret-${c.id}`}
                             onClick={() => run(`secret-${c.id}`, () => api(`/api/manage/channels/${c.id}`, { method: "PATCH", body: { clearSecret: true } }), "Stored secret removed.")}
                           >
@@ -195,7 +195,7 @@ export function ChannelsManager({
                     )}
                   </div>
                   {c.lastError && (
-                    <p className="rounded-md bg-rose-50 px-3 py-2 text-xs text-rose-700">Last error: {c.lastError}</p>
+                    <p className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">Last error: {c.lastError}</p>
                   )}
                 </div>
               ))}
@@ -209,7 +209,7 @@ export function ChannelsManager({
           )}
 
           {canManage && showForm && (
-            <form onSubmit={create} className="space-y-3 rounded-lg border bg-slate-50/60 p-4">
+            <form onSubmit={create} className="space-y-3 rounded-lg border bg-muted/40 p-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="ch-name">Display name</Label>
@@ -235,7 +235,7 @@ export function ChannelsManager({
               </div>
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>Cancel</Button>
-                <Button type="submit" className="gradient-brand" disabled={busy === "create"}>
+                <Button type="submit" variant="brand" disabled={busy === "create"}>
                   {busy === "create" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plug className="h-4 w-4" />} Connect
                 </Button>
               </div>

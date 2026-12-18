@@ -156,7 +156,7 @@ export function TicketList({
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2 border-b bg-slate-50/70 px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-4 py-2.5">
         <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
           <input
             type="checkbox"
@@ -164,13 +164,13 @@ export function TicketList({
             onChange={(e) =>
               setSelected(e.target.checked ? [...new Set([...selected, ...pageIds])] : selected.filter((id) => !pageIds.includes(id)))
             }
-            className="h-4 w-4 rounded border-slate-300 accent-primary"
+            className="h-4 w-4 rounded border-input accent-primary"
           />
           {selected.length ? `${selected.length} selected` : "Select page"}
         </label>
         {selected.length > 0 && (
           <>
-            <span className="text-slate-300">|</span>
+            <span className="text-muted-foreground/50">|</span>
             <Select value={action} onChange={(e) => { setAction(e.target.value); setValue(""); }} className="h-9 w-40">
               <option value="assign">Assign</option>
               <option value="team">Move to team</option>
@@ -180,7 +180,7 @@ export function TicketList({
               <option value="add_tag">Add tag</option>
             </Select>
             {valueControl()}
-            <Button size="sm" className="gradient-brand h-9" onClick={applyBulk} disabled={busy}>
+            <Button size="sm" variant="brand" className="h-9" onClick={applyBulk} disabled={busy}>
               {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Apply
             </Button>
             <button onClick={() => setSelected([])} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
@@ -218,7 +218,7 @@ export function TicketList({
           </div>
 
           {/* Pagination footer */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-slate-50/70 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/40 px-4 py-3">
             <p className="text-xs text-muted-foreground">
               Showing <span className="font-medium text-foreground">{rangeStart}</span>–
               <span className="font-medium text-foreground">{rangeEnd}</span> of{" "}

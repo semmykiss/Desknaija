@@ -84,7 +84,7 @@ export function MfaSecurityCard({ initialEnabled, featureEnabled }: { initialEna
 
         {enabled ? (
           <div className="space-y-3">
-            <p className="text-sm font-medium text-emerald-700">Protected with a TOTP authenticator.</p>
+            <p className="text-sm font-medium text-success">Protected with a TOTP authenticator.</p>
             <div className="flex max-w-sm items-end gap-2">
               <div className="flex-1 space-y-1.5">
                 <Label htmlFor="mfa-pass">Your password (to turn MFA off)</Label>
@@ -99,7 +99,7 @@ export function MfaSecurityCard({ initialEnabled, featureEnabled }: { initialEna
           <div className="space-y-3">
             <div className="max-w-lg space-y-1.5">
               <Label>1. Add this secret to your authenticator app</Label>
-              <code className="block break-all rounded-lg border bg-slate-50 px-3 py-2 font-mono text-xs">{setup.secret}</code>
+              <code className="block break-all rounded-lg border bg-muted/40 px-3 py-2 font-mono text-xs">{setup.secret}</code>
               <p className="text-xs text-muted-foreground">Or copy this otpauth URI: <code className="break-all">{setup.uri}</code></p>
             </div>
             <div className="flex max-w-sm items-end gap-2">

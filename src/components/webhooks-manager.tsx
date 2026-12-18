@@ -39,15 +39,15 @@ export type WebhookDeliveryRow = {
 };
 
 const STATUS_STYLE: Record<string, string> = {
-  active: "bg-emerald-100 text-emerald-700",
-  disabled: "bg-slate-200 text-slate-600",
+  active: "bg-success/15 text-success",
+  disabled: "bg-muted text-muted-foreground",
 };
 
 const DELIVERY_STYLE: Record<string, string> = {
-  pending: "bg-slate-100 text-slate-600",
-  retrying: "bg-amber-100 text-amber-700",
-  success: "bg-emerald-100 text-emerald-700",
-  failed: "bg-rose-100 text-rose-700",
+  pending: "bg-muted text-muted-foreground",
+  retrying: "bg-warning/15 text-warning",
+  success: "bg-success/15 text-success",
+  failed: "bg-destructive/10 text-destructive",
 };
 
 function eventLabel(event: string): string {
@@ -194,15 +194,15 @@ export function WebhooksManager({
           <CardTitle className="flex items-center gap-2"><Webhook className="h-4 w-4" /> Outbound webhooks</CardTitle>
           <CardDescription>
             Send signed HTTP POST callbacks to your systems when ticket events happen. Each delivery is signed with
-            HMAC-SHA256 in <code className="rounded bg-slate-100 px-1">X-DeskNaija-Signature</code> over{" "}
-            <code className="rounded bg-slate-100 px-1">{"<timestamp>.<raw body>"}</code>; verify it against the
+            HMAC-SHA256 in <code className="rounded bg-muted px-1">X-DeskNaija-Signature</code> over{" "}
+            <code className="rounded bg-muted px-1">{"<timestamp>.<raw body>"}</code>; verify it against the
             timestamp header and reject requests older than 5 minutes. Failed deliveries are retried with exponential
-            backoff from the <code className="rounded bg-slate-100 px-1">/api/cron/webhooks</code> job.
+            backoff from the <code className="rounded bg-muted px-1">/api/cron/webhooks</code> job.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {!encryptionReady && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/10 p-3 text-sm text-warning">
               <KeyRound className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 <code className="font-medium">APP_ENCRYPTION_KEY</code> is not set, so signing secrets cannot be stored.
@@ -210,15 +210,15 @@ export function WebhooksManager({
               </span>
             </div>
           )}
-          {error && <p className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
-          {notice && <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{notice}</p>}
+          {error && <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+          {notice && <p className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">{notice}</p>}
           {secretReveal && (
-            <div className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50 p-4">
-              <p className="text-sm font-medium text-indigo-900">
+            <div className="space-y-2 rounded-lg border border-primary/20 bg-primary/10 p-4">
+              <p className="text-sm font-medium text-primary">
                 Signing secret for “{secretReveal.name}” — shown once, store it securely.
               </p>
               <div className="flex flex-wrap items-center gap-2">
-                <code className="min-w-0 flex-1 break-all rounded-md border bg-white px-3 py-2 font-mono text-xs">
+                <code className="min-w-0 flex-1 break-all rounded-md border bg-card px-3 py-2 font-mono text-xs">
                   {secretReveal.secret}
                 </code>
                 <Button type="button" size="sm" variant="outline" onClick={copySecret}>
@@ -241,13 +241,13 @@ export function WebhooksManager({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{w.name}</span>
-                        <Badge className={cn("border-0", STATUS_STYLE[w.status] ?? "bg-slate-100")}>{w.status}</Badge>
+                        <Badge className={cn("border-0", STATUS_STYLE[w.status] ?? "bg-muted")}>{w.status}</Badge>
                       </div>
                       <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">{w.url}</p>
                       {w.description && <p className="mt-1 text-sm text-muted-foreground">{w.description}</p>}
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {w.events.map((ev) => (
-                          <span key={ev} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                          <span key={ev} className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
                             {eventLabel(ev)}
                           </span>
                         ))}
@@ -300,7 +300,7 @@ export function WebhooksManager({
                     <p
                       className={cn(
                         "rounded-md px-3 py-2 text-xs",
-                        testResult[w.id].startsWith("Test delivered") ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
+                        testResult[w.id].startsWith("Test delivered") ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
                       )}
                     >
                       {testResult[w.id]}
@@ -308,7 +308,7 @@ export function WebhooksManager({
                   )}
 
                   {expanded === w.id && (
-                    <div className="overflow-x-auto rounded-md border bg-slate-50/60">
+                    <div className="overflow-x-auto rounded-md border bg-muted/40">
                       {(deliveries[w.id] ?? []).length === 0 ? (
                         <p className="p-3 text-xs text-muted-foreground">No deliveries recorded for this webhook yet.</p>
                       ) : (
@@ -327,7 +327,7 @@ export function WebhooksManager({
                               <tr key={d.id} className="border-b last:border-0">
                                 <td className="px-3 py-2 font-mono">{d.eventType}</td>
                                 <td className="px-3 py-2">
-                                  <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", DELIVERY_STYLE[d.status] ?? "bg-slate-100")}>
+                                  <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", DELIVERY_STYLE[d.status] ?? "bg-muted")}>
                                     {d.status}
                                   </span>
                                 </td>
@@ -356,7 +356,7 @@ export function WebhooksManager({
           )}
 
           {canManage && showForm && (
-            <form onSubmit={create} className="space-y-3 rounded-lg border bg-slate-50/60 p-4">
+            <form onSubmit={create} className="space-y-3 rounded-lg border bg-muted/40 p-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="wh-name">Name</Label>
@@ -373,7 +373,7 @@ export function WebhooksManager({
               </div>
               <fieldset className="space-y-2">
                 <legend className="text-sm font-medium">Events</legend>
-                <label className="flex items-center gap-2 rounded-md border bg-white px-3 py-2 text-sm">
+                <label className="flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm">
                   <input
                     type="checkbox"
                     checked={form.events.includes(WEBHOOK_WILDCARD)}
@@ -384,7 +384,7 @@ export function WebhooksManager({
                 </label>
                 <div className="grid gap-1.5 sm:grid-cols-2">
                   {WEBHOOK_EVENTS.map((ev) => (
-                    <label key={ev} className="flex items-center gap-2 rounded-md border bg-white px-3 py-1.5 text-sm">
+                    <label key={ev} className="flex items-center gap-2 rounded-md border bg-card px-3 py-1.5 text-sm">
                       <input
                         type="checkbox"
                         checked={form.events.includes(ev)}
@@ -399,7 +399,7 @@ export function WebhooksManager({
               <p className="text-xs text-muted-foreground">HTTPS endpoints on public addresses only. A signing secret is generated when you create the webhook.</p>
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>Cancel</Button>
-                <Button type="submit" className="gradient-brand" disabled={busy === "create"}>
+                <Button type="submit" variant="brand" disabled={busy === "create"}>
                   {busy === "create" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Create webhook
                 </Button>
               </div>

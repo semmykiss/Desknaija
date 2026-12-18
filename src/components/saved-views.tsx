@@ -76,12 +76,12 @@ export function SavedViews({ views, currentFilters }: { views: SavedView[]; curr
             <div key={v.id} className="group flex items-center">
               <button
                 onClick={() => router.push(`${pathname}${qs}`)}
-                className={cn("flex flex-1 items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm text-muted-foreground hover:bg-slate-100 hover:text-foreground")}
+                className={cn("flex flex-1 items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground")}
               >
                 <Bookmark className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{v.name}</span>
               </button>
-              <button onClick={() => remove(v.id)} disabled={busy} className="p-1 text-muted-foreground opacity-0 transition hover:text-rose-600 group-hover:opacity-100" title="Delete view">
+              <button onClick={() => remove(v.id)} disabled={busy} className="p-1 text-muted-foreground opacity-0 transition hover:text-destructive group-hover:opacity-100" title="Delete view">
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>

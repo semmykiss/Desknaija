@@ -129,7 +129,7 @@ export function SharedQueues({
                 onClick={() => router.push(`${pathname}?queueId=${q.id}`)}
                 className={cn(
                   "flex flex-1 items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm transition-all",
-                  isActive ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-slate-100 hover:text-foreground"
+                  isActive ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
                 title={q.description ?? undefined}
               >
@@ -139,7 +139,7 @@ export function SharedQueues({
               <button
                 onClick={() => remove(q.id)}
                 disabled={busy}
-                className="p-1 text-muted-foreground opacity-0 transition hover:text-rose-600 group-hover:opacity-100"
+                className="p-1 text-muted-foreground opacity-0 transition hover:text-destructive group-hover:opacity-100"
                 title="Delete queue"
               >
                 <Trash2 className="h-3.5 w-3.5" />

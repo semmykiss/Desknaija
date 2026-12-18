@@ -16,7 +16,7 @@ export function SlaProgressBar({ compliance }: SlaProgressBarProps) {
         <div
           className={cn(
             "h-full rounded-full transition-all duration-700",
-            compliantPercentage >= 80 ? "bg-emerald-500" : compliantPercentage >= 50 ? "bg-amber-500" : "bg-rose-500",
+            compliantPercentage >= 80 ? "bg-success" : compliantPercentage >= 50 ? "bg-warning" : "bg-destructive",
             "bg-opacity-80"
           )}
           style={{ width: `${compliantPercentage}%` }}

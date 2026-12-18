@@ -246,7 +246,7 @@ export function NewTicketForm({
                 {form.tags.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {form.tags.map((t) => (
-                      <button key={t} type="button" onClick={() => setForm((f) => ({ ...f, tags: f.tags.filter((x) => x !== t) }))} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600 hover:bg-rose-100 hover:text-rose-700">
+                      <button key={t} type="button" onClick={() => setForm((f) => ({ ...f, tags: f.tags.filter((x) => x !== t) }))} className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
                         {t} ×
                       </button>
                     ))}
@@ -257,13 +257,13 @@ export function NewTicketForm({
 
             {/* Phase 1b: custom fields for the selected department */}
             {fieldsEnabled && fields.length > 0 && (
-              <div className="space-y-4 rounded-lg border bg-slate-50/60 p-4">
+              <div className="space-y-4 rounded-lg border bg-muted/40 p-4">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Additional details</p>
                 {fields.map((f) => (
                   <div key={f.id} className="space-y-1.5">
                     <Label htmlFor={`cf-${f.slug}`}>
                       {f.name}
-                      {f.isRequired && <span className="ml-1 text-rose-600">*</span>}
+                      {f.isRequired && <span className="ml-1 text-destructive">*</span>}
                     </Label>
                     {f.fieldType === "textarea" && (
                       <Textarea id={`cf-${f.slug}`} value={String(fieldValues[f.slug] ?? "")} onChange={(e) => setFieldValue(f.slug, e.target.value)} rows={3} />
@@ -295,7 +295,7 @@ export function NewTicketForm({
                                 const cur = Array.isArray(fieldValues[f.slug]) ? [...(fieldValues[f.slug] as string[])] : [];
                                 setFieldValue(f.slug, selected ? cur.filter((v) => v !== optionValue(o)) : [...cur, optionValue(o)]);
                               }}
-                              className={`rounded-full border px-3 py-1 text-xs font-medium ${selected ? "border-primary bg-primary/10 text-primary" : "border-slate-200 text-muted-foreground hover:border-slate-300"}`}
+                              className={`rounded-full border px-3 py-1 text-xs font-medium ${selected ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:border-input"}`}
                             >
                               {optionLabel(o)}
                             </button>
@@ -321,15 +321,15 @@ export function NewTicketForm({
             </div>
 
             {duplicates.length > 0 && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-4" role="status">
-                <p className="text-sm font-medium text-amber-800">Possible duplicates — consider replying to an existing ticket instead:</p>
+              <div className="rounded-lg border border-warning/20 bg-warning/10 p-4" role="status">
+                <p className="text-sm font-medium text-warning">Possible duplicates — consider replying to an existing ticket instead:</p>
                 <ul className="mt-2 space-y-1">
                   {duplicates.map((d) => (
                     <li key={d.id}>
-                      <Link href={`/dashboard/tickets/${d.id}`} className="text-sm text-amber-900 underline hover:no-underline">
+                      <Link href={`/dashboard/tickets/${d.id}`} className="text-sm text-warning underline hover:no-underline">
                         #{d.number} — {d.subject}
                       </Link>{" "}
-                      <span className="text-xs text-amber-700">({Math.round(d.score * 100)}% match)</span>
+                      <span className="text-xs text-warning">({Math.round(d.score * 100)}% match)</span>
                     </li>
                   ))}
                 </ul>
@@ -338,10 +338,10 @@ export function NewTicketForm({
 
             {error && <p className="text-sm text-destructive">{error}</p>}
             <div className="flex items-center justify-between gap-2">
-              <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Zap className="h-3.5 w-3.5 text-amber-500" /> Automation runs on create</p>
+              <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Zap className="h-3.5 w-3.5 text-warning" /> Automation runs on create</p>
               <div className="flex gap-2">
                 <Button type="button" variant="outline" asChild><Link href="/dashboard/tickets">Cancel</Link></Button>
-                <Button type="submit" className="gradient-brand" disabled={loading}>
+                <Button type="submit" variant="brand" disabled={loading}>
                   {loading && <Loader2 className="h-4 w-4 animate-spin" />} Create ticket
                 </Button>
               </div>
