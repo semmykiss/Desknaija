@@ -6,6 +6,8 @@ import { customers } from "@/lib/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
 import { Users, Mail, Building2, Smartphone, Monitor, MapPin, Globe, Clock, MessageSquare } from "lucide-react";
 import { initials, formatRelative } from "@/lib/utils";
 
@@ -47,25 +49,18 @@ export default async function CustomersPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Customers</h2>
-        <p className="mt-1 text-muted-foreground">
-          {rows.length} contact{rows.length === 1 ? "" : "s"} · {chatContacts.length} from live chat
-        </p>
-      </div>
+      <PageHeader
+        title="Customers"
+        subtitle={`${rows.length} contact${rows.length === 1 ? "" : "s"} · ${chatContacts.length} from live chat · ${regularContacts} from tickets and portal`}
+        icon={<Users className="h-5 w-5" />}
+      />
 
       {rows.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-3 p-16 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-100">
-              <Users className="h-6 w-6 text-slate-400" />
-            </div>
-            <p className="font-medium">No customers yet</p>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              Customers appear here when they submit tickets or start a live chat.
-            </p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          title="No customers yet"
+          description="Customers appear here when they submit tickets or start a live chat."
+          icon={<Users className="h-6 w-6" />}
+        />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {rows.map(({ customer, ticketCount, openCount }) => {
@@ -74,7 +69,7 @@ export default async function CustomersPage() {
             const DeviceIcon = /mobile|iphone|android/i.test(meta.device || "") ? Smartphone : Monitor;
 
             return (
-              <Card key={customer.id}>
+              <Card key={customer.id} className="group transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-[var(--shadow-md)]">
                 <CardContent className="p-5">
                   <div className="flex items-center gap-3">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-primary">
@@ -105,7 +100,7 @@ export default async function CustomersPage() {
 
                   {/* Live chat contact intelligence */}
                   {fromChat && (
-                    <div className="mt-3 space-y-2 rounded-lg border border-border bg-secondary/40 p-3">
+                    <div className="mt-3 space-y-2 rounded-xl border border-border/70 bg-muted/30 p-3">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                         Visitor intelligence
                       </p>
@@ -139,7 +134,7 @@ export default async function CustomersPage() {
                     <Badge variant="secondary">{ticketCount} tickets</Badge>
                     {Number(openCount) > 0 && <Badge variant="info">{openCount} open</Badge>}
                   </div>
-                  <p className="mt-3 text-xs text-muted-foreground">Joined {formatRelative(customer.createdAt)}</p>
+                  <p className="mt-3 border-t border-border/60 pt-2.5 text-[11px] text-muted-foreground">Joined {formatRelative(customer.createdAt)}</p>
                 </CardContent>
               </Card>
             );

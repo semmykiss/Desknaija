@@ -4,6 +4,7 @@ import { visibleTicketSql } from "@/lib/authz/scope";
 import { db } from "@/lib/db";
 import { sql } from "drizzle-orm";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { PageHeader } from "@/components/page-header";
 import { cn, CHANNEL_LABELS, PRIORITY_LABELS, TICKET_TYPE_LABELS, formatDuration } from "@/lib/utils";
 import { Clock, CheckCircle2, TrendingUp, Star, RefreshCw, Inbox, BarChart3, Users, Flame, AlertTriangle } from "lucide-react";
 
@@ -96,44 +97,49 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
   const maxTrend = Math.max(1, ...trend.map((t) => Math.max(t.created, t.resolved)));
   const cards = [
-    { label: "Tickets created", value: total, icon: Inbox, sub: growth === null ? "No prior period data" : `${growth >= 0 ? "+" : ""}${growth}% vs previous ${days} days`, color: "text-indigo-600 bg-indigo-50" },
-    { label: "Resolved", value: resolved, icon: CheckCircle2, sub: `${total ? Math.round((resolved / total) * 100) : 0}% of tickets created`, color: "text-emerald-600 bg-emerald-50" },
-    { label: "Avg first response", value: formatDuration(Number(s.avg_fr ?? 0)), icon: Clock, sub: "Across tickets with a reply", color: "text-blue-600 bg-blue-50" },
-    { label: "Avg resolution time", value: formatDuration(Number(s.avg_res ?? 0)), icon: TrendingUp, sub: `${s.reopened ?? 0} reopenings in period`, color: "text-violet-600 bg-violet-50" },
+    { label: "Tickets created", value: total, icon: Inbox, sub: growth === null ? "No prior period data" : `${growth >= 0 ? "+" : ""}${growth}% vs previous ${days} days`, color: "text-primary bg-primary/10" },
+    { label: "Resolved", value: resolved, icon: CheckCircle2, sub: `${total ? Math.round((resolved / total) * 100) : 0}% of tickets created`, color: "text-success bg-success/10" },
+    { label: "Avg first response", value: formatDuration(Number(s.avg_fr ?? 0)), icon: Clock, sub: "Across tickets with a reply", color: "text-info bg-info/10" },
+    { label: "Avg resolution time", value: formatDuration(Number(s.avg_res ?? 0)), icon: TrendingUp, sub: `${s.reopened ?? 0} reopenings in period`, color: "text-chart-5 bg-chart-5/10" },
   ];
 
   const maxAgent = Math.max(1, ...agents.map((a) => Math.max(a.assigned, a.resolved)));
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Analytics</h2>
-          <p className="mt-1 text-muted-foreground">Support performance, SLA compliance and customer satisfaction.</p>
-        </div>
-        <div className="flex gap-1 rounded-lg bg-slate-100 p-1">
-          {RANGES.map((r) => (
-            <Link
-              key={r.value}
-              href={`/dashboard/analytics?range=${r.value}`}
-              className={cn("rounded-md px-3 py-1.5 text-xs font-medium transition", String(days) === r.value ? "bg-white text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
-            >
-              {r.label}
-            </Link>
-          ))}
-        </div>
-      </div>
+      <PageHeader
+        title="Analytics"
+        subtitle="Support performance, SLA compliance and customer satisfaction."
+        icon={<BarChart3 className="h-5 w-5" />}
+        action={
+          <div className="inline-flex gap-1 rounded-xl border border-border/70 bg-card p-1 shadow-xs" role="group" aria-label="Date range">
+            {RANGES.map((r) => (
+              <Link
+                key={r.value}
+                href={`/dashboard/analytics?range=${r.value}`}
+                aria-current={String(days) === r.value ? "true" : undefined}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+                  String(days) === r.value ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                )}
+              >
+                {r.label}
+              </Link>
+            ))}
+          </div>
+        }
+      />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((c) => (
-          <Card key={c.label}>
+          <Card key={c.label} className="transition-shadow hover:shadow-[var(--shadow-md)]">
             <CardContent className="p-5">
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-muted-foreground">{c.label}</p>
-                <div className={cn("flex h-9 w-9 items-center justify-center rounded-lg", c.color)}><c.icon className="h-4 w-4" /></div>
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-[12px] font-medium tracking-wide text-muted-foreground">{c.label}</p>
+                <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", c.color)}><c.icon className="h-[18px] w-[18px]" /></div>
               </div>
-              <p className="mt-2 text-3xl font-bold">{c.value}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{c.sub}</p>
+              <p className="mt-2.5 text-[30px] font-semibold leading-none tracking-[-0.03em] tabular-nums">{c.value}</p>
+              <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">{c.sub}</p>
             </CardContent>
           </Card>
         ))}
@@ -148,20 +154,25 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               <CardDescription>Created vs resolved per day</CardDescription>
             </div>
             <div className="flex items-center gap-4 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-indigo-500" /> Created</span>
-              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Resolved</span>
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-primary" /> Created</span>
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-success" /> Resolved</span>
             </div>
           </CardHeader>
           <CardContent>
-            <div className="flex h-44 items-end gap-[3px]">
-              {trend.map((t) => (
-                <div key={t.day} className="group relative flex h-full flex-1 items-end justify-center gap-[2px]" title={`${t.day}: ${t.created} created, ${t.resolved} resolved`}>
-                  <div className="w-full max-w-[10px] rounded-t bg-indigo-500/85 transition group-hover:bg-indigo-600" style={{ height: `${Math.max(t.created ? 4 : 0, (t.created / maxTrend) * 100)}%` }} />
-                  <div className="w-full max-w-[10px] rounded-t bg-emerald-500/85 transition group-hover:bg-emerald-600" style={{ height: `${Math.max(t.resolved ? 4 : 0, (t.resolved / maxTrend) * 100)}%` }} />
-                </div>
-              ))}
+            <div className="relative">
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex flex-col justify-between pb-0">
+                {[0, 1, 2, 3].map((i) => <div key={i} className="border-t border-dashed border-border/60" />)}
+              </div>
+              <div className="relative flex h-48 items-end gap-[3px]">
+                {trend.map((t) => (
+                  <div key={t.day} className="group relative flex h-full flex-1 items-end justify-center gap-[2px]" title={`${t.day}: ${t.created} created, ${t.resolved} resolved`}>
+                    <div className="w-full max-w-[10px] rounded-t-[3px] bg-primary/85 transition-colors group-hover:bg-primary" style={{ height: `${Math.max(t.created ? 4 : 0, (t.created / maxTrend) * 100)}%` }} />
+                    <div className="w-full max-w-[10px] rounded-t-[3px] bg-success/80 transition-colors group-hover:bg-success" style={{ height: `${Math.max(t.resolved ? 4 : 0, (t.resolved / maxTrend) * 100)}%` }} />
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className="mt-2 flex justify-between text-[11px] text-muted-foreground">
+            <div className="mt-2.5 flex justify-between text-[11px] text-muted-foreground">
               <span>{trend[0]?.day}</span>
               <span>{trend[Math.floor(trend.length / 2)]?.day}</span>
               <span>{trend[trend.length - 1]?.day}</span>
@@ -177,17 +188,17 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 <span className="text-4xl font-bold">{slaCompliance}%</span>
                 <span className="mb-1 text-xs text-muted-foreground">{s.resolved_on_time ?? 0} met of {closedOrResolved} tickets</span>
               </div>
-              <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                <div className={cn("h-full rounded-full", slaCompliance >= 90 ? "bg-emerald-500" : slaCompliance >= 70 ? "bg-amber-500" : "bg-rose-500")} style={{ width: `${slaCompliance}%` }} />
+              <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                <div className={cn("h-full rounded-full", slaCompliance >= 90 ? "bg-success" : slaCompliance >= 70 ? "bg-warning" : "bg-destructive")} style={{ width: `${slaCompliance}%` }} />
               </div>
               <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
-                <AlertTriangle className="h-3.5 w-3.5 text-rose-500" /> {s.breached ?? 0} breach{(s.breached ?? 0) === 1 ? "" : "es"} in this period
+                <AlertTriangle className="h-3.5 w-3.5 text-destructive" /> {s.breached ?? 0} breach{(s.breached ?? 0) === 1 ? "" : "es"} in this period
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Star className="h-4 w-4 text-amber-500" /> Customer satisfaction</CardTitle></CardHeader>
+            <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Star className="h-4 w-4 text-warning" /> Customer satisfaction</CardTitle></CardHeader>
             <CardContent>
               <div className="flex items-end justify-between">
                 <span className="text-4xl font-bold">{csatAvg ? csatAvg.toFixed(1) : "—"}<span className="text-base font-normal text-muted-foreground">/5</span></span>
@@ -200,8 +211,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                   return (
                     <div key={score} className="flex items-center gap-2 text-xs">
                       <span className="w-6 text-muted-foreground">{score}★</span>
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                        <div className={cn("h-full rounded-full", score >= 4 ? "bg-emerald-500" : score === 3 ? "bg-amber-400" : "bg-rose-500")} style={{ width: `${pct}%` }} />
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                        <div className={cn("h-full rounded-full", score >= 4 ? "bg-success" : score === 3 ? "bg-warning" : "bg-destructive")} style={{ width: `${pct}%` }} />
                       </div>
                       <span className="w-6 text-right text-muted-foreground">{n}</span>
                     </div>
@@ -216,9 +227,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       {/* Breakdowns */}
       <div className="grid gap-6 lg:grid-cols-3">
         {[
-          { title: "By channel", rows: channels, labels: CHANNEL_LABELS, colors: ["bg-indigo-500", "bg-sky-500", "bg-violet-500", "bg-emerald-500", "bg-amber-500", "bg-slate-400"] },
-          { title: "By priority", rows: priorities, labels: PRIORITY_LABELS, colors: ["bg-rose-500", "bg-amber-500", "bg-sky-500", "bg-slate-400"] },
-          { title: "By type", rows: types, labels: TICKET_TYPE_LABELS, colors: ["bg-blue-500", "bg-amber-500", "bg-violet-500", "bg-emerald-500"] },
+          { title: "By channel", rows: channels, labels: CHANNEL_LABELS, colors: ["bg-primary", "bg-info", "bg-chart-5", "bg-success", "bg-warning", "bg-muted-foreground/50"] },
+          { title: "By priority", rows: priorities, labels: PRIORITY_LABELS, colors: ["bg-destructive", "bg-warning", "bg-info", "bg-muted-foreground/50"] },
+          { title: "By type", rows: types, labels: TICKET_TYPE_LABELS, colors: ["bg-info", "bg-warning", "bg-chart-5", "bg-success"] },
         ].map((block) => (
           <Card key={block.title}>
             <CardHeader><CardTitle className="text-base">{block.title}</CardTitle></CardHeader>
@@ -232,7 +243,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                       <span>{block.labels[r.key] ?? r.key}</span>
                       <span className="text-muted-foreground">{r.n} ({pct}%)</span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                       <div className={cn("h-full rounded-full", block.colors[i % block.colors.length])} style={{ width: `${pct}%` }} />
                     </div>
                   </div>
@@ -253,7 +264,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b bg-slate-50/70 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <tr className="border-b bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
                   <th className="px-5 py-3 font-medium">Agent</th>
                   <th className="px-4 py-3 font-medium">Workload</th>
                   <th className="px-4 py-3 font-medium">Assigned</th>
@@ -264,17 +275,17 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               </thead>
               <tbody className="divide-y">
                 {agents.map((a) => (
-                  <tr key={a.id} className="hover:bg-slate-50/60">
+                  <tr key={a.id} className="hover:bg-muted/40">
                     <td className="px-5 py-3">
                       <p className="font-medium">{a.name}</p>
                       <p className="text-xs text-muted-foreground">{a.title ?? "Support"} · <span className="capitalize">{a.availability}</span></p>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex h-2 w-32 overflow-hidden rounded-full bg-slate-100">
-                        <div className="h-full bg-emerald-500" style={{ width: `${(a.resolved / maxAgent) * 100}%` }} />
-                        <div className="h-full bg-indigo-400" style={{ width: `${((a.assigned - a.resolved) / maxAgent) * 100}%` }} />
+                      <div className="flex h-2 w-32 overflow-hidden rounded-full bg-muted">
+                        <div className="h-full bg-success" style={{ width: `${(a.resolved / maxAgent) * 100}%` }} />
+                        <div className="h-full bg-primary/70" style={{ width: `${((a.assigned - a.resolved) / maxAgent) * 100}%` }} />
                       </div>
-                      <p className="mt-1 text-[11px] text-muted-foreground"><span className="text-emerald-600">resolved</span> · <span className="text-indigo-500">in progress</span></p>
+                      <p className="mt-1 text-[11px] text-muted-foreground"><span className="text-success">resolved</span> · <span className="text-primary">in progress</span></p>
                     </td>
                     <td className="px-4 py-3 font-medium">{a.assigned}</td>
                     <td className="px-4 py-3 font-medium">{a.resolved}</td>
@@ -294,7 +305,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       </Card>
 
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <RefreshCw className="h-3 w-3" /> Figures refresh on every page load. {s.reopened ? <><Flame className="h-3 w-3 text-amber-500" /> {s.reopened} reopened ticket{s.reopened === 1 ? "" : "s"} this period.</> : null}
+        <RefreshCw className="h-3 w-3" /> Figures refresh on every page load. {s.reopened ? <><Flame className="h-3 w-3 text-warning" /> {s.reopened} reopened ticket{s.reopened === 1 ? "" : "s"} this period.</> : null}
       </p>
     </div>
   );

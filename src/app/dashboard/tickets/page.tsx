@@ -9,6 +9,8 @@ import { listTickets, listAgents, resolveQueueFilters } from "@/lib/services/tic
 import { listResources } from "@/lib/services/resources";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { TicketList } from "@/components/ticket-list";
 import { SavedViews } from "@/components/saved-views";
 import { SharedQueues } from "@/components/shared-queues";
@@ -106,7 +108,7 @@ export default async function TicketsPage({
         subtitle={`${rows.length} ticket${rows.length === 1 ? "" : "s"} in this view`}
         action={
           hasPermission(actor, "ticket.create") ? (
-            <Button asChild className="gradient-brand self-start sm:self-auto">
+            <Button asChild variant="brand" className="self-start sm:self-auto">
               <Link href="/dashboard/tickets/new"><Plus className="h-4 w-4" /> New ticket</Link>
             </Button>
           ) : undefined
@@ -126,18 +128,23 @@ export default async function TicketsPage({
                     key={q}
                     href={q === "all" ? "/dashboard/tickets" : `/dashboard/tickets?queue=${q}`}
                     className={cn(
-                      "flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-all",
-                      active ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      "flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-all",
+                      active
+                        ? "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)]"
+                        : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                     )}
                   >
-                    <span className="flex items-center gap-2">
-                      {q === "overdue" && <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />}
-                      {q === "at_risk" && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
-                      {q === "unassigned" && <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />}
+                    <span className="flex items-center gap-2.5">
+                      {q === "overdue" && <span className="h-1.5 w-1.5 rounded-full bg-destructive" />}
+                      {q === "at_risk" && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
+                      {q === "unassigned" && <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/50" />}
+                      {q === "open" && <span className="h-1.5 w-1.5 rounded-full bg-info" />}
+                      {q === "pending" && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
+                      {q === "resolved" && <span className="h-1.5 w-1.5 rounded-full bg-success" />}
                       {QUEUE_LABELS[q]}
                     </span>
                     {queueCount(q) !== undefined && (
-                      <span className={cn("rounded-full px-1.5 py-0.5 text-[11px]", active ? "bg-white/20" : "bg-secondary text-slate-500")}>
+                      <span className={cn("rounded-full px-1.5 py-0.5 text-[11px] tabular-nums", active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>
                         {queueCount(q)}
                       </span>
                     )}
@@ -161,49 +168,50 @@ export default async function TicketsPage({
         {/* Filters + list */}
         <div className="min-w-0 space-y-4">
           <Card className="shadow-sm">
-            <form method="GET" action="/dashboard/tickets" className="flex flex-wrap items-end gap-2 p-4">
+            <form method="GET" action="/dashboard/tickets" className="flex flex-wrap items-center gap-2 p-4">
               <input type="hidden" name="queue" value={queue} />
               {queueId && <input type="hidden" name="queueId" value={queueId} />}
-              <div className="relative min-w-[14rem] flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <input
+              <div className="relative min-w-[13rem] flex-1 basis-56">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
                   name="search"
                   defaultValue={filters.search}
                   placeholder="Search subject, #number or customer…"
-                  className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+                  aria-label="Search tickets"
+                  className="h-9 pl-9"
                 />
               </div>
-              <select name="priority" defaultValue={filters.priority} className="h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1">
+              <Select name="priority" defaultValue={filters.priority} aria-label="Filter by priority" className="h-9 w-auto">
                 <option value="all">Any priority</option>
                 {Object.entries(PRIORITY_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-              <select name="channel" defaultValue={filters.channel} className="h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1">
+              </Select>
+              <Select name="channel" defaultValue={filters.channel} aria-label="Filter by channel" className="h-9 w-auto">
                 <option value="all">Any channel</option>
                 {Object.entries(CHANNEL_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-              <select name="type" defaultValue={filters.type} className="h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1">
+              </Select>
+              <Select name="type" defaultValue={filters.type} aria-label="Filter by type" className="h-9 w-auto">
                 <option value="all">Any type</option>
                 {Object.entries(TICKET_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-              <select name="assigneeId" defaultValue={filters.assigneeId} className="h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1">
+              </Select>
+              <Select name="assigneeId" defaultValue={filters.assigneeId} aria-label="Filter by assignee" className="h-9 w-auto">
                 <option value="all">Any assignee</option>
                 <option value="unassigned">Unassigned</option>
                 {agentRows.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
-              <select name="tag" defaultValue={filters.tag} className="h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1">
+              </Select>
+              <Select name="tag" defaultValue={filters.tag} aria-label="Filter by tag" className="h-9 w-auto">
                 <option value="all">Any tag</option>
                 {tagRows.map((t) => <option key={t.id} value={t.name}>{t.name}</option>)}
-              </select>
-              <select name="sort" defaultValue={filters.sort} className="h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1">
+              </Select>
+              <Select name="sort" defaultValue={filters.sort} aria-label="Sort tickets" className="h-9 w-auto">
                 <option value="updated">Recently updated</option>
                 <option value="newest">Newest</option>
                 <option value="oldest">Oldest</option>
                 <option value="priority">Priority</option>
                 <option value="due">Due date</option>
-              </select>
+              </Select>
               <Button type="submit" size="sm" variant="outline" className="h-9">Apply</Button>
               {hasActiveFilters && (
-                <Link href="/dashboard/tickets" className="inline-flex h-9 items-center gap-1 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors">
+                <Link href="/dashboard/tickets" className="inline-flex h-9 items-center gap-1 px-2 text-xs text-muted-foreground transition-colors hover:text-foreground">
                   <X className="h-3.5 w-3.5" /> Reset
                 </Link>
               )}
@@ -218,7 +226,7 @@ export default async function TicketsPage({
                 </div>
                 <p className="font-medium">No tickets yet</p>
                 <p className="max-w-sm text-sm text-muted-foreground">Create a ticket or submit one from the customer portal.</p>
-                <Button asChild className="mt-4 gradient-brand">
+                <Button asChild variant="brand" className="mt-4">
                   <Link href="/dashboard/tickets/new">Create ticket</Link>
                 </Button>
               </div>
