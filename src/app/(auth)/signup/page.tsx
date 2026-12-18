@@ -6,8 +6,10 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2 } from "lucide-react";
+import { AuthLayout } from "@/components/auth-layout";
+import { Loader2, ArrowRight, Check } from "lucide-react";
+
+const PERKS = ["Free while in early access", "No credit card required", "Set up in under 2 minutes"];
 
 export default function SignupPage() {
   const router = useRouter();
@@ -38,46 +40,55 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
-      <div className="w-full max-w-md">
-        <Link href="/" className="mb-8 flex items-center justify-center gap-2">
-          <div className="gradient-brand flex h-9 w-9 items-center justify-center rounded-xl font-bold text-white">D</div>
-          <span className="text-xl font-bold">DeskNaija</span>
-        </Link>
-        <Card>
-          <CardHeader className="text-center">
-            <CardTitle className="text-2xl">Create your workspace</CardTitle>
-            <CardDescription>Start free — no credit card needed</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="company">Company name</Label>
-                <Input id="company" value={form.company} onChange={(e) => set("company", e.target.value)} placeholder="Acme Ltd" required />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="name">Your full name</Label>
-                <Input id="name" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Ada Okafor" required />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="email">Work email</Label>
-                <Input id="email" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="you@company.com" required />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
-                <Input id="password" type="password" value={form.password} onChange={(e) => set("password", e.target.value)} placeholder="At least 8 characters" minLength={8} required />
-              </div>
-              {error && <p className="text-sm text-destructive">{error}</p>}
-              <Button type="submit" className="w-full gradient-brand" disabled={loading}>
-                {loading && <Loader2 className="h-4 w-4 animate-spin" />} Create workspace
-              </Button>
-            </form>
-            <p className="mt-6 text-center text-sm text-muted-foreground">
-              Already have an account? <Link href="/login" className="font-medium text-primary hover:underline">Sign in</Link>
-            </p>
-          </CardContent>
-        </Card>
+    <AuthLayout>
+      <div className="mb-7">
+        <p className="eyebrow text-primary">Get started</p>
+        <h2 className="mt-2 text-[26px] font-bold tracking-tight">Create your workspace</h2>
+        <p className="mt-1.5 text-sm text-muted-foreground">Start free — no credit card needed</p>
       </div>
-    </main>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="company">Company name</Label>
+          <Input id="company" value={form.company} onChange={(e) => set("company", e.target.value)} placeholder="Acme Ltd" autoComplete="organization" required className="h-11" />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="name">Your full name</Label>
+          <Input id="name" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Ada Okafor" autoComplete="name" required className="h-11" />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="email">Work email</Label>
+          <Input id="email" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="you@company.com" autoComplete="email" required className="h-11" />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="password">Password</Label>
+          <Input id="password" type="password" value={form.password} onChange={(e) => set("password", e.target.value)} placeholder="At least 8 characters" minLength={8} autoComplete="new-password" required className="h-11" />
+        </div>
+        {error && (
+          <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
+            {error}
+          </p>
+        )}
+        <Button type="submit" variant="brand" className="h-11 w-full" disabled={loading}>
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Create workspace
+          {!loading && <ArrowRight className="h-4 w-4" />}
+        </Button>
+      </form>
+
+      <ul className="mt-5 space-y-2">
+        {PERKS.map((perk) => (
+          <li key={perk} className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-success/10 text-success">
+              <Check className="h-2.5 w-2.5" />
+            </span>
+            {perk}
+          </li>
+        ))}
+      </ul>
+
+      <p className="mt-6 text-center text-sm text-muted-foreground">
+        Already have an account? <Link href="/login" className="font-medium text-primary hover:underline">Sign in</Link>
+      </p>
+    </AuthLayout>
   );
 }

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { AuthLayout } from "@/components/auth-layout";
 import { Loader2, ArrowLeft, MailCheck } from "lucide-react";
 
 export default function ForgotPasswordPage() {
@@ -40,52 +40,50 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-md">
-        <Link href="/" className="mb-8 flex items-center justify-center gap-2">
-          <div className="gradient-brand flex h-9 w-9 items-center justify-center rounded-xl font-bold text-white">D</div>
-          <span className="text-xl font-bold">DeskNaija</span>
-        </Link>
-        <Card>
-          <CardHeader className="text-center">
-            <CardTitle className="text-2xl">Forgot your password?</CardTitle>
-            <CardDescription>Enter your work email and we&apos;ll send you a reset link.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {sent ? (
-              <div className="space-y-4">
-                <div className="flex flex-col items-center gap-2 rounded-lg bg-emerald-50 p-4 text-center text-sm text-emerald-800">
-                  <MailCheck className="h-6 w-6" />
-                  If an account exists for <strong>{email}</strong>, a reset link is on its way. It expires in 1 hour.
-                </div>
-                {resetLink && (
-                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                    <p className="mb-1.5 font-medium">Demo mode — no real email was sent. Use this link to reset your password:</p>
-                    <Link href={resetLink.replace(/^https?:\/\/[^/]+/, "")} className="break-all font-medium text-primary underline">{resetLink}</Link>
-                  </div>
-                )}
-                <Button variant="outline" className="w-full" onClick={() => { setSent(false); setResetLink(""); }}>
-                  Use a different email
-                </Button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="fp-email">Work email</Label>
-                  <Input id="fp-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required autoFocus />
-                </div>
-                {error && <p className="text-sm text-destructive">{error}</p>}
-                <Button type="submit" className="w-full gradient-brand" disabled={loading}>
-                  {loading && <Loader2 className="h-4 w-4 animate-spin" />} Send reset link
-                </Button>
-              </form>
-            )}
-            <p className="mt-6 text-center text-sm">
-              <Link href="/login" className="inline-flex items-center gap-1 font-medium text-primary hover:underline"><ArrowLeft className="h-3.5 w-3.5" /> Back to sign in</Link>
-            </p>
-          </CardContent>
-        </Card>
+    <AuthLayout>
+      <div className="mb-7">
+        <h2 className="text-[26px] font-bold tracking-tight">Forgot your password?</h2>
+        <p className="mt-1.5 text-sm text-muted-foreground">Enter your work email and we&apos;ll send you a reset link.</p>
       </div>
-    </main>
+
+      {sent ? (
+        <div className="space-y-4">
+          <div className="flex flex-col items-center gap-2 rounded-xl border border-success/20 bg-success/10 p-4 text-center text-sm text-success">
+            <MailCheck className="h-6 w-6" />
+            <p>
+              If an account exists for <strong>{email}</strong>, a reset link is on its way. It expires in 1 hour.
+            </p>
+          </div>
+          {resetLink && (
+            <div className="rounded-xl border border-warning/20 bg-warning/10 p-3 text-xs text-warning">
+              <p className="mb-1.5 font-medium">Demo mode — no real email was sent. Use this link to reset your password:</p>
+              <Link href={resetLink.replace(/^https?:\/\/[^/]+/, "")} className="break-all font-medium text-primary underline">{resetLink}</Link>
+            </div>
+          )}
+          <Button variant="outline" className="h-11 w-full" onClick={() => { setSent(false); setResetLink(""); }}>
+            Use a different email
+          </Button>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="fp-email">Work email</Label>
+            <Input id="fp-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" autoComplete="email" required autoFocus className="h-11" />
+          </div>
+          {error && (
+            <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
+              {error}
+            </p>
+          )}
+          <Button type="submit" variant="brand" className="h-11 w-full" disabled={loading}>
+            {loading && <Loader2 className="h-4 w-4 animate-spin" />} Send reset link
+          </Button>
+        </form>
+      )}
+
+      <p className="mt-6 text-center text-sm">
+        <Link href="/login" className="inline-flex items-center gap-1 font-medium text-primary hover:underline"><ArrowLeft className="h-3.5 w-3.5" /> Back to sign in</Link>
+      </p>
+    </AuthLayout>
   );
 }
