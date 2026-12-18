@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import {
-  Building2, Users, ShieldCheck, History, Plus, Loader2, Lock, Power, Trash2, UserPlus, UserMinus, KeyRound,
+  Building2, Users, ShieldCheck, History, Plus, Loader2, Lock, Power, Trash2, UserPlus, UserMinus, KeyRound, ClipboardList,
 } from "lucide-react";
 
 type Department = {
@@ -38,10 +38,19 @@ type AuditEntry = {
   id: string; action: string; entityType: string; entityId: string | null; actorName: string | null;
   details: Record<string, unknown> | null; createdAt: string;
 };
+type TicketType = {
+  id: string; name: string; slug: string; description: string | null; color: string; isActive: boolean;
+  departmentId: string | null; position: number;
+};
+type CustomField = {
+  id: string; name: string; slug: string; fieldType: string; options: Array<{ value: string; label?: string } | string>;
+  helpText: string | null; isRequired: boolean; isActive: boolean; departmentId: string | null; position: number;
+};
 type Perms = {
   departmentView: boolean; departmentManage: boolean; canCreateDepartment: boolean;
   groupView: boolean; groupManage: boolean; userView: boolean; userManage: boolean;
   roleView: boolean; roleManage: boolean; auditView: boolean;
+  taxonomyEnabled: boolean; canManageFields: boolean;
 };
 
 type Props = {
@@ -55,9 +64,11 @@ type Props = {
   assignments: Assignment[];
   permissionCatalogue: { code: string; category: string; description: string }[];
   audit: AuditEntry[];
+  ticketTypes: TicketType[];
+  customFields: CustomField[];
 };
 
-type TabKey = "departments" | "groups" | "members" | "roles" | "audit";
+type TabKey = "departments" | "groups" | "members" | "roles" | "taxonomy" | "audit";
 
 export function OrganisationManager(props: Props) {
   const { permissions: p, currentUserId } = props;
@@ -68,6 +79,7 @@ export function OrganisationManager(props: Props) {
     if (p.groupView) list.push({ key: "groups", label: "Groups", icon: Users });
     if (p.userView) list.push({ key: "members", label: "Members", icon: Users });
     if (p.roleView) list.push({ key: "roles", label: "Roles & access", icon: ShieldCheck });
+    if (p.taxonomyEnabled) list.push({ key: "taxonomy", label: "Ticket setup", icon: ClipboardList });
     if (p.auditView) list.push({ key: "audit", label: "Audit log", icon: History });
     return list;
   }, [p]);
@@ -129,6 +141,9 @@ export function OrganisationManager(props: Props) {
       {tab === "members" && p.userView && <MembersTab {...props} busy={busy} run={run} currentUserId={currentUserId} />}
       {tab === "roles" && p.roleView && (
         <RolesTab {...props} busy={busy} run={run} activeMembers={activeMembers} activeDepartments={activeDepartments} activeGroups={activeGroups} />
+      )}
+      {tab === "taxonomy" && p.taxonomyEnabled && (
+        <TaxonomyTab {...props} busy={busy} run={run} activeDepartments={activeDepartments} />
       )}
       {tab === "audit" && p.auditView && <AuditTab audit={props.audit} />}
     </div>
@@ -768,6 +783,247 @@ function AuditTab({ audit }: { audit: AuditEntry[] }) {
             </div>
           ))}
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Ticket setup (types + custom fields)                                       */
+/* -------------------------------------------------------------------------- */
+
+const FIELD_TYPE_LABELS: Record<string, string> = {
+  text: "Short text", textarea: "Long text", number: "Number", date: "Date",
+  select: "Dropdown", multiselect: "Multi-select", checkbox: "Checkbox",
+};
+
+function deptName(departments: Department[], id: string | null) {
+  if (!id) return "Tenant-wide";
+  return departments.find((d) => d.id === id)?.name ?? "Department";
+}
+
+function TaxonomyTab({
+  ticketTypes, customFields, departments, permissions, busy, run, activeDepartments,
+}: Props & { busy: string; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; activeDepartments: Department[] }) {
+  const canManage = permissions.canManageFields;
+  const deptOptions = (
+    <Select name="departmentId" defaultValue="" className="h-9">
+      <option value="">Tenant-wide</option>
+      {activeDepartments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+    </Select>
+  );
+
+  return (
+    <div className="space-y-6">
+      {/* Ticket types */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Ticket types</CardTitle>
+          <CardDescription>
+            The types an agent can pick when creating a ticket. Tenant-wide types apply everywhere; department types
+            apply only to that department. Deactivating hides a type without breaking existing tickets.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="divide-y">
+            {ticketTypes.length === 0 && <p className="px-5 py-4 text-sm text-muted-foreground">No ticket types yet.</p>}
+            {ticketTypes.map((t) => (
+              <div key={t.id} className={cn("flex flex-wrap items-center gap-3 px-5 py-3", !t.isActive && "opacity-60")}>
+                <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: t.color }} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">
+                    {t.name} <span className="font-mono text-xs font-normal text-muted-foreground">{t.slug}</span>
+                    {!t.isActive && <Badge variant="secondary" className="ml-2">Inactive</Badge>}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">{t.description || "No description"} · {deptName(departments, t.departmentId)}</p>
+                </div>
+                {canManage && (
+                  <Button
+                    size="sm" variant="outline" disabled={busy === "type:" + t.id}
+                    onClick={() => run("type:" + t.id, () => api(`/api/manage/ticket-types/${t.id}`, { method: "PATCH", body: { isActive: !t.isActive } }))}
+                  >
+                    <Power className="h-3.5 w-3.5" /> {t.isActive ? "Deactivate" : "Reactivate"}
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {canManage && (
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2"><Plus className="h-4 w-4" /> New ticket type</CardTitle></CardHeader>
+          <CardContent>
+            <form
+              className="grid gap-3 sm:grid-cols-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const fd = new FormData(e.currentTarget);
+                run("create-type", async () => {
+                  await api("/api/manage/ticket-types", {
+                    method: "POST",
+                    body: {
+                      name: String(fd.get("name") || ""),
+                      description: String(fd.get("description") || "") || null,
+                      color: String(fd.get("color") || "#6366f1"),
+                      departmentId: String(fd.get("departmentId") || "") || null,
+                    },
+                  });
+                  (e.target as HTMLFormElement).reset();
+                });
+              }}
+            >
+              <div className="space-y-1.5">
+                <Label htmlFor="tt-name">Name</Label>
+                <Input id="tt-name" name="name" placeholder="Refund request" required />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="tt-desc">Description</Label>
+                <Input id="tt-desc" name="description" placeholder="When to use this type" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="tt-color">Colour</Label>
+                <Input id="tt-color" name="color" type="color" defaultValue="#6366f1" className="h-9 w-20 p-1" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Scope</Label>
+                {deptOptions}
+              </div>
+              <div className="sm:col-span-2">
+                <Button type="submit" disabled={busy === "create-type"}>
+                  {busy === "create-type" && <Loader2 className="h-4 w-4 animate-spin" />} Create type
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Custom fields */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Custom fields</CardTitle>
+          <CardDescription>
+            Extra questions asked when a ticket is created. Values are stored on the ticket. Required fields must be
+            answered before the ticket can be created.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="divide-y">
+            {customFields.length === 0 && <p className="px-5 py-4 text-sm text-muted-foreground">No custom fields yet.</p>}
+            {customFields.map((f) => (
+              <div key={f.id} className={cn("flex flex-wrap items-center gap-3 px-5 py-3", !f.isActive && "opacity-60")}>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">
+                    {f.name} {f.isRequired && <span className="text-rose-600">*</span>}{" "}
+                    <span className="font-mono text-xs font-normal text-muted-foreground">{f.slug}</span>
+                    <Badge variant="secondary" className="ml-2">{FIELD_TYPE_LABELS[f.fieldType] ?? f.fieldType}</Badge>
+                    {!f.isActive && <Badge variant="secondary" className="ml-1">Inactive</Badge>}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">{f.helpText || "No help text"} · {deptName(departments, f.departmentId)}</p>
+                </div>
+                {canManage && (
+                  <Button
+                    size="sm" variant="outline" disabled={busy === "field:" + f.id}
+                    onClick={() => run("field:" + f.id, () => api(`/api/manage/custom-fields/${f.id}`, { method: "PATCH", body: { isActive: !f.isActive } }))}
+                  >
+                    <Power className="h-3.5 w-3.5" /> {f.isActive ? "Deactivate" : "Reactivate"}
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {canManage && (
+        <CustomFieldForm busy={busy} run={run} activeDepartments={activeDepartments} />
+      )}
+    </div>
+  );
+}
+
+function CustomFieldForm({
+  busy, run, activeDepartments,
+}: { busy: string; run: (k: string, fn: () => Promise<unknown>) => Promise<void>; activeDepartments: Department[] }) {
+  const [fieldType, setFieldType] = useState("text");
+  const [optionsText, setOptionsText] = useState("");
+  const needsOptions = fieldType === "select" || fieldType === "multiselect";
+
+  return (
+    <Card>
+      <CardHeader><CardTitle className="flex items-center gap-2"><Plus className="h-4 w-4" /> New custom field</CardTitle></CardHeader>
+      <CardContent>
+        <form
+          className="grid gap-3 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const fd = new FormData(e.currentTarget);
+            const options = needsOptions
+              ? optionsText.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+                  const [value, label] = l.split("|").map((s) => s.trim());
+                  return label ? { value, label } : { value };
+                })
+              : [];
+            run("create-field", async () => {
+              await api("/api/manage/custom-fields", {
+                method: "POST",
+                body: {
+                  name: String(fd.get("name") || ""),
+                  fieldType,
+                  options,
+                  helpText: String(fd.get("helpText") || "") || null,
+                  isRequired: Boolean(fd.get("isRequired")),
+                  departmentId: String(fd.get("departmentId") || "") || null,
+                },
+              });
+              (e.target as HTMLFormElement).reset();
+              setFieldType("text");
+              setOptionsText("");
+            });
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="cf-name">Name</Label>
+            <Input id="cf-name" name="name" placeholder="Order number" required />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="cf-type">Field type</Label>
+            <Select id="cf-type" value={fieldType} onChange={(e) => setFieldType(e.target.value)} className="h-10">
+              {Object.entries(FIELD_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </Select>
+          </div>
+          {needsOptions && (
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="cf-options">Options (one per line; optional <code>value|label</code>)</Label>
+              <textarea
+                id="cf-options" value={optionsText} onChange={(e) => setOptionsText(e.target.value)} rows={4}
+                placeholder={"urgent|Urgent\nhigh\nlow"}
+                className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="cf-help">Help text</Label>
+            <Input id="cf-help" name="helpText" placeholder="Shown under the field" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Scope</Label>
+            <Select name="departmentId" defaultValue="" className="h-10">
+              <option value="">Tenant-wide</option>
+              {activeDepartments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </Select>
+          </div>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" name="isRequired" value="1" /> Required when creating a ticket
+          </label>
+          <div className="sm:col-span-2">
+            <Button type="submit" disabled={busy === "create-field"}>
+              {busy === "create-field" && <Loader2 className="h-4 w-4 animate-spin" />} Create field
+            </Button>
+          </div>
+        </form>
       </CardContent>
     </Card>
   );

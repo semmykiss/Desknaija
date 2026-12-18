@@ -13,6 +13,7 @@ import bcrypt from "bcryptjs";
 import * as schema from "../src/lib/db/schema";
 import { DEFAULT_BUSINESS_HOURS, NIGERIAN_HOLIDAYS_2026 } from "../src/lib/settings";
 import { PERMISSION_CODES, PERMISSIONS, ROLE_DEFS, SYSTEM_ROLE_KEYS } from "../src/lib/authz/permissions";
+import { DEFAULT_TICKET_TYPES } from "../src/lib/services/ticket-fields";
 
 const connectionString =
   process.env.DATABASE_URL ?? "postgres://postgres:postgres@127.0.0.1:5432/desknaija";
@@ -52,7 +53,7 @@ async function main() {
           welcome: "Welcome to DeskNaija Demo support. Submit a request, track its progress, or browse our help articles below.",
           supportEmail: "support@desknaija.demo",
         },
-        features: { rbacV2: true, slaMonitor: true },
+        features: { rbacV2: true, slaMonitor: true, customFields: true },
       },
     })
     .returning();
@@ -83,6 +84,12 @@ async function main() {
         .onConflictDoNothing();
     }
   }
+
+  // Phase 1b: built-in ticket types.
+  await db
+    .insert(schema.ticketTypes)
+    .values(DEFAULT_TICKET_TYPES.map((t) => ({ tenantId: tenant.id, name: t.name, slug: t.slug, description: t.description, position: t.position })))
+    .onConflictDoNothing();
 
   // ----------------------------- SLA policies ------------------------------
   const [standardPolicy, premiumPolicy] = await db

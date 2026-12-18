@@ -172,6 +172,47 @@ export const ticketTransfers = pgTable("ticket_transfers", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("ticket_transfers_ticket_idx").on(t.ticketId)]);
 
+// --------------------------- Ticket taxonomy (Phase 1b) --------------------
+export type CustomFieldType = "text" | "textarea" | "number" | "date" | "select" | "multiselect" | "checkbox";
+
+export const ticketTypes = pgTable("ticket_types", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 100 }).notNull(),
+  slug: varchar("slug", { length: 100 }).notNull(),
+  description: varchar("description", { length: 500 }),
+  color: varchar("color", { length: 20 }).default("#6366f1").notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  /** null = tenant-wide; otherwise the type applies to this department only. */
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "restrict" }),
+  position: integer("position").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("ticket_types_tenant_idx").on(t.tenantId),
+  uniqueIndex("ticket_types_tenant_slug_idx").on(t.tenantId, t.slug),
+]);
+
+export const customFields = pgTable("custom_fields", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 120 }).notNull(),
+  slug: varchar("slug", { length: 120 }).notNull(),
+  fieldType: varchar("field_type", { length: 20 }).$type<CustomFieldType>().notNull(),
+  /** Options for select/multiselect: [{ value, label }] or ["a","b"]. */
+  options: jsonb("options").$type<Array<{ value: string; label?: string } | string>>().default([]).notNull(),
+  helpText: varchar("help_text", { length: 500 }),
+  isRequired: boolean("is_required").default(false).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "restrict" }),
+  position: integer("position").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("custom_fields_tenant_idx").on(t.tenantId),
+  uniqueIndex("custom_fields_tenant_slug_idx").on(t.tenantId, t.slug),
+]);
+
 export const passwordResetTokens = pgTable("password_reset_tokens", {
   id: uuid("id").defaultRandom().primaryKey(),
   userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
@@ -227,7 +268,8 @@ export const tickets = pgTable("tickets", {
   subject: varchar("subject", { length: 300 }).notNull(),
   status: ticketStatusEnum("status").default("open").notNull(),
   priority: ticketPriorityEnum("priority").default("medium").notNull(),
-  type: varchar("type", { length: 20 }).default("question").notNull(),
+  /** Ticket type slug (Phase 1b catalogue; widened from 20 to 60 chars). */
+  type: varchar("type", { length: 60 }).default("question").notNull(),
   category: varchar("category", { length: 100 }),
   channel: ticketChannelEnum("channel").default("portal").notNull(),
   customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),

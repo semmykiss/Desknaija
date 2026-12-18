@@ -4,10 +4,15 @@ import { requirePermission } from "@/lib/authz/actor";
 import { getTicket, listAgents } from "@/lib/services/tickets";
 import { listResources } from "@/lib/services/resources";
 import { listGroups, listDepartments } from "@/lib/services/rbac";
+import { listActiveCustomFields } from "@/lib/services/ticket-fields";
+import { isFeatureEnabled } from "@/lib/features";
 import { canAccessTicket, coveredDepartments, hasTenantScope } from "@/lib/authz/policy";
 import { TicketDetail } from "@/components/ticket-detail";
 import { ArrowLeft } from "lucide-react";
 import { ticketNumber } from "@/lib/utils";
+import { db } from "@/lib/db";
+import { tenants } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
@@ -17,12 +22,16 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const data = await getTicket(actor.tenantId, id, actor);
   if (!data) notFound();
 
-  const [agentRows, allGroups, allDepartments, macroRows, cannedRows] = await Promise.all([
+  const [tenantRow] = await db.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, actor.tenantId)).limit(1);
+  const fieldsEnabled = isFeatureEnabled("customFields", tenantRow?.settings);
+
+  const [agentRows, allGroups, allDepartments, macroRows, cannedRows, fieldDefs] = await Promise.all([
     listAgents(actor.tenantId),
     listGroups(actor.tenantId),
     listDepartments(actor.tenantId),
     listResources("macros", actor),
     listResources("canned-replies", actor),
+    fieldsEnabled ? listActiveCustomFields(actor.tenantId, data.ticket.departmentId) : Promise.resolve([]),
   ]);
 
   // Only offer groups/departments that exist and are active; transfer targets are
@@ -66,6 +75,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
         liveSla={data.liveSla}
         currentUser={{ id: actor.userId, name: actor.name }}
         canTransfer={canTransfer}
+        customFieldDefs={fieldDefs.map((f) => ({ slug: f.slug, name: f.name, fieldType: f.fieldType, options: f.options }))}
       />
     </div>
   );

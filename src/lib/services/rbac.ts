@@ -141,6 +141,10 @@ export async function provisionTenantRbac(tenantId: string, ownerUserId?: string
     }
   }
 
+  // Phase 1b: built-in ticket types for every provisioned tenant.
+  const { ensureDefaultTicketTypes } = await import("./ticket-fields");
+  await ensureDefaultTicketTypes(tenantId);
+
   return { departmentId: dept.id };
 }
 

@@ -3,22 +3,27 @@ import { guardPermission, readJson, unauthorized, errorResponse, forbidden } fro
 import { canAccessTicket, hasPermission, type Actor } from "@/lib/authz/policy";
 import { authorizeTicket, activeTenantUser } from "@/lib/authz/tickets";
 import { addMessage, updateTicket, getTicket, type TicketChanges } from "@/lib/services/tickets";
+import { validateTicketFields } from "@/lib/services/ticket-fields";
+import { isFeatureEnabled } from "@/lib/features";
 import { ServiceError } from "@/lib/services/errors";
 import { db } from "@/lib/db";
-import { teams, departments, userDepartments } from "@/lib/db/schema";
+import { teams, departments, userDepartments, tenants, tickets } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 const patchSchema = z.object({
   status: z.enum(["open", "pending", "resolved", "closed"]).optional(),
   priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
-  type: z.enum(["question", "incident", "problem", "feature"]).optional(),
+  /** Ticket type slug; validated against the tenant catalogue when customFields is on. */
+  type: z.string().max(60).optional(),
   category: z.string().max(100).nullable().optional(),
   assigneeId: z.string().uuid().nullable().optional(),
   teamId: z.string().uuid().nullable().optional(),
   tags: z.array(z.string().max(50)).optional(),
   followers: z.array(z.string().uuid()).optional(),
   subject: z.string().min(2).max(300).optional(),
+  /** Phase 1b: custom field values keyed by field slug (merged with existing). */
+  customFields: z.record(z.unknown()).optional(),
 });
 
 async function isDepartmentMember(userId: string, departmentId: string): Promise<boolean> {
@@ -84,6 +89,31 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       }
     }
     if (changes.tags !== undefined && !hasPermission(actor, "ticket.update")) return forbidden();
+    if ((changes.type !== undefined || changes.customFields !== undefined) && !canAccessTicket(actor, target, target.isRestricted, "ticket.update")) {
+      return forbidden("Missing permission: ticket.update");
+    }
+
+    // Phase 1b: validate type + custom fields against the tenant catalogue.
+    const [tenantRow] = await db.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, actor.tenantId)).limit(1);
+    if (isFeatureEnabled("customFields", tenantRow?.settings)) {
+      const [row] = await db
+        .select({ customFields: tickets.customFields })
+        .from(tickets)
+        .where(and(eq(tickets.id, id), eq(tickets.tenantId, actor.tenantId)))
+        .limit(1);
+      const merged = { ...((row?.customFields as Record<string, unknown>) ?? {}), ...(changes.customFields ?? {}) };
+      const result = await validateTicketFields({
+        tenantId: actor.tenantId,
+        departmentId: target.departmentId,
+        type: changes.type ?? null,
+        customFields: changes.customFields !== undefined ? merged : null,
+        checkType: changes.type !== undefined,
+        skipRequiredCheck: changes.customFields === undefined,
+      });
+      if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
+      if (changes.type !== undefined) changes.type = result.typeSlug ?? changes.type;
+      if (changes.customFields !== undefined) changes.customFields = result.values;
+    }
 
     const updated = await updateTicket({
       tenantId: actor.tenantId,

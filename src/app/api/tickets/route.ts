@@ -4,8 +4,10 @@ import { coveredDepartments } from "@/lib/authz/policy";
 import { createTicket, listTickets } from "@/lib/services/tickets";
 import { getDefaultDepartment } from "@/lib/services/rbac";
 import { activeTenantUser } from "@/lib/authz/tickets";
+import { validateTicketFields } from "@/lib/services/ticket-fields";
+import { isFeatureEnabled } from "@/lib/features";
 import { db } from "@/lib/db";
-import { customers, tags, teams, departments, userDepartments } from "@/lib/db/schema";
+import { customers, tags, teams, departments, userDepartments, tenants } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -13,7 +15,8 @@ const schema = z.object({
   subject: z.string().min(2).max(300),
   body: z.string().min(1),
   priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
-  type: z.enum(["question", "incident", "problem", "feature"]).optional(),
+  /** Ticket type slug; validated against the tenant catalogue when customFields is on. */
+  type: z.string().max(60).optional(),
   category: z.string().max(100).optional(),
   customerId: z.string().uuid().optional(),
   channel: z.enum(["email", "portal", "chat", "call", "whatsapp", "api"]).optional(),
@@ -21,6 +24,8 @@ const schema = z.object({
   departmentId: z.string().uuid().optional(),
   groupId: z.string().uuid().optional(),
   assigneeId: z.string().uuid().optional(),
+  /** Phase 1b: custom field values keyed by field slug. */
+  customFields: z.record(z.unknown()).optional(),
 });
 
 /** Scoped ticket list. Supports the same filters as the ticket list page. */
@@ -108,6 +113,22 @@ export async function POST(req: Request) {
   }
   if (!departmentId) return NextResponse.json({ error: "No department available" }, { status: 400 });
 
+  // Phase 1b: validate ticket type + custom fields against the tenant catalogue.
+  let typeValue: string | undefined = type;
+  let customFieldsValue: Record<string, unknown> | undefined;
+  const [tenantRow] = await db.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  if (isFeatureEnabled("customFields", tenantRow?.settings)) {
+    const result = await validateTicketFields({
+      tenantId,
+      departmentId,
+      type: type ?? null,
+      customFields: parsed.data.customFields ?? null,
+    });
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
+    typeValue = result.typeSlug ?? typeValue;
+    customFieldsValue = result.values;
+  }
+
   if (assigneeId) {
     const assignee = await activeTenantUser(tenantId, assigneeId);
     if (!assignee) return NextResponse.json({ error: "Assignee not found" }, { status: 400 });
@@ -148,7 +169,7 @@ export async function POST(req: Request) {
       subject,
       body,
       priority,
-      type,
+      type: typeValue,
       category: category || null,
       customerId: customerId ?? null,
       channel: channel ?? "portal",
@@ -158,6 +179,7 @@ export async function POST(req: Request) {
       tags: ticketTags ?? [],
       authorName: customerName,
       authorId: actor.userId,
+      customFields: customFieldsValue,
     });
 
     for (const name of ticketTags ?? []) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,12 +10,36 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Loader2, ArrowLeft, Zap } from "lucide-react";
 import Link from "next/link";
 
+type TicketTypeOption = { slug: string; name: string; color: string };
+type FieldOption = { value: string; label?: string } | string;
+type FieldDef = {
+  id: string;
+  slug: string;
+  name: string;
+  fieldType: "text" | "textarea" | "number" | "date" | "select" | "multiselect" | "checkbox";
+  options: FieldOption[];
+  helpText: string | null;
+  isRequired: boolean;
+};
+
+const LEGACY_TYPES: TicketTypeOption[] = [
+  { slug: "question", name: "Question", color: "#6366f1" },
+  { slug: "incident", name: "Incident", color: "#f59e0b" },
+  { slug: "problem", name: "Problem", color: "#ef4444" },
+  { slug: "feature", name: "Feature request", color: "#10b981" },
+];
+
+const optionValue = (o: FieldOption) => (typeof o === "string" ? o : o.value);
+const optionLabel = (o: FieldOption) => (typeof o === "string" ? o : o.label ?? o.value);
+
 export function NewTicketForm({
   customers,
   tagNames,
+  departments,
 }: {
   customers: { id: string; name: string; email: string | null }[];
   tagNames: string[];
+  departments: { id: string; name: string; isRestricted: boolean }[];
 }) {
   const router = useRouter();
   const [form, setForm] = useState({
@@ -26,16 +50,57 @@ export function NewTicketForm({
     type: "question",
     category: "",
     channel: "portal",
+    departmentId: departments[0]?.id ?? "",
     tags: [] as string[],
   });
   const [tagInput, setTagInput] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  // Phase 1b: catalogue + custom fields for the selected department.
+  const [types, setTypes] = useState<TicketTypeOption[]>(LEGACY_TYPES);
+  const [fields, setFields] = useState<FieldDef[]>([]);
+  const [fieldValues, setFieldValues] = useState<Record<string, unknown>>({});
+  const [fieldsEnabled, setFieldsEnabled] = useState(false);
+
+  useEffect(() => {
+    if (!form.departmentId) return;
+    let cancelled = false;
+    fetch(`/api/ticket-fields?departmentId=${encodeURIComponent(form.departmentId)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setFieldsEnabled(Boolean(data.enabled));
+        if (data.types?.length) {
+          setTypes(data.types);
+          setForm((f) => (f.type && data.types.some((t: TicketTypeOption) => t.slug === f.type) ? f : { ...f, type: data.types[0].slug }));
+        }
+        setFields(data.fields ?? []);
+        // Drop values for fields that no longer apply to this department.
+        setFieldValues((prev) => {
+          const slugs = new Set((data.fields ?? []).map((f: FieldDef) => f.slug));
+          return Object.fromEntries(Object.entries(prev).filter(([k]) => slugs.has(k)));
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [form.departmentId]);
+
   function addTag() {
     const t = tagInput.trim().toLowerCase();
     if (t && !form.tags.includes(t)) setForm((f) => ({ ...f, tags: [...f.tags, t] }));
     setTagInput("");
+  }
+
+  function setFieldValue(slug: string, value: unknown) {
+    setFieldValues((prev) => {
+      const next = { ...prev };
+      if (value === "" || value === null || value === undefined) delete next[slug];
+      else next[slug] = value;
+      return next;
+    });
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -50,11 +115,13 @@ export function NewTicketForm({
           subject: form.subject,
           body: form.body,
           priority: form.priority,
-          type: form.type,
+          type: form.type || undefined,
           category: form.category || undefined,
           customerId: form.customerId || undefined,
           channel: form.channel,
           tags: form.tags,
+          departmentId: form.departmentId || undefined,
+          customFields: fieldsEnabled && Object.keys(fieldValues).length ? fieldValues : undefined,
         }),
       });
       const data = await res.json();
@@ -88,6 +155,16 @@ export function NewTicketForm({
               <Input id="subject" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Brief summary of the issue" required />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
+              {departments.length > 0 && (
+                <div className="space-y-2">
+                  <Label htmlFor="department">Department</Label>
+                  <select id="department" value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })} className={fieldClass}>
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.id}>{d.name}{d.isRestricted ? " (restricted)" : ""}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="customer">Customer (requester)</Label>
                 <select id="customer" value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })} className={fieldClass}>
@@ -120,10 +197,9 @@ export function NewTicketForm({
               <div className="space-y-2">
                 <Label htmlFor="type">Type</Label>
                 <select id="type" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className={fieldClass}>
-                  <option value="question">Question</option>
-                  <option value="incident">Incident</option>
-                  <option value="problem">Problem</option>
-                  <option value="feature">Feature request</option>
+                  {types.map((t) => (
+                    <option key={t.slug} value={t.slug}>{t.name}</option>
+                  ))}
                 </select>
               </div>
               <div className="space-y-2">
@@ -153,6 +229,67 @@ export function NewTicketForm({
                 )}
               </div>
             </div>
+
+            {/* Phase 1b: custom fields for the selected department */}
+            {fieldsEnabled && fields.length > 0 && (
+              <div className="space-y-4 rounded-lg border bg-slate-50/60 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Additional details</p>
+                {fields.map((f) => (
+                  <div key={f.id} className="space-y-1.5">
+                    <Label htmlFor={`cf-${f.slug}`}>
+                      {f.name}
+                      {f.isRequired && <span className="ml-1 text-rose-600">*</span>}
+                    </Label>
+                    {f.fieldType === "textarea" && (
+                      <Textarea id={`cf-${f.slug}`} value={String(fieldValues[f.slug] ?? "")} onChange={(e) => setFieldValue(f.slug, e.target.value)} rows={3} />
+                    )}
+                    {f.fieldType === "text" && (
+                      <Input id={`cf-${f.slug}`} value={String(fieldValues[f.slug] ?? "")} onChange={(e) => setFieldValue(f.slug, e.target.value)} />
+                    )}
+                    {f.fieldType === "number" && (
+                      <Input id={`cf-${f.slug}`} type="number" value={fieldValues[f.slug] === undefined ? "" : String(fieldValues[f.slug])} onChange={(e) => setFieldValue(f.slug, e.target.value === "" ? "" : Number(e.target.value))} />
+                    )}
+                    {f.fieldType === "date" && (
+                      <Input id={`cf-${f.slug}`} type="date" value={String(fieldValues[f.slug] ?? "")} onChange={(e) => setFieldValue(f.slug, e.target.value)} />
+                    )}
+                    {f.fieldType === "select" && (
+                      <select id={`cf-${f.slug}`} value={String(fieldValues[f.slug] ?? "")} onChange={(e) => setFieldValue(f.slug, e.target.value)} className={fieldClass}>
+                        <option value="">— Choose —</option>
+                        {f.options.map((o) => <option key={optionValue(o)} value={optionValue(o)}>{optionLabel(o)}</option>)}
+                      </select>
+                    )}
+                    {f.fieldType === "multiselect" && (
+                      <div id={`cf-${f.slug}`} className="flex flex-wrap gap-2">
+                        {f.options.map((o) => {
+                          const selected = Array.isArray(fieldValues[f.slug]) && (fieldValues[f.slug] as string[]).includes(optionValue(o));
+                          return (
+                            <button
+                              key={optionValue(o)}
+                              type="button"
+                              onClick={() => {
+                                const cur = Array.isArray(fieldValues[f.slug]) ? [...(fieldValues[f.slug] as string[])] : [];
+                                setFieldValue(f.slug, selected ? cur.filter((v) => v !== optionValue(o)) : [...cur, optionValue(o)]);
+                              }}
+                              className={`rounded-full border px-3 py-1 text-xs font-medium ${selected ? "border-primary bg-primary/10 text-primary" : "border-slate-200 text-muted-foreground hover:border-slate-300"}`}
+                            >
+                              {optionLabel(o)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {f.fieldType === "checkbox" && (
+                      <label className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" checked={Boolean(fieldValues[f.slug])} onChange={(e) => setFieldValue(f.slug, e.target.checked || "")} />
+                        Yes
+                      </label>
+                    )}
+                    {f.helpText && <p className="text-xs text-muted-foreground">{f.helpText}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div className="space-y-2">
               <Label htmlFor="body">Description</Label>
               <Textarea id="body" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} placeholder="Describe the issue in detail…" rows={6} required />

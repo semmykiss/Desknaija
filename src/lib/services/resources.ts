@@ -10,8 +10,12 @@ import {
   savedViews,
   categories,
   departments,
+  ticketTypes,
+  customFields,
+  type CustomFieldType,
 } from "@/lib/db/schema";
 import { and, eq, ne } from "drizzle-orm";
+import { FIELD_TYPES } from "./ticket-fields";
 import type { Actor } from "@/lib/authz/policy";
 import { canManageScoped, canViewScoped, hasPermission, hasTenantScope } from "@/lib/authz/policy";
 import type { PermissionCode } from "@/lib/authz/permissions";
@@ -135,6 +139,32 @@ export const RESOURCES: Record<string, ResourceDef> = {
     scoped: true,
     groupScoped: true,
   },
+  "ticket-types": {
+    table: ticketTypes,
+    label: "Ticket type",
+    viewPermission: "ticket.view",
+    managePermission: "category.manage",
+    fields: ["name", "description", "color", "isActive", "departmentId", "position"],
+    booleans: ["isActive"],
+    numbers: ["position"],
+    required: ["name"],
+    hasUpdatedAt: true,
+    scoped: true,
+    groupScoped: false,
+  },
+  "custom-fields": {
+    table: customFields,
+    label: "Custom field",
+    viewPermission: "ticket.view",
+    managePermission: "category.manage",
+    fields: ["name", "fieldType", "options", "helpText", "isRequired", "isActive", "departmentId", "position"],
+    booleans: ["isRequired", "isActive"],
+    numbers: ["position"],
+    required: ["name", "fieldType"],
+    hasUpdatedAt: true,
+    scoped: true,
+    groupScoped: false,
+  },
 };
 
 export type ResourceName = keyof typeof RESOURCES;
@@ -158,6 +188,22 @@ function pickFields(def: ResourceDef, body: Record<string, unknown>): Record<str
 
 function slugify(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 80) || "article";
+}
+
+/** Build a tenant-unique slug, appending -2, -3, … on collision. */
+async function uniqueSlug(table: any, tenantId: string, base: string, requested?: string): Promise<string> {
+  const root = (requested ? slugify(requested) : base) || "field";
+  let candidate = root;
+  let n = 2;
+  for (;;) {
+    const [existing] = await db
+      .select({ id: table.id })
+      .from(table)
+      .where(and(eq(table.tenantId, tenantId), eq(table.slug, candidate)))
+      .limit(1);
+    if (!existing) return candidate;
+    candidate = `${root}-${n++}`;
+  }
 }
 
 /** Validate and normalize a department/group scope for a scoped resource. */
@@ -279,6 +325,18 @@ export async function createResource(
       // Saved views are personal; never carry a scope.
       data.departmentId = null;
       data.groupId = null;
+    }
+    if (resource === "ticket-types" || resource === "custom-fields") {
+      if (resource === "custom-fields") {
+        const ft = String(data.fieldType ?? "");
+        if (!FIELD_TYPES.includes(ft as CustomFieldType)) {
+          return { ok: false, error: `Unknown field type “${ft}”`, status: 400 };
+        }
+        data.options ??= [];
+        if (!Array.isArray(data.options)) return { ok: false, error: "Options must be a list", status: 400 };
+      }
+      data.color ??= "#6366f1";
+      data.slug = await uniqueSlug(def.table, actor.tenantId, slugify(String(data.name)), data.slug ? String(data.slug) : undefined);
     }
 
     const [row] = await db.insert(def.table).values(data).returning();

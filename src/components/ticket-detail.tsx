@@ -34,6 +34,8 @@ type Props = {
   liveSla: string;
   currentUser: { id: string; name: string };
   canTransfer?: boolean;
+  /** Phase 1b: field definitions for rendering stored custom field values. */
+  customFieldDefs?: { slug: string; name: string; fieldType: string; options: Array<{ value: string; label?: string } | string> }[];
 };
 
 type TimelineItem =
@@ -53,7 +55,29 @@ const EVENT_ICON: Record<string, { icon: any; className: string }> = {
   note: { icon: Lock, className: "text-amber-500" },
 };
 
-export function TicketDetail({ ticket, customer, messages, events, followers, agents, teams, departments = [], departmentName, macros, cannedReplies, liveSla, currentUser, canTransfer = false }: Props) {
+function formatCustomFieldValue(
+  f: { fieldType: string; options: Array<{ value: string; label?: string } | string> },
+  raw: unknown
+): string {
+  if (raw === null || raw === undefined || raw === "") return "—";
+  const labelOf = (o: { value: string; label?: string } | string) => (typeof o === "string" ? o : o.label ?? o.value);
+  switch (f.fieldType) {
+    case "checkbox":
+      return raw ? "Yes" : "No";
+    case "multiselect":
+      return Array.isArray(raw) && raw.length
+        ? raw.map((v) => labelOf(f.options.find((o) => (typeof o === "string" ? o : o.value) === v) ?? (v as string))).join(", ")
+        : "—";
+    case "select":
+      return labelOf(f.options.find((o) => (typeof o === "string" ? o : o.value) === raw) ?? (raw as string));
+    case "number":
+      return typeof raw === "number" ? String(raw) : String(raw);
+    default:
+      return String(raw);
+  }
+}
+
+export function TicketDetail({ ticket, customer, messages, events, followers, agents, teams, departments = [], departmentName, macros, cannedReplies, liveSla, currentUser, canTransfer = false, customFieldDefs = [] }: Props) {
   const router = useRouter();
   const [reply, setReply] = useState("");
   const [internal, setInternal] = useState(false);
@@ -368,6 +392,24 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
                 <button onClick={addTag} className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-input hover:bg-slate-50"><Plus className="h-3.5 w-3.5" /></button>
               </div>
             </div>
+
+            {/* Phase 1b: custom field values */}
+            {customFieldDefs.length > 0 && (
+              <div>
+                <label className="text-xs font-medium text-muted-foreground">Custom fields</label>
+                <dl className="mt-1.5 space-y-1.5">
+                  {customFieldDefs.map((f) => {
+                    const raw = (ticket.customFields as Record<string, unknown> | null | undefined)?.[f.slug];
+                    return (
+                      <div key={f.slug} className="rounded-md bg-slate-50 px-2.5 py-1.5">
+                        <dt className="text-[11px] text-muted-foreground">{f.name}</dt>
+                        <dd className="break-words text-xs font-medium text-foreground">{formatCustomFieldValue(f, raw)}</dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              </div>
+            )}
           </CardContent>
         </Card>
 

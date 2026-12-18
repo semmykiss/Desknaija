@@ -2,8 +2,10 @@ import { redirect } from "next/navigation";
 import { requireActor } from "@/lib/authz/actor";
 import { hasPermission, hasTenantScope, coveredDepartments, canViewScoped } from "@/lib/authz/policy";
 import { listDepartments, listGroups, listRoles, listAssignments, listAudit } from "@/lib/services/rbac";
+import { listResources } from "@/lib/services/resources";
+import { isFeatureEnabled } from "@/lib/features";
 import { db } from "@/lib/db";
-import { users, userDepartments } from "@/lib/db/schema";
+import { users, userDepartments, tenants } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { PERMISSIONS, PERMISSION_CODES } from "@/lib/authz/permissions";
 import { OrganisationManager } from "@/components/organisation-manager";
@@ -18,11 +20,15 @@ export default async function OrganisationPage() {
   const canUserView = hasPermission(actor, "user.view");
   const canRoleView = hasPermission(actor, "role.view");
   const canAuditView = hasPermission(actor, "audit.view");
-  if (!canDeptView && !canGroupView && !canUserView && !canRoleView && !canAuditView) {
+  const canViewTickets = hasPermission(actor, "ticket.view");
+  if (!canDeptView && !canGroupView && !canUserView && !canRoleView && !canAuditView && !canViewTickets) {
     redirect("/dashboard?denied=organisation");
   }
 
-  const [deptRows, groupRows, memberRows, roleRows, assignmentRows, auditRows] = await Promise.all([
+  const [tenantRow] = await db.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, actor.tenantId)).limit(1);
+  const fieldsEnabled = isFeatureEnabled("customFields", tenantRow?.settings);
+
+  const [deptRows, groupRows, memberRows, roleRows, assignmentRows, auditRows, typeRows, fieldRows] = await Promise.all([
     canDeptView ? listDepartments(actor.tenantId) : Promise.resolve([]),
     canGroupView ? listGroups(actor.tenantId) : Promise.resolve([]),
     canUserView
@@ -38,6 +44,8 @@ export default async function OrganisationPage() {
     canRoleView ? listRoles(actor.tenantId) : Promise.resolve([]),
     canRoleView ? listAssignments(actor.tenantId, actor) : Promise.resolve([]),
     canAuditView && hasTenantScope(actor, "audit.view") ? listAudit(actor.tenantId, 100) : Promise.resolve([]),
+    fieldsEnabled && canViewTickets ? listResources("ticket-types", actor) : Promise.resolve([]),
+    fieldsEnabled && canViewTickets ? listResources("custom-fields", actor) : Promise.resolve([]),
   ]);
 
   const coveredDept = coveredDepartments(actor, "department.view");
@@ -78,8 +86,12 @@ export default async function OrganisationPage() {
         userView: canUserView, userManage: hasTenantScope(actor, "user.manage"),
         roleView: canRoleView, roleManage: hasTenantScope(actor, "role.manage"),
         auditView: canAuditView && hasTenantScope(actor, "audit.view"),
+        taxonomyEnabled: fieldsEnabled && canViewTickets,
+        canManageFields: fieldsEnabled && hasPermission(actor, "category.manage"),
       }}
       currentUserId={actor.userId}
+      ticketTypes={typeRows as any[]}
+      customFields={fieldRows as any[]}
       departments={departments}
       departmentMembers={departmentMembers}
       groups={groups}

@@ -12,7 +12,7 @@ Work is delivered in reviewed sub-phases, each with migrations, tests and docs:
 | Sub-phase | Scope | Status |
 |---|---|---|
 | 1a | SLA monitor: at-risk warnings, breach escalation, `sla.*` automation events, alert ledger | ✅ done |
-| 1b | Ticket types + custom fields | planned |
+| 1b | Ticket types + custom fields | ✅ done |
 | 1c | Attachments with AV scanning | planned |
 | 1d | Merge, parent/child, duplicate detection, search uplift | planned |
 | 1e | Queues + routing rules | planned |
@@ -82,3 +82,58 @@ policies run on wall-clock time (used by the timing test and 24/7 plans).
 Turn `slaMonitor` off (Settings → feature flags or `FEATURE_SLA_MONITOR=0`):
 alerts stop firing immediately; nothing else changes. Migration `0003` can be
 rolled back with `npm run migrate -- down 3` (drops only `sla_alerts`).
+
+---
+
+## 1b — Ticket types + custom fields
+
+### What changed
+
+- **Ticket type catalogue** (`ticket_types`, migration `0004`): editable per
+  tenant. The four built-in types (question / incident / problem / feature) are
+  seeded for every tenant — existing tenants by the migration, new workspaces
+  by `provisionTenantRbac` and the seed script. `tickets.type` stores the slug
+  (column widened 20 → 60 chars); types can be scoped to a department
+  (`department_id` null = tenant-wide) and deactivated without breaking old
+  tickets.
+- **Custom fields** (`custom_fields`): text / textarea / number / date / select /
+  multiselect / checkbox, with help text, required flag, department scope and
+  options. Values are stored in the existing `tickets.custom_fields` jsonb
+  (keyed by field slug) — no join table in Phase 1.
+- **Server-side validation** (`src/lib/services/ticket-fields.ts`): on ticket
+  create and update, the type must be an active catalogue slug applicable to the
+  ticket's department, every supplied value must match its field type, required
+  fields applicable to the department must be answered, and unknown keys are
+  dropped. Department-scoped fields only apply to tickets in that department.
+- **API**: `ticket-types` and `custom-fields` join the scoped `/api/manage/*`
+  resources (view: `ticket.view`, manage: `category.manage`, department scope
+  enforced). New `GET /api/ticket-fields?departmentId=…` returns the active
+  types + fields for forms. Ticket create/PATCH accept `type` +
+  `customFields` (PATCH merges with stored values for required-field checks).
+- **UI**: Organisation → **Ticket setup** tab (types + fields: create,
+  deactivate/reactivate, department scope); the new-ticket form gained a
+  department selector, catalogue-driven type picker and dynamic field inputs
+  (fetched per selected department).
+- **Feature flag**: `customFields` (env `FEATURE_CUSTOM_FIELDS`, per-tenant
+  `features.customFields`). Off ⇒ validation is skipped, the form hides fields
+  and `/api/ticket-fields` reports `enabled: false`. On for new signups and the
+  demo seed.
+
+### Tests
+
+- `tests/ticket-fields.test.ts` — pure validation matrix: every field type,
+  bounds, option lists, required-field semantics (incl. `false`/`0` as present).
+- `tests/ticket-fields-http.test.ts` (opt-in, `RBAC_E2E=1`) — seeded built-in
+  types, tenant-admin vs agent management rights, unknown type / missing
+  required / invalid option refusals, happy path stored on the ticket, PATCH
+  merge + refusal, department scoping of types and fields (wrong-department
+  type refused; Finance-only required field ignored on Ops tickets), department
+  manager confined to their own department, `/api/ticket-fields` scoping, and
+  flag-off passthrough.
+
+### Rollback
+
+Turn `customFields` off: validation and UI disappear, tickets keep their stored
+values (ignored). Migration `0004` rolls back with `npm run migrate -- down 4`
+(drops the two tables; the widened `tickets.type` column is intentionally left
+in place).

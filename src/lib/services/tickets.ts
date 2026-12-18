@@ -52,6 +52,8 @@ export type CreateTicketInput = {
   authorId?: string | null;
   tags?: string[];
   source?: string;
+  /** Phase 1b: validated custom field values (keyed by field slug). */
+  customFields?: Record<string, unknown>;
 };
 
 export async function createTicket(input: CreateTicketInput): Promise<Ticket> {
@@ -136,6 +138,7 @@ export async function createTicket(input: CreateTicketInput): Promise<Ticket> {
       portalToken: token(),
       csatToken: token(),
       tags: input.tags ?? [],
+      customFields: input.customFields ?? {},
       metadata: input.source ? { source: input.source } : {},
     })
     .returning();
@@ -388,6 +391,8 @@ export type TicketChanges = {
   tags?: string[];
   subject?: string;
   followers?: string[];
+  /** Phase 1b: validated custom field values (replaces the stored map). */
+  customFields?: Record<string, unknown>;
 };
 
 export async function updateTicket(params: {
@@ -465,6 +470,11 @@ export async function updateTicket(params: {
   if (changes.category !== undefined && changes.category !== ticket.category) {
     patch.category = changes.category;
     parts.push(changes.category ? `set category to ${changes.category}` : "cleared the category");
+  }
+
+  if (changes.customFields !== undefined) {
+    patch.customFields = changes.customFields;
+    parts.push("updated custom fields");
   }
 
   if (changes.subject !== undefined && changes.subject !== ticket.subject && changes.subject.trim()) {
