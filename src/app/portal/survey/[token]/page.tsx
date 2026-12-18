@@ -18,7 +18,7 @@ export default async function SurveyPage({ params }: { params: Promise<{ token: 
     .limit(1);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
+    <main className="flex min-h-screen items-center justify-center bg-muted/40 px-4 py-10">
       <div className="w-full max-w-lg">
         <Link href="/portal" className="mb-6 flex items-center justify-center gap-2">
           <div className="gradient-brand flex h-8 w-8 items-center justify-center rounded-lg font-bold text-white">D</div>
@@ -40,7 +40,7 @@ export default async function SurveyPage({ params }: { params: Promise<{ token: 
                 {row.ticket.satisfactionScore != null ? (
                   <div className="py-6 text-center">
                     <div className="flex justify-center text-3xl">
-                      {[1, 2, 3, 4, 5].map((n) => <span key={n} className={n <= (row.ticket.satisfactionScore ?? 0) ? "text-amber-500" : "text-slate-200"}>★</span>)}
+                      {[1, 2, 3, 4, 5].map((n) => <span key={n} className={n <= (row.ticket.satisfactionScore ?? 0) ? "text-warning" : "text-muted-foreground/40"}>★</span>)}
                     </div>
                     <h2 className="mt-3 text-lg font-semibold">You already rated this support {row.ticket.satisfactionScore}/5</h2>
                     {row.ticket.csatComment && <p className="mt-1 text-sm italic text-muted-foreground">“{row.ticket.csatComment}”</p>}

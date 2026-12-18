@@ -17,7 +17,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     .limit(1);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+    <main className="flex min-h-screen items-center justify-center bg-muted/40 px-4">
       <div className="w-full max-w-md">
         <Link href="/" className="mb-8 flex items-center justify-center gap-2">
           <div className="gradient-brand flex h-9 w-9 items-center justify-center rounded-xl font-bold text-white">D</div>

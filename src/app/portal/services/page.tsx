@@ -21,8 +21,8 @@ export default async function PortalServicesPage() {
     : [];
 
   return (
-    <main className="min-h-screen bg-slate-50">
-      <header className="border-b bg-white">
+    <main className="min-h-screen bg-muted/40">
+      <header className="border-b bg-card">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
           <Link href="/portal" className="flex items-center gap-2">
             <div className="gradient-brand flex h-8 w-8 items-center justify-center rounded-lg font-bold text-white">D</div>

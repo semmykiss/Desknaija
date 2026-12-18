@@ -61,7 +61,7 @@ export function InviteAcceptForm({ token, defaultName, email }: { token: string;
         <Input id="i-confirm" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} minLength={8} required autoComplete="new-password" />
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <Button type="submit" className="w-full gradient-brand" disabled={loading}>
+      <Button type="submit" variant="brand" className="w-full" disabled={loading}>
         {loading && <Loader2 className="h-4 w-4 animate-spin" />} Join workspace
       </Button>
     </form>

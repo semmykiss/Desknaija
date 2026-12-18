@@ -49,7 +49,7 @@ export function PortalReplyForm({ ticketId, token, disabled }: { ticketId: strin
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">{disabled ? "Replying to a resolved or closed ticket reopens it." : "We'll email the support team right away."}</p>
-        <Button type="submit" className="gradient-brand" disabled={loading || !body.trim()}>
+        <Button type="submit" variant="brand" disabled={loading || !body.trim()}>
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send reply
         </Button>
       </div>

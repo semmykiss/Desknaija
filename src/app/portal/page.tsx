@@ -46,8 +46,8 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
     .groupBy(kbArticles.category);
 
   return (
-    <main className="min-h-screen bg-slate-50">
-      <header className="border-b bg-white">
+    <main className="min-h-screen bg-muted/40">
+      <header className="border-b bg-card">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
           <Link href="/portal" className="flex items-center gap-2">
             <div className="gradient-brand flex h-8 w-8 items-center justify-center rounded-lg font-bold text-white">D</div>
@@ -74,12 +74,12 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <input name="q" defaultValue={q} placeholder="Search help articles — e.g. refund, transfer, password…" className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm" />
               </div>
-              <Button type="submit" className="gradient-brand">Search help centre</Button>
+              <Button type="submit" variant="brand">Search help centre</Button>
             </form>
             {categories.filter((c) => c.category).length > 0 && !q && (
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {categories.filter((c) => c.category).map((c) => (
-                  <span key={c.category} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{c.category} · {c.n}</span>
+                  <span key={c.category} className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">{c.category} · {c.n}</span>
                 ))}
               </div>
             )}

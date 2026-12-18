@@ -57,7 +57,7 @@ export function PortalTicketForm({ services = [], initialServiceId }: { services
         </div>
         <div className="space-y-2">
           <Label htmlFor="p-cat">Type of request</Label>
-          <select id="p-cat" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+          <select id="p-cat" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="flex h-10 w-full cursor-pointer appearance-none rounded-[10px] border border-input bg-card bg-no-repeat px-3.5 py-2 pr-9 text-sm text-foreground shadow-xs transition-colors hover:border-[hsl(var(--muted-foreground)/0.45)] focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25" style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`, backgroundPosition: "right 0.7rem center", backgroundSize: "16px 16px" }}>
             <option value="question">Question</option>
             <option value="incident">Something is broken</option>
             <option value="problem">Ongoing problem</option>
@@ -72,7 +72,8 @@ export function PortalTicketForm({ services = [], initialServiceId }: { services
             id="p-service"
             value={form.serviceId}
             onChange={(e) => setForm({ ...form, serviceId: e.target.value })}
-            className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            className="flex h-10 w-full cursor-pointer appearance-none rounded-[10px] border border-input bg-card bg-no-repeat px-3.5 py-2 pr-9 text-sm text-foreground shadow-xs transition-colors hover:border-[hsl(var(--muted-foreground)/0.45)] focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
+            style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`, backgroundPosition: "right 0.7rem center", backgroundSize: "16px 16px" }}
           >
             <option value="">General request</option>
             {services.map((s) => (
@@ -86,7 +87,7 @@ export function PortalTicketForm({ services = [], initialServiceId }: { services
         <Textarea id="p-body" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} rows={5} placeholder="Tell us what's happening…" required />
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <Button type="submit" className="w-full gradient-brand" disabled={loading}>
+      <Button type="submit" variant="brand" className="w-full" disabled={loading}>
         {loading && <Loader2 className="h-4 w-4 animate-spin" />} Submit request
       </Button>
     </form>
