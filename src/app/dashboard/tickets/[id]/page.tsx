@@ -15,7 +15,7 @@ import { TicketDetail } from "@/components/ticket-detail";
 import { ArrowLeft } from "lucide-react";
 import { ticketNumber } from "@/lib/utils";
 import { db } from "@/lib/db";
-import { tenants, tickets } from "@/lib/db/schema";
+import { tenants, tickets, services } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
@@ -61,6 +61,17 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
     linkedSummary(data.ticket.parentTicketId),
     linkedSummary(data.ticket.mergedIntoId),
   ]);
+
+  // Phase 1g: the catalogue service this ticket was filed for.
+  let serviceName: string | null = null;
+  if (data.ticket.serviceId) {
+    const [svc] = await db
+      .select({ name: services.name })
+      .from(services)
+      .where(and(eq(services.id, data.ticket.serviceId), eq(services.tenantId, actor.tenantId)))
+      .limit(1);
+    serviceName = svc?.name ?? null;
+  }
 
   // Only offer groups/departments that exist and are active; transfer targets are
   // further validated server-side by the transfer endpoint.
@@ -122,6 +133,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
         parentTicket={parentTicket}
         mergedInto={mergedInto}
         childTickets={childRows}
+        serviceName={serviceName}
       />
     </div>
   );

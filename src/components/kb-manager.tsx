@@ -12,22 +12,22 @@ import { cn, formatRelative } from "@/lib/utils";
 import { Plus, Trash2, Loader2, BookOpen, Eye, Pencil, Save, Globe, FileText, Search } from "lucide-react";
 
 type Article = {
-  id: string; title: string; slug: string; body: string; category: string | null;
+  id: string; title: string; slug: string; body: string; category: string | null; categoryId: string | null;
   published: boolean; viewCount: number; updatedAt: string;
 };
-
-const CATEGORIES = ["Getting Started", "Billing", "Account", "Technical", "Orders & Delivery", "Policies", "FAQ"];
+export type KbCategory = { id: string; name: string };
 
 function ArticleForm({
-  initial, onSaved, onCancel,
+  initial, categories, onSaved, onCancel,
 }: {
   initial?: Article;
+  categories: KbCategory[];
   onSaved: () => void;
   onCancel: () => void;
 }) {
   const [form, setForm] = useState({
     title: initial?.title ?? "",
-    category: initial?.category ?? "",
+    categoryId: initial?.categoryId ?? "",
     body: initial?.body ?? "",
     published: initial?.published ?? false,
   });
@@ -39,8 +39,13 @@ function ArticleForm({
     setBusy(true);
     setError("");
     try {
-      if (initial) await api(`/api/manage/kb-articles/${initial.id}`, { method: "PATCH", body: form });
-      else await api("/api/manage/kb-articles", { method: "POST", body: form });
+      // Dual-write: categoryId is authoritative; `category` keeps the portal's
+      // legacy free-text grouping working.
+      const name = categories.find((c) => c.id === form.categoryId)?.name ?? "";
+      const payload = { ...form, category: name || null };
+      if (!payload.categoryId) payload.category = initial?.category ?? null;
+      if (initial) await api(`/api/manage/kb-articles/${initial.id}`, { method: "PATCH", body: payload });
+      else await api("/api/manage/kb-articles", { method: "POST", body: payload });
       onSaved();
     } catch (e: any) {
       setError(e.message ?? "Could not save article");
@@ -58,10 +63,13 @@ function ArticleForm({
         </div>
         <div className="space-y-1.5">
           <Label>Category</Label>
-          <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="h-10">
+          <Select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} className="h-10">
             <option value="">No category</option>
-            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
+          {categories.length === 0 && (
+            <p className="text-xs text-muted-foreground">No categories yet — create them below.</p>
+          )}
         </div>
       </div>
       <div className="space-y-1.5">
@@ -90,19 +98,44 @@ function ArticleForm({
   );
 }
 
-export function KbManager({ articles }: { articles: Article[] }) {
+export function KbManager({ articles, categories, canManage }: { articles: Article[]; categories: KbCategory[]; canManage: boolean }) {
   const router = useRouter();
   const [mode, setMode] = useState<"none" | "new" | string>("none");
   const [busy, setBusy] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
+  const [showCats, setShowCats] = useState(false);
+  const [newCat, setNewCat] = useState("");
 
-  const categories = [...new Set(articles.map((a) => a.category).filter(Boolean))] as string[];
+  const nameOf = (id: string | null) => categories.find((c) => c.id === id)?.name ?? null;
   const filtered = articles.filter((a) => {
-    if (category !== "all" && a.category !== category) return false;
+    if (category !== "all" && (a.categoryId ?? "") !== category) return false;
     if (query.trim() && !`${a.title} ${a.body}`.toLowerCase().includes(query.toLowerCase())) return false;
     return true;
   });
+
+  async function addCategory() {
+    if (!newCat.trim()) return;
+    setBusy("cat-new");
+    try {
+      await api("/api/manage/kb-categories", { method: "POST", body: { name: newCat.trim() } });
+      setNewCat("");
+      router.refresh();
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function removeCategory(id: string) {
+    if (!confirm("Delete this category? Articles keep their text but lose the category link.")) return;
+    setBusy("cat-" + id);
+    try {
+      await api(`/api/manage/kb-categories/${id}`, { method: "DELETE" });
+      router.refresh();
+    } finally {
+      setBusy("");
+    }
+  }
 
   async function togglePublish(a: Article) {
     setBusy(a.id);
@@ -141,7 +174,39 @@ export function KbManager({ articles }: { articles: Article[] }) {
         <Card className="border-primary/30">
           <CardHeader><CardTitle className="text-base">New article</CardTitle></CardHeader>
           <CardContent>
-            <ArticleForm onSaved={() => { setMode("none"); router.refresh(); }} onCancel={() => setMode("none")} />
+            <ArticleForm categories={categories} onSaved={() => { setMode("none"); router.refresh(); }} onCancel={() => setMode("none")} />
+          </CardContent>
+        </Card>
+      )}
+
+      {canManage && (
+        <Card>
+          <CardContent className="p-4">
+            <button onClick={() => setShowCats((s) => !s)} className="flex w-full items-center justify-between text-sm font-medium">
+              <span>Categories ({categories.length})</span>
+              <span className="text-xs text-muted-foreground">{showCats ? "Hide" : "Manage"}</span>
+            </button>
+            {showCats && (
+              <div className="mt-3 space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  {categories.map((c) => (
+                    <span key={c.id} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs">
+                      {c.name}
+                      <button onClick={() => removeCategory(c.id)} disabled={busy === "cat-" + c.id} className="text-muted-foreground hover:text-rose-600" title="Delete category">
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                  {categories.length === 0 && <p className="text-xs text-muted-foreground">No categories yet.</p>}
+                </div>
+                <form onSubmit={(e) => { e.preventDefault(); addCategory(); }} className="flex max-w-sm gap-2">
+                  <Input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="New category name" className="h-9" />
+                  <Button type="submit" size="sm" variant="outline" disabled={busy === "cat-new" || !newCat.trim()}>
+                    {busy === "cat-new" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} Add
+                  </Button>
+                </form>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
@@ -152,9 +217,14 @@ export function KbManager({ articles }: { articles: Article[] }) {
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search articles…" className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm" />
         </div>
         <button onClick={() => setCategory("all")} className={cn("rounded-full px-3 py-1 text-xs font-medium", category === "all" ? "bg-primary text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200")}>All ({articles.length})</button>
-        {categories.map((c) => (
-          <button key={c} onClick={() => setCategory(c)} className={cn("rounded-full px-3 py-1 text-xs font-medium", category === c ? "bg-primary text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200")}>{c}</button>
-        ))}
+        {categories.map((c) => {
+          const n = articles.filter((a) => a.categoryId === c.id).length;
+          return (
+            <button key={c.id} onClick={() => setCategory(c.id)} className={cn("rounded-full px-3 py-1 text-xs font-medium", category === c.id ? "bg-primary text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200")}>
+              {c.name} ({n})
+            </button>
+          );
+        })}
       </div>
 
       {filtered.length === 0 ? (
@@ -171,11 +241,13 @@ export function KbManager({ articles }: { articles: Article[] }) {
             <Card key={a.id}>
               <CardContent className="p-5">
                 {mode === a.id ? (
-                  <ArticleForm initial={a} onSaved={() => { setMode("none"); router.refresh(); }} onCancel={() => setMode("none")} />
+                  <ArticleForm initial={a} categories={categories} onSaved={() => { setMode("none"); router.refresh(); }} onCancel={() => setMode("none")} />
                 ) : (
                   <>
                     <div className="mb-2 flex flex-wrap items-center gap-2">
-                      {a.category && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">{a.category}</span>}
+                      {(nameOf(a.categoryId) ?? a.category) && (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">{nameOf(a.categoryId) ?? a.category}</span>
+                      )}
                       <button onClick={() => togglePublish(a)} disabled={busy === a.id} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition", a.published ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" : "bg-amber-100 text-amber-700 hover:bg-amber-200")} title="Click to toggle">
                         {a.published ? <Globe className="h-3 w-3" /> : <FileText className="h-3 w-3" />} {a.published ? "Published" : "Draft"}
                       </button>

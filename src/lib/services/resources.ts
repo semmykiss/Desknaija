@@ -13,6 +13,8 @@ import {
   ticketTypes,
   customFields,
   queues,
+  services,
+  kbCategories,
   type CustomFieldType,
 } from "@/lib/db/schema";
 import { and, eq, ne } from "drizzle-orm";
@@ -115,10 +117,34 @@ export const RESOURCES: Record<string, ResourceDef> = {
     label: "Knowledge base article",
     viewPermission: "kb.view",
     managePermission: "kb.manage",
-    fields: ["title", "slug", "body", "category", "published"],
+    fields: ["title", "slug", "body", "category", "categoryId", "published"],
     booleans: ["published"],
     required: ["title", "body"],
     hasUpdatedAt: true,
+  },
+  services: {
+    table: services,
+    label: "Service",
+    viewPermission: "kb.view",
+    managePermission: "kb.manage",
+    fields: ["name", "description", "isActive", "departmentId", "position"],
+    booleans: ["isActive"],
+    numbers: ["position"],
+    required: ["name"],
+    hasUpdatedAt: true,
+    scoped: true,
+    groupScoped: false,
+  },
+  "kb-categories": {
+    table: kbCategories,
+    label: "KB category",
+    viewPermission: "kb.view",
+    managePermission: "kb.manage",
+    fields: ["name", "position"],
+    numbers: ["position"],
+    required: ["name"],
+    hasUpdatedAt: true,
+    scoped: false,
   },
   "saved-views": {
     table: savedViews,
@@ -194,7 +220,7 @@ function pickFields(def: ResourceDef, body: Record<string, unknown>): Record<str
       v = Math.max(0, Math.trunc(n));
     }
     if (def.booleans?.includes(f)) v = Boolean(v);
-    if ((f === "departmentId" || f === "groupId") && (v === "" || v === undefined)) v = null;
+    if (["departmentId", "groupId", "categoryId", "serviceId"].includes(f) && (v === "" || v === undefined)) v = null;
     out[f] = v;
   }
   return out;
@@ -354,6 +380,9 @@ export async function createResource(
         if (!Array.isArray(data.options)) return { ok: false, error: "Options must be a list", status: 400 };
       }
       data.color ??= "#6366f1";
+      data.slug = await uniqueSlug(def.table, actor.tenantId, slugify(String(data.name)), data.slug ? String(data.slug) : undefined);
+    }
+    if (resource === "services" || resource === "kb-categories") {
       data.slug = await uniqueSlug(def.table, actor.tenantId, slugify(String(data.name)), data.slug ? String(data.slug) : undefined);
     }
 

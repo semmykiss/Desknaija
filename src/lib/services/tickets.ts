@@ -54,6 +54,8 @@ export type CreateTicketInput = {
   source?: string;
   /** Phase 1b: validated custom field values (keyed by field slug). */
   customFields?: Record<string, unknown>;
+  /** Phase 1g: catalogue service this ticket was filed for. */
+  serviceId?: string | null;
 };
 
 export async function createTicket(input: CreateTicketInput): Promise<Ticket> {
@@ -139,6 +141,7 @@ export async function createTicket(input: CreateTicketInput): Promise<Ticket> {
       csatToken: token(),
       tags: input.tags ?? [],
       customFields: input.customFields ?? {},
+      serviceId: input.serviceId ?? null,
       metadata: input.source ? { source: input.source } : {},
     })
     .returning();

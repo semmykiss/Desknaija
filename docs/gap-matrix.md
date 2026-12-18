@@ -4,19 +4,22 @@ This matrix compares DeskNaija's Phase 1 scope against the three leading
 multi‑tenant support platforms (Freshdesk, Zendesk, Zoho Desk) and against
 the project roadmap.
 
-Legend: ✅ = implemented in DeskNaija Phase 1 · ◑ = partially implemented ·
-❌ = not implemented (roadmap Phase 2+)
+Legend: ✅ = implemented (Phase 0 / ticketing core / live chat / Phase 1‑F
+foundations uplift) · ◑ = partially implemented · ❌ = not implemented (later
+roadmap phase). See [docs/phase-0-rbac.md](phase-0-rbac.md) and
+[docs/phase-1-foundations.md](phase-1-foundations.md).
 
 ## Feature matrix
 
-| Feature | DeskNaija Phase 1 | Freshdesk | Zendesk | Zoho Desk |
+| Feature | DeskNaija | Freshdesk | Zendesk | Zoho Desk |
 |---|---|---|---|---|
 | Ticketing (create, list, filter, detail, status/priority/type, assign, tags, follow‑ups) | ✅ | Ticketing | Support | Tickets |
 | SLA policies (first‑response & resolution targets, business hours, holidays, pause on pending, stored SLA status) | ✅ | SLA policies | SLA policies | SLA policies |
-| Automation rules (event triggers, actions: assign, tag, reply, escalate…) | ✅ | Automations (playbooks) | Triggers & automations | Blueprints / automations |
+| SLA multi‑policy precedence (group > department > tenant) + at‑risk warnings + breach escalation | ✅ 1‑F | SLA per brand | SLA per group | Rules |
+| Automation rules (event triggers incl. `sla.at_risk`/`sla.breached`, actions: assign, tag, reply…) | ✅ | Automations (playbooks) | Triggers & automations | Blueprints / automations |
 | Canned replies | ✅ | Canned responses | Macros | Macros |
 | Macros (multi‑step actions on a ticket) | ✅ | — (via playbook actions) | Macros | Macros |
-| Knowledge base (articles, drafts, slug, view counts) | ✅ | Knowledge base | Guide | Knowledge base |
+| Knowledge base (articles, drafts, slug, view counts, categories) | ✅ (categories 1‑F) | Knowledge base | Guide | Knowledge base |
 | Teams, agents, assignments, role gating (owner/admin/agent) | ✅ (superseded by Phase 0 RBAC) | Teams, agents | Groups, agents | Teams, agents |
 | Departments → groups hierarchy (tenant > department > group) | ✅ Phase 0 | — (department add‑on) | Organizations/groups | Departments |
 | Permission‑based RBAC with scopes (own/group/department/tenant), deny by default | ✅ Phase 0 | Roles & permissions | Roles (per‑product) | Roles & rules |
@@ -24,23 +27,26 @@ Legend: ✅ = implemented in DeskNaija Phase 1 · ◑ = partially implemented ·
 | Transfers between departments/groups, logged (`ticket_transfers` + audit) | ✅ Phase 0 | — | — | — |
 | Scoped configuration (SLA/canned/macro/automation per department/group) | ✅ Phase 0 | SLA per brand | Triggers per group | Rules |
 | Deactivate‑instead‑of‑delete for members/groups/departments with history | ✅ Phase 0 | — | — | — |
-| Append‑only audit log (DB trigger) | ✅ Phase 0 | Audit log | Audit (Enterprise) | Audit trail |
+| Append‑only audit log (DB trigger) + login/SSO/MFA auditing | ✅ (login audit 1‑F) | Audit log | Audit (Enterprise) | Audit trail |
 | Invites (accept‑by‑token signup, role + scope captured) | ✅ | — | — | — |
-| Customer portal (track by email/number, public replies, reply forms, KB surf) | ✅ | Customer portal | Customer portal | Portal |
+| Customer portal (track by email/number, public replies, reply forms, KB surf, service catalogue) | ✅ (services 1‑F) | Customer portal | Customer portal | Portal |
 | CSAT surveys (rating + comment via token link) | ✅ | CSAT | CSAT | CSAT |
 | Inbound email channel (via Resend placeholder, logged to `emailLog`) | ◑ (provider is a placeholder) | Email channel | Email channel | Email channel |
-| Live chat | ❌ | Live chat | Chat | Chat |
+| Live chat | ✅ | Live chat | Chat | Chat |
 | Call center / softphone / IVR | ❌ | — | — | — |
 | WhatsApp / USSD / SMS channels | ❌ | — | — | — |
-| Merge (combine duplicate tickets) | ❌ | Merge | Merge | Merge |
-| Attachments (file upload on messages/tickets) | ❌ | Attachments | Attachments | Attachments |
-| Two‑factor authentication (2FA) | ❌ | 2FA | 2FA | 2FA |
-| Single sign‑on (SAML/OIDC) | ❌ | SSO | SSO | SSO |
+| Merge (combine duplicate tickets) | ✅ 1‑F | Merge | Merge | Merge |
+| Parent/child tickets + duplicate detection on create | ✅ 1‑F | Merge/duplicates | — | — |
+| Attachments (file upload on tickets, virus‑scan gate, soft delete) | ✅ 1‑F | Attachments | Attachments | Attachments |
+| Two‑factor authentication (TOTP MFA, optional) | ✅ 1‑F | 2FA | 2FA | 2FA |
+| Single sign‑on (Entra ID / OIDC) | ✅ 1‑F (Entra OIDC; SAML later) | SSO | SSO | SSO |
 | Time tracking for agents | ❌ | Time tracking | — | — |
 | Webhooks / marketplace apps | ❌ | Webhooks, marketplace | Webhooks, marketplace | Marketplace |
-| Custom fields / field values | ❌ | Custom fields | Custom fields | Custom fields |
+| Custom fields / field values + editable ticket types | ✅ 1‑F | Custom fields | Custom fields | Custom fields |
+| Shared queues (department‑scoped saved views) | ✅ 1‑F | Views | Views | Views |
+| Service catalogue (portal‑facing, tickets tagged by service) | ✅ 1‑F | — | — | — |
 | Reporting & dashboards (volume, SLA compliance, CSAT distribution) | ✅ | Analytics & reporting | Analytics & reporting | Analytics |
-| Audit log (now append‑only with DB trigger, Phase 0) | ✅ | Audit log | Audit log | Audit log |
+| Cross‑tenant isolation test matrix | ✅ 1‑F | — | — | — |
 
 ## Roadmap alignment
 
@@ -48,24 +54,22 @@ Legend: ✅ = implemented in DeskNaija Phase 1 · ◑ = partially implemented ·
 |---|---|---|
 | 0 — Foundations, auth, multi‑tenancy, design system + enterprise RBAC | Departments/groups hierarchy, permission catalogue, scoped role assignments, restricted departments, audit trigger, migrations + backfill | ✅ (see [docs/phase-0-rbac.md](phase-0-rbac.md)) |
 | 1 — Ticketing core | SLA, automations, canned replies, macros, KB, agents/teams/invites, portal tracking/replies/CSAT, inbound email, settings, analytics | ✅ |
-| 2 — Live chat (widget, realtime inbox, visitor tracking) | Live chat, visitor tracking, chat inbox | Next |
+| 2 — Live chat (widget, realtime inbox, visitor tracking) | Live chat, visitor tracking, chat inbox | ✅ |
+| 1‑F — Enterprise foundations uplift | SLA monitor (warnings/escalation), ticket types + custom fields, attachments + AV, merge/parent‑child/duplicates, shared queues, Entra SSO + TOTP MFA, service catalogue + KB categories, login auditing, isolation matrix | ✅ (see [docs/phase-1-foundations.md](phase-1-foundations.md)) |
 | 3 — Call center (Twilio softphone, IVR, recording) | Call center, softphone, IVR, call recording | Planned |
 | 4 — WhatsApp, USSD/SMS, AI copilot, payments | WhatsApp/USSD/SMS channels, AI copilot, payment methods | Planned |
-| 5 — Hardening, NDPA compliance, pilot | 2FA, SSO, attachments, merge, webhooks, custom fields, time tracking, real inbound email provider, compliance | Planned |
+| 5 — Hardening, NDPA compliance, pilot | Webhooks, time tracking, real inbound email provider, SAML, compliance | Planned |
 
-## Deliberate Phase 1 exclusions (documented gaps)
+## Remaining documented gaps (after Phase 1‑F)
 
-These are intentionally out of scope for Phase 1 and tracked in the roadmap:
+Still intentionally out of scope and tracked in the roadmap:
 
-- **Merge** of duplicate tickets.
-- **Attachments** on messages/tickets.
-- **2FA / SSO**.
 - **Agent time tracking**.
 - **Real inbound email provider** (Resend key is a placeholder; inbound email endpoint validates a shared secret and creates tickets, but no provider integration yet).
-- **Live chat / call center** (Phases 2–3).
-- **WhatsApp / USSD / SMS** (Phase 4).
+- **Call center** (Phase 3) and **WhatsApp / USSD / SMS** (Phase 4).
 - **Webhooks / marketplace**.
-- **Custom fields**.
+- **SAML** (Entra OIDC shipped in 1‑F; SAML stays a later identity item).
+- **Entra role/group mapping** (app roles → RBAC roles, SCIM groups → app groups) — deferred identity workstream, as agreed in Phase 0.
 
 Engineering notes:
 

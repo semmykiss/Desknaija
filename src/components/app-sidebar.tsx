@@ -19,6 +19,7 @@ import {
   Headset,
   ChevronDown,
   Building2,
+  LifeBuoy,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,7 @@ const iconMap = {
   knowledge: BookOpen,
   chat: MessageSquareText,
   organisation: Building2,
+  services: LifeBuoy,
 } as const;
 
 type NavItem = {
@@ -71,6 +73,7 @@ export function AppSidebar({
 
   const operationsItems: NavItem[] = ([
     { href: "/dashboard/knowledge", label: "Knowledge Base", icon: "knowledge", anyOf: ["kb.view"] },
+    { href: "/dashboard/services", label: "Services", icon: "services", anyOf: ["kb.view"] },
     { href: "/dashboard/canned", label: "Canned Replies", icon: "canned", anyOf: ["canned.view"] },
     { href: "/dashboard/automations", label: "Automations", icon: "automations", anyOf: ["automation.view"] },
     { href: "/dashboard/sla", label: "SLA Policies", icon: "sla", anyOf: ["sla.view"] },

@@ -2,20 +2,22 @@
 
 **One inbox. Every conversation.** A premium, multinational-standard service desk built for African businesses — **ticketing + live chat + call center** in one platform.
 
-> Status: **Phase 1 — Ticketing core** is implemented and runnable. Live Chat and Call Center are scaffolded and land in later phases.
+> Status: **Ticketing core, live chat and the enterprise foundations (RBAC + Phase 1 uplift) are implemented and runnable.** Call center and the remaining channels land in later phases.
 
 ---
 
-## What's implemented (Phase 1)
+## What's implemented
 
 - **Multi-tenant SaaS foundation** - workspaces, plan, settings, row-level `tenant_id` isolation
-- **Auth** - credentials login, JWT sessions, route middleware; deactivated users are rejected immediately
+- **Auth** - credentials login, JWT sessions, route middleware; deactivated users are rejected immediately; **Microsoft Entra ID SSO** and **TOTP MFA** optional (Phase 1f)
 - **Enterprise RBAC (Phase 0)** - tenant > department > group hierarchy, permission catalogue bundled into roles, per-assignment scopes (`own` / `group` / `department` / `tenant`), restricted departments, scoped SLA/canned/automation configuration, logged department transfers, append-only audit log, deactivate-instead-of-delete. See [docs/phase-0-rbac.md](docs/phase-0-rbac.md)
+- **Enterprise foundations (Phase 1)** - SLA at-risk warnings + breach escalation, editable ticket types & custom fields, attachments with virus scanning, ticket merge / parent-child / duplicate detection, shared queues, service catalogue & KB categories, login auditing, cross-tenant isolation test matrix. See [docs/phase-1-foundations.md](docs/phase-1-foundations.md)
 - **Ticketing engine** — create, list, filter, detail, status & priority, assignment, public replies vs internal notes, tags
-- **SLA engine** — first-response & resolution targets, Nigerian business-hours aware (Mon–Fri, 09:00–18:00 WAT), on-track / at-risk / breached / met
-- **Customer portal** — no-login ticket submission, help-article browsing
-- **Knowledge base** — seeded articles, portal surfacing
-- **Notifications & audit log** — in-app notifications on new tickets, full audit trail
+- **SLA engine** — first-response & resolution targets, Nigerian business-hours aware (Mon–Fri, 09:00–18:00 WAT), on-track / at-risk / breached / met, multi-policy precedence (group > department > tenant), warnings & escalations
+- **Customer portal** — no-login ticket submission (with service catalogue), help-article browsing, CSAT
+- **Knowledge base** — articles with categories, portal surfacing
+- **Live chat** — widget, realtime inbox, visitor tracking, CSAT
+- **Notifications & audit log** — in-app notifications, append-only audit trail incl. login/SSO events
 - **Analytics** — volume, first-response, resolution, SLA compliance
 - **Seeded Nigerian demo data** — realistic tickets, customers (Lagos, Kano, Abuja, PH…), macros
 
@@ -26,6 +28,7 @@
 | 0 | Foundations, auth, multi-tenancy + enterprise RBAC (departments, groups, scoped permissions) | ✅ |
 | 1 | Ticketing core | ✅ |
 | 2 | Live chat (widget, realtime inbox, visitor tracking) | ✅ |
+| 1-F | Enterprise foundations uplift (RBAC hardening, SLA monitor, taxonomy, attachments, links, queues, SSO/MFA, catalogue) — [docs/phase-1-foundations.md](docs/phase-1-foundations.md) | ✅ |
 | 3 | Call center (Twilio softphone, IVR, recording) | Planned |
 | 4 | WhatsApp, USSD/SMS, AI copilot, payments | Planned |
 | 5 | Hardening, NDPA compliance, pilot | Planned |

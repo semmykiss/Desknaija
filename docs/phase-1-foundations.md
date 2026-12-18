@@ -17,8 +17,8 @@ Work is delivered in reviewed sub-phases, each with migrations, tests and docs:
 | 1d | Merge, parent/child, duplicate detection, search uplift | ✅ done |
 | 1e | Shared queues (routing/escalations covered by 1a + automations) | ✅ done |
 | 1f | Entra OIDC + TOTP MFA fallback | ✅ done |
-| 1g | Service catalogue + KB categories | planned |
-| 1h | Tenant-isolation test suite + login auditing | planned |
+| 1g | Service catalogue + KB categories | ✅ done |
+| 1h | Tenant-isolation test suite + login auditing | ✅ done |
 
 ---
 
@@ -351,3 +351,84 @@ Unset `FEATURE_TOTP_MFA`: the code field disappears and enrollment endpoints
 404; existing sessions are unaffected (enforcement only happens at sign-in).
 Migration `0008` rolls back with `npm run migrate -- down 8` (drops the two
 columns). Unset the Entra env vars to remove the SSO button/provider.
+
+---
+
+## 1g — Service catalogue + KB categories
+
+### What changed
+
+- **Service catalogue** (`services`, migration `0009`): requestable offerings
+  with slug, description, optional department scope and active flag. Managed
+  at **Dashboard → Services** (view `kb.view`, manage `kb.manage`, department
+  scope enforced by the shared resource layer; deactivate instead of delete).
+- **Tickets ↔ services**: `tickets.service_id`. Ticket create (dashboard API
+  and portal intake) accepts `serviceId`, validated against the tenant's
+  active services; the ticket detail shows the service as a badge. History is
+  kept when a service is deactivated or removed (`set null`).
+- **Portal**: new public **/portal/services** page lists active services; each
+  "Request this service" deep-links to the portal form with the service
+  preselected (`?service=slug`). The portal ticket form gained an optional
+  service picker and posts `serviceId`.
+- **KB categories** (`kb_categories`): ordered, managed categories for help
+  articles. `kb_articles.category_id` is the authoritative link; the legacy
+  free-text `category` column is dual-written (the category name) so the
+  portal's existing grouping keeps working unchanged. The Knowledge Base page
+  gained a category manager (create/delete) and category filter chips;
+  deleting a category unlinks articles (`set null`), never deletes them.
+- No feature flag: both are additive catalogue features on top of existing
+  permissions (`kb.view`/`kb.manage`); nothing changes for tenants that don't
+  use them.
+
+### Tests
+
+- `tests/service-catalog-http.test.ts` (opt-in, `RBAC_E2E=1`) — catalogue CRUD
+  with scope enforcement (agents view-only, department managers confined),
+  slug generation, ticket↔service filing + validation + deactivation, KB
+  category CRUD + article linking + unlink-on-delete, portal services page
+  rendering and portal `serviceId` validation (the portal intake is a
+  single-tenant demo flow, so only the validation path is E2E-tested).
+- `scripts/smoke.mjs` now also renders `/dashboard/services`,
+  `/dashboard/organisation` and `/portal/services`.
+
+### Rollback
+
+Services/categories are plain configuration rows; removing them leaves tickets
+and articles intact (`set null`). Migration `0009` rolls back with
+`npm run migrate -- down 9` (drops the tables and columns).
+
+---
+
+## 1h — Tenant isolation hardening + login auditing
+
+### What changed
+
+- **Login auditing** (Phase 1h): authentication events now land in the
+  append-only audit log, tenant-scoped:
+  - `auth.login.success` / `auth.login.failed` (reason: `bad_credentials` or
+    `deactivated`) for credentials sign-in,
+  - `auth.mfa.failed` when an enrolled user fails the TOTP check,
+  - `auth.sso_login` / `auth.sso_denied` for Entra ID sign-in.
+  Unknown emails have no tenant to attribute the event to and are not logged
+  (the audit table requires a tenant). Audit writes never break authentication
+  (`writeAudit` swallows its own errors).
+- **Isolation test suite** (`tests/isolation-http.test.ts`): builds a rich
+  entity set in tenant A (ticket, department, group, service, KB category +
+  article, canned reply, queue, ticket type, custom field, SLA policy,
+  automation rule), then has tenant B attempt every by-id read/modify/delete
+  — all must present as **404** — and verifies list endpoints never include
+  tenant A rows, tenant A's data stays intact afterwards, and cross-tenant
+  links (parent, merge target, service, queue filter, ticket type) are
+  refused.
+
+### Notes
+
+- No new migrations; this sub-phase is tests + auditing only.
+- The isolation suite complements the per-feature cross-tenant cases already
+  embedded in the RBAC/links/queues/catalogue suites with one systematic
+  matrix over the resource layer.
+
+### Rollback
+
+Login auditing is additive audit rows; disable by reverting the audit writes
+in `src/lib/auth/options.ts`. No schema changes.

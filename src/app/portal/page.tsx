@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { kbArticles, tenants } from "@/lib/db/schema";
-import { and, eq, ilike, or, sql, desc } from "drizzle-orm";
+import { kbArticles, tenants, services } from "@/lib/db/schema";
+import { and, eq, ilike, or, sql, desc, asc } from "drizzle-orm";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,11 +12,21 @@ import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
-export default async function PortalPage({ searchParams }: { searchParams: Promise<{ t?: string; q?: string }> }) {
+export default async function PortalPage({ searchParams }: { searchParams: Promise<{ t?: string; q?: string; service?: string }> }) {
   const params = await searchParams;
   const q = (params.q ?? "").trim();
   const [tenant] = await db.select().from(tenants).limit(1);
   const settings = getSettings(tenant?.settings);
+
+  // Phase 1g: active service catalogue for the request form.
+  const serviceRows = tenant
+    ? await db
+        .select({ id: services.id, name: services.name, slug: services.slug })
+        .from(services)
+        .where(and(eq(services.tenantId, tenant.id), eq(services.isActive, true)))
+        .orderBy(asc(services.position), asc(services.name))
+    : [];
+  const initialServiceId = serviceRows.find((s) => s.slug === params.service)?.id;
 
   const articles = await db
     .select()
@@ -79,11 +89,18 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
         <div className="grid gap-6 md:grid-cols-2">
           <Card>
             <CardContent className="p-6">
-              <div className="mb-4 flex items-center gap-2">
-                <MessageSquareText className="h-5 w-5 text-primary" />
-                <h2 className="font-semibold">Submit a ticket</h2>
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <MessageSquareText className="h-5 w-5 text-primary" />
+                  <h2 className="font-semibold">Submit a ticket</h2>
+                </div>
+                {serviceRows.length > 0 && (
+                  <Link href="/portal/services" className="text-xs font-medium text-primary hover:underline">
+                    Browse services
+                  </Link>
+                )}
               </div>
-              <PortalTicketForm />
+              <PortalTicketForm services={serviceRows} initialServiceId={initialServiceId} />
             </CardContent>
           </Card>
 

@@ -17,7 +17,7 @@ import { api } from "@/lib/api-client";
 import {
   Send, Lock, CheckCircle2, UserCircle2, Loader2, MessageSquare, Tag as TagIcon, Zap, Sparkles, RefreshCw,
   AlertTriangle, Star, Pencil, Clock, Users, X, Plus, Quote, PlayCircle, History, ArrowRightLeft, Paperclip, Trash2,
-  ArrowUpRight, GitMerge,
+  ArrowUpRight, GitMerge, LifeBuoy,
 } from "lucide-react";
 import type { Ticket, Message, TicketEvent, Customer, Macro, CannedReply } from "@/lib/db/schema";
 
@@ -57,6 +57,8 @@ type Props = {
   parentTicket?: { id: string; number: number; subject: string; status: string } | null;
   mergedInto?: { id: string; number: number; subject: string; status: string } | null;
   childTickets?: Array<{ id: string; number: number; subject: string; status: string; priority: string }>;
+  /** Phase 1g: catalogue service name, when the ticket was filed for a service. */
+  serviceName?: string | null;
 };
 
 type TimelineItem =
@@ -98,7 +100,7 @@ function formatCustomFieldValue(
   }
 }
 
-export function TicketDetail({ ticket, customer, messages, events, followers, agents, teams, departments = [], departmentName, macros, cannedReplies, liveSla, currentUser, canTransfer = false, customFieldDefs = [], attachments = [], canUploadAttachments = false, linksEnabled = false, canMerge = false, parentTicket = null, mergedInto = null, childTickets = [] }: Props) {
+export function TicketDetail({ ticket, customer, messages, events, followers, agents, teams, departments = [], departmentName, macros, cannedReplies, liveSla, currentUser, canTransfer = false, customFieldDefs = [], attachments = [], canUploadAttachments = false, linksEnabled = false, canMerge = false, parentTicket = null, mergedInto = null, childTickets = [], serviceName = null }: Props) {
   const router = useRouter();
   const [reply, setReply] = useState("");
   const [internal, setInternal] = useState(false);
@@ -255,6 +257,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
                 {TICKET_TYPE_LABELS[ticket.type] ?? ticket.type}
               </span>
               <Badge variant="outline" className="capitalize">{CHANNEL_LABELS[ticket.channel] ?? ticket.channel}</Badge>
+              {serviceName && <Badge variant="info" className="gap-1"><LifeBuoy className="h-3 w-3" /> {serviceName}</Badge>}
               {(ticket.reopenedCount ?? 0) > 0 && <Badge variant="warning">Reopened {ticket.reopenedCount}×</Badge>}
             </div>
             <h1 className="mt-3 text-2xl font-bold tracking-tight">{ticket.subject}</h1>

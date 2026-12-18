@@ -7,7 +7,7 @@ import { activeTenantUser } from "@/lib/authz/tickets";
 import { validateTicketFields } from "@/lib/services/ticket-fields";
 import { isFeatureEnabled } from "@/lib/features";
 import { db } from "@/lib/db";
-import { customers, tags, teams, departments, userDepartments, tenants } from "@/lib/db/schema";
+import { customers, tags, teams, departments, userDepartments, tenants, services } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -26,6 +26,8 @@ const schema = z.object({
   assigneeId: z.string().uuid().optional(),
   /** Phase 1b: custom field values keyed by field slug. */
   customFields: z.record(z.unknown()).optional(),
+  /** Phase 1g: catalogue service this ticket is filed for. */
+  serviceId: z.string().uuid().optional(),
 });
 
 /** Scoped ticket list. Supports the same filters as the ticket list page. */
@@ -69,8 +71,18 @@ export async function POST(req: Request) {
   const parsed = schema.safeParse(await readJson(req));
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
 
-  const { subject, body, priority, type, category, customerId, channel, tags: ticketTags, groupId, assigneeId } = parsed.data;
+  const { subject, body, priority, type, category, customerId, channel, tags: ticketTags, groupId, assigneeId, serviceId } = parsed.data;
   const tenantId = actor.tenantId;
+
+  // Phase 1g: the service must exist, be active and belong to this tenant.
+  if (serviceId) {
+    const [service] = await db
+      .select({ id: services.id })
+      .from(services)
+      .where(and(eq(services.id, serviceId), eq(services.tenantId, tenantId), eq(services.isActive, true)))
+      .limit(1);
+    if (!service) return NextResponse.json({ error: "Service not found" }, { status: 400 });
+  }
 
   // Department + group must be inside the actor's scope for ticket.create.
   const covered = coveredDepartments(actor, "ticket.create");
@@ -188,6 +200,7 @@ export async function POST(req: Request) {
       authorName: customerName,
       authorId: actor.userId,
       customFields: customFieldsValue,
+      serviceId: serviceId ?? null,
     });
 
     for (const name of ticketTags ?? []) {

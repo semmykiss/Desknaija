@@ -8,9 +8,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Loader2 } from "lucide-react";
 
-export function PortalTicketForm() {
+export type PortalServiceOption = { id: string; name: string; slug: string };
+
+export function PortalTicketForm({ services = [], initialServiceId }: { services?: PortalServiceOption[]; initialServiceId?: string }) {
   const router = useRouter();
-  const [form, setForm] = useState({ name: "", email: "", subject: "", body: "", category: "question" });
+  const [form, setForm] = useState({ name: "", email: "", subject: "", body: "", category: "question", serviceId: initialServiceId ?? "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -18,10 +20,12 @@ export function PortalTicketForm() {
     e.preventDefault();
     setLoading(true);
     setError("");
+    const payload: Record<string, unknown> = { ...form };
+    if (!payload.serviceId) delete payload.serviceId;
     const res = await fetch("/api/portal/tickets", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
+      body: JSON.stringify(payload),
     });
     const data = await res.json();
     setLoading(false);
@@ -61,6 +65,22 @@ export function PortalTicketForm() {
           </select>
         </div>
       </div>
+      {services.length > 0 && (
+        <div className="space-y-2">
+          <Label htmlFor="p-service">Service (optional)</Label>
+          <select
+            id="p-service"
+            value={form.serviceId}
+            onChange={(e) => setForm({ ...form, serviceId: e.target.value })}
+            className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+          >
+            <option value="">General request</option>
+            {services.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="space-y-2">
         <Label htmlFor="p-body">Describe your issue</Label>
         <Textarea id="p-body" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} rows={5} placeholder="Tell us what's happening…" required />

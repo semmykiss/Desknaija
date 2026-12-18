@@ -38,7 +38,10 @@ const paths = [
   "/dashboard/analytics",
   "/dashboard/settings",
   "/dashboard/chat",
+  "/dashboard/organisation",
+  "/dashboard/services",
   "/portal",
+  "/portal/services",
   "/login",
 ];
 let failures = 0;
