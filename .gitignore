@@ -20,3 +20,6 @@ backups/
 coverage/
 test-results/
 *.log
+
+# local attachment storage (Phase 1c)
+uploads/

@@ -13,7 +13,7 @@ Work is delivered in reviewed sub-phases, each with migrations, tests and docs:
 |---|---|---|
 | 1a | SLA monitor: at-risk warnings, breach escalation, `sla.*` automation events, alert ledger | ✅ done |
 | 1b | Ticket types + custom fields | ✅ done |
-| 1c | Attachments with AV scanning | planned |
+| 1c | Attachments with AV scanning | ✅ done |
 | 1d | Merge, parent/child, duplicate detection, search uplift | planned |
 | 1e | Queues + routing rules | planned |
 | 1f | Entra OIDC + TOTP MFA fallback | planned |
@@ -137,3 +137,58 @@ Turn `customFields` off: validation and UI disappear, tickets keep their stored
 values (ignored). Migration `0004` rolls back with `npm run migrate -- down 4`
 (drops the two tables; the widened `tickets.type` column is intentionally left
 in place).
+
+---
+
+## 1c — Attachments with virus scanning
+
+### What changed
+
+- **Storage**: files live on disk under `ATTACHMENT_DIR` (default `./uploads`,
+  gitignored) with tenant/ticket-scoped storage keys; the `attachments` table
+  (migration `0005`) is the metadata + scan ledger: file name, MIME, size,
+  sha256, `scan_status` (`pending | clean | infected | rejected | failed`),
+  soft-delete flag. Attachments are **never hard-deleted** — the row and the
+  audit trail survive removal.
+- **Upload policy** (pure, unit tested): extension allowlist (images, PDF,
+  Office, txt/csv, zip), MIME-vs-extension consistency check, empty-file and
+  size limits (`ATTACHMENT_MAX_MB`, default 10). Oversize → 413, bad type →
+  400.
+- **Scanning**: `ATTACHMENT_AV_COMMAND` runs with the stored file path; exit 0
+  = clean, 1 = infected, anything else = **failed closed** (upload rejected,
+  bytes removed, ledger row kept, audited). Without the env var a stub scanner
+  accepts files and records that no AV is configured — fine for local dev, but
+  **production must set a real scanner** (e.g. `clamdscan --no-summary`).
+- **API**:
+  - `POST /api/tickets/[id]/attachments` (multipart `file`) — requires ticket
+    visibility **plus** the right to act on it (`ticket.reply` / `ticket.note` /
+    `ticket.update`).
+  - `GET /api/tickets/[id]/attachments` — list for visible-ticket holders.
+  - `GET /api/attachments/[id]` — download; visibility enforced through the
+    parent ticket (404 when invisible), clean-scan required, safe headers
+    (`Content-Disposition: attachment`, `nosniff`, `private, no-store`).
+  - `DELETE /api/attachments/[id]` — soft delete; uploader or anyone with
+    `ticket.update` on the parent ticket.
+- **UI**: the ticket detail gained an Attachments panel — multi-file upload,
+  scan-status badges, download links, remove (uploader/manager), and inline
+  errors (oversize, blocked, scanner unavailable).
+- **Feature flag**: `attachments` (env `FEATURE_ATTACHMENTS`, per-tenant
+  `features.attachments`). Off ⇒ the module 404s everywhere. On for new
+  signups and the demo seed.
+
+### Tests
+
+- `tests/attachments.test.ts` — pure policy: allowlist/MIME consistency, size
+  limits, scanner exit-code mapping, disk-name sanitisation (path traversal is
+  dropped by `basename`), storage-key shape, env limit parsing.
+- `tests/attachments-http.test.ts` (opt-in, `RBAC_E2E=1`, needs
+  `ATTACHMENT_MAX_MB=1`) — upload/list/download round-trip, cross-scope 404,
+  cross-tenant 404, view-only upload refusal, disallowed/empty/oversize
+  refusals, non-multipart refusal, soft-delete rules (403 for non-uploader
+  view-only users, 200 for uploader, then unreachable), flag-off 404s.
+
+### Rollback
+
+Turn `attachments` off: every endpoint 404s and the panel disappears. Stored
+files and ledger rows are untouched. Migration `0005` rolls back with
+`npm run migrate -- down 5` (drops the table; files on disk are left alone).

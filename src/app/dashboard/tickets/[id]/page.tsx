@@ -5,8 +5,10 @@ import { getTicket, listAgents } from "@/lib/services/tickets";
 import { listResources } from "@/lib/services/resources";
 import { listGroups, listDepartments } from "@/lib/services/rbac";
 import { listActiveCustomFields } from "@/lib/services/ticket-fields";
+import { listTicketAttachments } from "@/lib/services/attachments";
 import { isFeatureEnabled } from "@/lib/features";
 import { canAccessTicket, coveredDepartments, hasTenantScope } from "@/lib/authz/policy";
+import type { PermissionCode } from "@/lib/authz/permissions";
 import { TicketDetail } from "@/components/ticket-detail";
 import { ArrowLeft } from "lucide-react";
 import { ticketNumber } from "@/lib/utils";
@@ -24,14 +26,16 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
 
   const [tenantRow] = await db.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, actor.tenantId)).limit(1);
   const fieldsEnabled = isFeatureEnabled("customFields", tenantRow?.settings);
+  const attachmentsEnabled = isFeatureEnabled("attachments", tenantRow?.settings);
 
-  const [agentRows, allGroups, allDepartments, macroRows, cannedRows, fieldDefs] = await Promise.all([
+  const [agentRows, allGroups, allDepartments, macroRows, cannedRows, fieldDefs, attachmentRows] = await Promise.all([
     listAgents(actor.tenantId),
     listGroups(actor.tenantId),
     listDepartments(actor.tenantId),
     listResources("macros", actor),
     listResources("canned-replies", actor),
     fieldsEnabled ? listActiveCustomFields(actor.tenantId, data.ticket.departmentId) : Promise.resolve([]),
+    attachmentsEnabled ? listTicketAttachments(actor.tenantId, data.ticket.id) : Promise.resolve([]),
   ]);
 
   // Only offer groups/departments that exist and are active; transfer targets are
@@ -51,6 +55,11 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const canTransfer =
     canAccessTicket(actor, data.ticket, data.departmentRestricted === true, "ticket.transfer") &&
     departments.some((d) => d.id !== data.ticket.departmentId);
+
+  const canUploadAttachments = attachmentsEnabled &&
+    (["ticket.reply", "ticket.note", "ticket.update"] as PermissionCode[]).some((p) =>
+      canAccessTicket(actor, data.ticket, data.departmentRestricted === true, p)
+    );
 
   return (
     <div className="space-y-4">
@@ -76,6 +85,11 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
         currentUser={{ id: actor.userId, name: actor.name }}
         canTransfer={canTransfer}
         customFieldDefs={fieldDefs.map((f) => ({ slug: f.slug, name: f.name, fieldType: f.fieldType, options: f.options }))}
+        attachments={attachmentRows.map((a) => ({
+          id: a.id, fileName: a.fileName, mimeType: a.mimeType, sizeBytes: a.sizeBytes,
+          scanStatus: a.scanStatus, uploaderId: a.uploaderId, createdAt: new Date(a.createdAt).toISOString(),
+        }))}
+        canUploadAttachments={canUploadAttachments}
       />
     </div>
   );

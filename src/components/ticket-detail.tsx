@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,9 +15,19 @@ import { minutesUntil, formatCountdown } from "@/lib/services/sla";
 import { api } from "@/lib/api-client";
 import {
   Send, Lock, CheckCircle2, UserCircle2, Loader2, MessageSquare, Tag as TagIcon, Zap, Sparkles, RefreshCw,
-  AlertTriangle, Star, Pencil, Clock, Users, X, Plus, Quote, PlayCircle, History, ArrowRightLeft,
+  AlertTriangle, Star, Pencil, Clock, Users, X, Plus, Quote, PlayCircle, History, ArrowRightLeft, Paperclip, Trash2,
 } from "lucide-react";
 import type { Ticket, Message, TicketEvent, Customer, Macro, CannedReply } from "@/lib/db/schema";
+
+export type AttachmentItem = {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  scanStatus: "pending" | "clean" | "infected" | "rejected" | "failed";
+  uploaderId: string | null;
+  createdAt: string | Date;
+};
 
 type Props = {
   ticket: Ticket;
@@ -36,6 +46,9 @@ type Props = {
   canTransfer?: boolean;
   /** Phase 1b: field definitions for rendering stored custom field values. */
   customFieldDefs?: { slug: string; name: string; fieldType: string; options: Array<{ value: string; label?: string } | string> }[];
+  /** Phase 1c: attachments (feature-flagged; omitted when off). */
+  attachments?: AttachmentItem[];
+  canUploadAttachments?: boolean;
 };
 
 type TimelineItem =
@@ -77,7 +90,7 @@ function formatCustomFieldValue(
   }
 }
 
-export function TicketDetail({ ticket, customer, messages, events, followers, agents, teams, departments = [], departmentName, macros, cannedReplies, liveSla, currentUser, canTransfer = false, customFieldDefs = [] }: Props) {
+export function TicketDetail({ ticket, customer, messages, events, followers, agents, teams, departments = [], departmentName, macros, cannedReplies, liveSla, currentUser, canTransfer = false, customFieldDefs = [], attachments = [], canUploadAttachments = false }: Props) {
   const router = useRouter();
   const [reply, setReply] = useState("");
   const [internal, setInternal] = useState(false);
@@ -318,6 +331,9 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
             </div>
           </CardContent>
         </Card>
+
+        {/* Phase 1c: attachments */}
+        <AttachmentPanel ticketId={ticket.id} initial={attachments} canUpload={canUploadAttachments} />
       </div>
 
       {/* Sidebar */}
@@ -562,5 +578,117 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
         </Card>
       </div>
     </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Phase 1c: attachments                                                      */
+/* -------------------------------------------------------------------------- */
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+const SCAN_BADGE: Record<string, { label: string; className: string }> = {
+  pending: { label: "Scanning", className: "bg-amber-100 text-amber-700" },
+  clean: { label: "Clean", className: "bg-emerald-100 text-emerald-700" },
+  infected: { label: "Blocked", className: "bg-rose-100 text-rose-700" },
+  rejected: { label: "Rejected", className: "bg-rose-100 text-rose-700" },
+  failed: { label: "Scan failed", className: "bg-slate-200 text-slate-700" },
+};
+
+function AttachmentPanel({ ticketId, initial, canUpload }: { ticketId: string; initial: AttachmentItem[]; canUpload: boolean }) {
+  const router = useRouter();
+  const [items, setItems] = useState<AttachmentItem[]>(initial);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  async function upload(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    setUploading(true);
+    setError("");
+    try {
+      for (const file of Array.from(files)) {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch(`/api/tickets/${ticketId}/attachments`, { method: "POST", body: fd });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          setError(data?.error ?? "Upload failed");
+        } else if (data?.attachment) {
+          setItems((prev) => [data.attachment, ...prev]);
+        }
+      }
+      if (inputRef.current) inputRef.current.value = "";
+      router.refresh();
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function remove(id: string) {
+    if (!confirm("Remove this attachment? The record is kept for audit.")) return;
+    try {
+      await api(`/api/attachments/${id}`, { method: "DELETE" });
+      setItems((prev) => prev.filter((a) => a.id !== id));
+      router.refresh();
+    } catch (e: any) {
+      setError(e?.message ?? "Delete failed");
+    }
+  }
+
+  return (
+    <Card>
+      <CardContent className="space-y-3 p-5">
+        <div className="flex items-center justify-between gap-3">
+          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <Paperclip className="h-3.5 w-3.5" /> Attachments ({items.length})
+          </p>
+          {canUpload && (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-slate-50">
+              {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+              Attach file
+              <input ref={inputRef} type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} disabled={uploading} />
+            </label>
+          )}
+        </div>
+        {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+        {items.length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            No files attached.{canUpload ? " Files are virus-scanned before anyone can download them." : ""}
+          </p>
+        ) : (
+          <ul className="divide-y rounded-lg border">
+            {items.map((a) => {
+              const badge = SCAN_BADGE[a.scanStatus] ?? SCAN_BADGE.pending;
+              const downloadable = a.scanStatus === "clean";
+              return (
+                <li key={a.id} className="flex items-center gap-3 px-3 py-2">
+                  <Paperclip className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    {downloadable ? (
+                      <a href={`/api/attachments/${a.id}`} className="block truncate text-sm font-medium hover:underline">{a.fileName}</a>
+                    ) : (
+                      <span className="block truncate text-sm font-medium">{a.fileName}</span>
+                    )}
+                    <p className="text-[11px] text-muted-foreground">{formatBytes(a.sizeBytes)} · {formatRelative(new Date(a.createdAt))}</p>
+                  </div>
+                  <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", badge.className)}>{badge.label}</span>
+                  {downloadable && <a href={`/api/attachments/${a.id}`} className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-slate-100 hover:text-foreground" title="Download"><CheckCircle2 className="h-4 w-4" /></a>}
+                  {canUpload && (
+                    <button onClick={() => remove(a.id)} className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-rose-50 hover:text-rose-600" title="Remove">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }

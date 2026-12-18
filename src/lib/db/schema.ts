@@ -345,6 +345,29 @@ export const slaAlerts = pgTable("sla_alerts", {
   index("sla_alerts_tenant_idx").on(t.tenantId),
 ]);
 
+// --------------------------- Attachments (Phase 1c) ------------------------
+export const attachments = pgTable("attachments", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "cascade" }).notNull(),
+  messageId: uuid("message_id").references(() => messages.id, { onDelete: "set null" }),
+  uploaderId: uuid("uploader_id").references(() => users.id, { onDelete: "set null" }),
+  fileName: varchar("file_name", { length: 255 }).notNull(),
+  mimeType: varchar("mime_type", { length: 150 }).notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  sha256: varchar("sha256", { length: 64 }).notNull(),
+  storageKey: varchar("storage_key", { length: 500 }).notNull(),
+  scanStatus: varchar("scan_status", { length: 20 }).$type<"pending" | "clean" | "infected" | "rejected" | "failed">().default("pending").notNull(),
+  scanDetail: varchar("scan_detail", { length: 500 }),
+  scannedAt: timestamp("scanned_at", { withTimezone: true }),
+  isDeleted: boolean("is_deleted").default(false).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("attachments_ticket_idx").on(t.ticketId),
+  index("attachments_tenant_idx").on(t.tenantId),
+  uniqueIndex("attachments_storage_key_idx").on(t.storageKey),
+]);
+
 // --------------------------- Tags ----------------------------------------
 export const tags = pgTable("tags", {
   id: uuid("id").defaultRandom().primaryKey(),

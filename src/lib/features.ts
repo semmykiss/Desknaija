@@ -10,7 +10,7 @@
  * path stays intact so a flag can be switched off per tenant as a rollback.
  */
 
-export type FeatureFlag = "rbacV2" | "slaMonitor" | "customFields";
+export type FeatureFlag = "rbacV2" | "slaMonitor" | "customFields" | "attachments";
 
 export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: string }> = {
   rbacV2: {
@@ -24,6 +24,10 @@ export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: stri
   customFields: {
     env: "FEATURE_CUSTOM_FIELDS",
     description: "Editable ticket types and custom fields on tickets (Phase 1b)",
+  },
+  attachments: {
+    env: "FEATURE_ATTACHMENTS",
+    description: "File attachments on tickets with virus scanning (Phase 1c)",
   },
 };
 

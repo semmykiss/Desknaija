@@ -21,12 +21,15 @@ export class Client {
   private cookieHeader() {
     return [...this.cookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
   }
-  async raw(path: string, opts: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) {
+  async raw(path: string, opts: { method?: string; body?: unknown; formData?: FormData; headers?: Record<string, string> } = {}) {
     const headers: Record<string, string> = { ...(opts.headers ?? {}) };
     const cookie = this.cookieHeader();
     if (cookie) headers.cookie = cookie;
     let body: BodyInit | undefined;
-    if (opts.body !== undefined) {
+    if (opts.formData !== undefined) {
+      // Let fetch set the multipart boundary itself.
+      body = opts.formData;
+    } else if (opts.body !== undefined) {
       headers["content-type"] = "application/json";
       body = JSON.stringify(opts.body);
     }
@@ -55,6 +58,11 @@ export class Client {
   }
   del(path: string) {
     return this.raw(path, { method: "DELETE" });
+  }
+  upload(path: string, fileName: string, data: string | ArrayBuffer, mimeType = "text/plain") {
+    const fd = new FormData();
+    fd.append("file", new Blob([data], { type: mimeType }), fileName);
+    return this.raw(path, { method: "POST", formData: fd });
   }
   async login(email: string, password: string) {
     const csrf = await this.get("/api/auth/csrf");
