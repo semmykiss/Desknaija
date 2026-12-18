@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ import { api } from "@/lib/api-client";
 import {
   Send, Lock, CheckCircle2, UserCircle2, Loader2, MessageSquare, Tag as TagIcon, Zap, Sparkles, RefreshCw,
   AlertTriangle, Star, Pencil, Clock, Users, X, Plus, Quote, PlayCircle, History, ArrowRightLeft, Paperclip, Trash2,
+  ArrowUpRight, GitMerge,
 } from "lucide-react";
 import type { Ticket, Message, TicketEvent, Customer, Macro, CannedReply } from "@/lib/db/schema";
 
@@ -49,6 +51,12 @@ type Props = {
   /** Phase 1c: attachments (feature-flagged; omitted when off). */
   attachments?: AttachmentItem[];
   canUploadAttachments?: boolean;
+  /** Phase 1d: ticket links (merge / parent-child), feature-flagged. */
+  linksEnabled?: boolean;
+  canMerge?: boolean;
+  parentTicket?: { id: string; number: number; subject: string; status: string } | null;
+  mergedInto?: { id: string; number: number; subject: string; status: string } | null;
+  childTickets?: Array<{ id: string; number: number; subject: string; status: string; priority: string }>;
 };
 
 type TimelineItem =
@@ -90,7 +98,7 @@ function formatCustomFieldValue(
   }
 }
 
-export function TicketDetail({ ticket, customer, messages, events, followers, agents, teams, departments = [], departmentName, macros, cannedReplies, liveSla, currentUser, canTransfer = false, customFieldDefs = [], attachments = [], canUploadAttachments = false }: Props) {
+export function TicketDetail({ ticket, customer, messages, events, followers, agents, teams, departments = [], departmentName, macros, cannedReplies, liveSla, currentUser, canTransfer = false, customFieldDefs = [], attachments = [], canUploadAttachments = false, linksEnabled = false, canMerge = false, parentTicket = null, mergedInto = null, childTickets = [] }: Props) {
   const router = useRouter();
   const [reply, setReply] = useState("");
   const [internal, setInternal] = useState(false);
@@ -105,6 +113,10 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
   const [transferReason, setTransferReason] = useState("");
   const [transferBusy, setTransferBusy] = useState(false);
   const [transferMsg, setTransferMsg] = useState("");
+  const [mergeNumber, setMergeNumber] = useState("");
+  const [mergeReason, setMergeReason] = useState("");
+  const [mergeBusy, setMergeBusy] = useState(false);
+  const [mergeMsg, setMergeMsg] = useState("");
 
   const departmentGroups = teams.filter((t) => !t.departmentId || t.departmentId === ticket.departmentId);
   const destinationGroups = teams.filter((t) => t.departmentId === transferDept);
@@ -128,6 +140,32 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
       setTransferMsg(e.message ?? "Transfer failed");
     } finally {
       setTransferBusy(false);
+    }
+  }
+
+  async function mergeDuplicate() {
+    const num = Number(mergeNumber);
+    if (!mergeNumber.trim() || !Number.isFinite(num) || num <= 0) {
+      setMergeMsg("Enter the duplicate's ticket number.");
+      return;
+    }
+    if (!confirm(`Merge ticket #${num} INTO #${ticket.number}? The duplicate will be closed and its history moved here. This cannot be undone.`)) return;
+    setMergeBusy(true);
+    setMergeMsg("");
+    setError("");
+    try {
+      await api(`/api/tickets/${ticket.id}/merge`, {
+        method: "POST",
+        body: { duplicateNumber: num, reason: mergeReason || null },
+      });
+      setMergeNumber("");
+      setMergeReason("");
+      setMergeMsg("Tickets merged.");
+      router.refresh();
+    } catch (e: any) {
+      setMergeMsg(e.message ?? "Merge failed");
+    } finally {
+      setMergeBusy(false);
     }
   }
 
@@ -225,8 +263,25 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
               {departmentName ? ` · ${departmentName}` : ""}
               {ticket.category ? ` · ${ticket.category}` : ""}
             </p>
+            {linksEnabled && parentTicket && (
+              <p className="mt-2 text-sm">
+                <Link href={`/dashboard/tickets/${parentTicket.id}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                  <ArrowUpRight className="h-3.5 w-3.5" /> Parent: {ticketNumber(parentTicket.number)} — {parentTicket.subject}
+                </Link>
+              </p>
+            )}
           </CardContent>
         </Card>
+
+        {linksEnabled && mergedInto && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
+            This ticket was merged into{" "}
+            <Link href={`/dashboard/tickets/${mergedInto.id}`} className="font-medium underline">
+              {ticketNumber(mergedInto.number)} — {mergedInto.subject}
+            </Link>
+            . Its history lives there.
+          </div>
+        )}
 
         <div className="space-y-3">
           {timeline.map((item) => {
@@ -477,6 +532,64 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
               <Button size="sm" variant="outline" onClick={transfer} disabled={transferBusy || !transferDept}>
                 {transferBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRightLeft className="h-3.5 w-3.5" />} Transfer
               </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Phase 1d: related tickets + merge */}
+        {linksEnabled && (parentTicket || childTickets.length > 0 || canMerge) && (
+          <Card>
+            <CardContent className="space-y-3 p-5">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <GitMerge className="h-3.5 w-3.5" /> Related tickets
+              </p>
+              {parentTicket && (
+                <div className="rounded-md bg-slate-50 px-3 py-2 text-sm">
+                  <p className="text-[11px] text-muted-foreground">Parent</p>
+                  <Link href={`/dashboard/tickets/${parentTicket.id}`} className="font-medium hover:underline">
+                    {ticketNumber(parentTicket.number)} — {parentTicket.subject}
+                  </Link>
+                </div>
+              )}
+              {childTickets.length > 0 && (
+                <div>
+                  <p className="mb-1 text-[11px] text-muted-foreground">Children ({childTickets.length})</p>
+                  <ul className="space-y-1">
+                    {childTickets.map((c) => (
+                      <li key={c.id}>
+                        <Link href={`/dashboard/tickets/${c.id}`} className="block truncate rounded-md bg-slate-50 px-3 py-2 text-sm hover:bg-slate-100">
+                          {ticketNumber(c.number)} — {c.subject}
+                          <span className="ml-1 text-[11px] text-muted-foreground">({c.status})</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {canMerge && (
+                <div className="space-y-2 border-t pt-3">
+                  <p className="text-[11px] text-muted-foreground">
+                    Merge a duplicate <strong>into</strong> this ticket. The duplicate is closed and its history moves here.
+                  </p>
+                  <input
+                    value={mergeNumber}
+                    onChange={(e) => setMergeNumber(e.target.value)}
+                    inputMode="numeric"
+                    placeholder="Duplicate ticket #"
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  />
+                  <input
+                    value={mergeReason}
+                    onChange={(e) => setMergeReason(e.target.value)}
+                    placeholder="Reason (optional)"
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  />
+                  {mergeMsg && <p className="text-xs text-muted-foreground">{mergeMsg}</p>}
+                  <Button size="sm" variant="outline" onClick={mergeDuplicate} disabled={mergeBusy || !mergeNumber.trim()}>
+                    {mergeBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GitMerge className="h-3.5 w-3.5" />} Merge duplicate
+                  </Button>
+                </div>
+              )}
             </CardContent>
           </Card>
         )}

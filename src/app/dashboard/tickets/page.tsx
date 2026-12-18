@@ -3,14 +3,15 @@ import { requirePermission } from "@/lib/authz/actor";
 import { hasPermission } from "@/lib/authz/policy";
 import { visibleTicketSql } from "@/lib/authz/scope";
 import { db } from "@/lib/db";
-import { tickets, teams, tags, savedViews } from "@/lib/db/schema";
+import { tickets, teams, tags, savedViews, departments } from "@/lib/db/schema";
 import { and, eq, desc, isNull, sql } from "drizzle-orm";
-import { listTickets, listAgents } from "@/lib/services/tickets";
+import { listTickets, listAgents, resolveQueueFilters } from "@/lib/services/tickets";
 import { listResources } from "@/lib/services/resources";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { TicketList } from "@/components/ticket-list";
 import { SavedViews } from "@/components/saved-views";
+import { SharedQueues } from "@/components/shared-queues";
 import { PageHeader } from "@/components/page-header";
 import { cn, QUEUE_LABELS, PRIORITY_LABELS, CHANNEL_LABELS, TICKET_TYPE_LABELS } from "@/lib/utils";
 import { Plus, Inbox, Search, X } from "lucide-react";
@@ -29,23 +30,37 @@ export default async function TicketsPage({
   const tenantId = actor.tenantId;
 
   const queue = sp.queue ?? (sp.status && sp.status !== "all" ? sp.status : "all");
+
+  // Phase 1e: a shared queue provides base filters; explicit params override.
+  const queueId = sp.queueId ?? null;
+  const queueFilters = queueId ? await resolveQueueFilters(actor, queueId) : null;
+  const merged: Record<string, string> = { ...(queueFilters ?? {}) };
+  for (const [k, v] of Object.entries({
+    priority: sp.priority, channel: sp.channel, type: sp.type,
+    assigneeId: sp.assigneeId, tag: sp.tag, sort: sp.sort,
+  })) {
+    if (v && v !== "all") merged[k] = v;
+  }
+
   const filters = {
     queue,
-    priority: sp.priority ?? "all",
-    channel: sp.channel ?? "all",
-    type: sp.type ?? "all",
-    assigneeId: sp.assigneeId ?? "all",
-    tag: sp.tag ?? "all",
+    priority: merged.priority ?? "all",
+    channel: merged.channel ?? "all",
+    type: merged.type ?? "all",
+    assigneeId: merged.assigneeId ?? "all",
+    tag: merged.tag ?? "all",
+    departmentId: merged.departmentId ?? "all",
     search: sp.search ?? "",
-    sort: sp.sort ?? "updated",
+    sort: merged.sort ?? "updated",
   };
 
-  const [rows, agentRows, teamRows, tagRows, viewRows, queueCounts] = await Promise.all([
+  const [rows, agentRows, teamRows, tagRows, viewRows, sharedQueueRows, queueCounts] = await Promise.all([
     listTickets(tenantId, { ...filters, userId: actor.userId }, actor),
     listAgents(tenantId),
     db.select({ id: teams.id, name: teams.name }).from(teams).where(eq(teams.tenantId, tenantId)),
     listResources("tags", actor).then((rows) => rows.map((t: any) => ({ id: t.id as string, name: t.name as string, color: t.color as string }))),
     db.select().from(savedViews).where(and(eq(savedViews.tenantId, tenantId), eq(savedViews.userId, actor.userId))).orderBy(desc(savedViews.createdAt)),
+    listResources("queues", actor).then((rows) => rows as any[]),
     db
       .select({
         all: sql<number>`count(*)::int`,
@@ -68,6 +83,11 @@ export default async function TicketsPage({
     if (v && v !== "all" && !(k === "sort" && v === "updated")) currentFilters[k] = v;
   }
   const hasActiveFilters = Object.keys(currentFilters).some((k) => k !== "queue") || (queue !== "all");
+
+  const deptRows = await db
+    .select({ id: departments.id, name: departments.name })
+    .from(departments)
+    .where(and(eq(departments.tenantId, tenantId), eq(departments.isActive, true)));
 
   const queueCount = (q: string): number | undefined => {
     if (!queueCounts) return undefined;
@@ -126,6 +146,15 @@ export default async function TicketsPage({
               })}
             </div>
           </div>
+          <SharedQueues
+            queues={sharedQueueRows.map((q: any) => ({
+              id: q.id, name: q.name, description: q.description ?? null,
+              departmentId: q.departmentId ?? null, filters: q.filters ?? {}, isActive: q.isActive,
+            }))}
+            departments={deptRows}
+            currentFilters={currentFilters}
+            activeQueueId={queueId}
+          />
           <SavedViews views={viewRows.map((v) => ({ id: v.id, name: v.name, filters: v.filters }))} currentFilters={currentFilters} />
         </aside>
 
@@ -134,6 +163,7 @@ export default async function TicketsPage({
           <Card className="shadow-sm">
             <form method="GET" action="/dashboard/tickets" className="flex flex-wrap items-end gap-2 p-4">
               <input type="hidden" name="queue" value={queue} />
+              {queueId && <input type="hidden" name="queueId" value={queueId} />}
               <div className="relative min-w-[14rem] flex-1">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <input

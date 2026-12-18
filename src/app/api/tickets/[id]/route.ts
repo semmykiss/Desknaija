@@ -24,6 +24,8 @@ const patchSchema = z.object({
   subject: z.string().min(2).max(300).optional(),
   /** Phase 1b: custom field values keyed by field slug (merged with existing). */
   customFields: z.record(z.unknown()).optional(),
+  /** Phase 1d: link/unlink a parent ticket (ticketLinks flag). */
+  parentTicketId: z.string().uuid().nullable().optional(),
 });
 
 async function isDepartmentMember(userId: string, departmentId: string): Promise<boolean> {
@@ -48,7 +50,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   const data = await getTicket(guard.actor.tenantId, id, guard.actor);
   if (!data) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
-  return NextResponse.json({ ticket: data.ticket, customer: data.customer });
+  return NextResponse.json({ ticket: data.ticket, customer: data.customer, messages: data.messages, events: data.events });
 }
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -115,13 +117,25 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       if (changes.customFields !== undefined) changes.customFields = result.values;
     }
 
+    // Phase 1d: parent linking is handled separately (cycle-safe, audited).
+    const { parentTicketId, ...rest } = changes as TicketChanges & { parentTicketId?: string | null };
     const updated = await updateTicket({
       tenantId: actor.tenantId,
       ticketId: id,
       actorId: actor.userId,
       actorName: actor.name,
-      changes,
+      changes: rest,
     });
+
+    if (parentTicketId !== undefined) {
+      if (!isFeatureEnabled("ticketLinks", tenantRow?.settings)) {
+        return NextResponse.json({ error: "Ticket links are disabled for this workspace" }, { status: 404 });
+      }
+      const { setParentTicket } = await import("@/lib/services/ticket-links");
+      const linked = await setParentTicket(actor, id, parentTicketId);
+      return NextResponse.json({ ticket: linked });
+    }
+
     return NextResponse.json({ ticket: updated });
   } catch (e) {
     if (e instanceof ServiceError) return errorResponse(e);

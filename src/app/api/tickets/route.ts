@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { guardPermission, readJson, errorResponse, forbidden } from "@/lib/authz/http";
 import { coveredDepartments } from "@/lib/authz/policy";
-import { createTicket, listTickets } from "@/lib/services/tickets";
+import { createTicket, listTickets, resolveQueueFilters } from "@/lib/services/tickets";
 import { getDefaultDepartment } from "@/lib/services/rbac";
 import { activeTenantUser } from "@/lib/authz/tickets";
 import { validateTicketFields } from "@/lib/services/ticket-fields";
@@ -34,18 +34,26 @@ export async function GET(req: Request) {
   if (!guard.ok) return guard.response;
   const actor = guard.actor;
   const sp = new URL(req.url).searchParams;
+
+  // Phase 1e: a shared queue provides base filters; explicit params override.
+  const queueId = sp.get("queueId");
+  const queueFilters = queueId ? await resolveQueueFilters(actor, queueId) : null;
+  if (queueId && !queueFilters) return NextResponse.json({ error: "Queue not found" }, { status: 404 });
+
+  const param = (key: string) => sp.get(key) ?? undefined;
   const tickets = await listTickets(
     actor.tenantId,
     {
-      queue: sp.get("queue") ?? undefined,
-      status: sp.get("status") ?? undefined,
-      priority: sp.get("priority") ?? undefined,
-      channel: sp.get("channel") ?? undefined,
-      type: sp.get("type") ?? undefined,
-      tag: sp.get("tag") ?? undefined,
-      assigneeId: sp.get("assigneeId") ?? undefined,
-      search: sp.get("search") ?? sp.get("q") ?? undefined,
-      sort: sp.get("sort") ?? undefined,
+      queue: param("queue") ?? undefined,
+      status: param("status") ?? queueFilters?.status ?? undefined,
+      priority: param("priority") ?? queueFilters?.priority ?? undefined,
+      channel: param("channel") ?? queueFilters?.channel ?? undefined,
+      type: param("type") ?? queueFilters?.type ?? undefined,
+      tag: param("tag") ?? queueFilters?.tag ?? undefined,
+      assigneeId: param("assigneeId") ?? queueFilters?.assigneeId ?? undefined,
+      departmentId: param("departmentId") ?? queueFilters?.departmentId ?? undefined,
+      search: param("search") ?? param("q") ?? undefined,
+      sort: param("sort") ?? queueFilters?.sort ?? undefined,
       limit: Math.min(300, Math.max(1, Number(sp.get("limit") ?? 300) || 300)),
     },
     actor

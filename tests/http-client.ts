@@ -64,9 +64,11 @@ export class Client {
     fd.append("file", new Blob([data], { type: mimeType }), fileName);
     return this.raw(path, { method: "POST", formData: fd });
   }
-  async login(email: string, password: string) {
+  async login(email: string, password: string, totpCode?: string) {
     const csrf = await this.get("/api/auth/csrf");
-    const form = new URLSearchParams({ csrfToken: csrf.body.csrfToken, email, password });
+    const fields: Record<string, string> = { csrfToken: csrf.body.csrfToken, email, password };
+    if (totpCode) fields.totpCode = totpCode;
+    const form = new URLSearchParams(fields);
     const res = await fetch(this.base + "/api/auth/callback/credentials", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", cookie: this.cookieHeader() },

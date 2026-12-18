@@ -4,12 +4,22 @@ import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { verifyPassword } from "./password";
+import { verifyTotp } from "./totp";
+import { entraIdEnabled, entraIdProvider } from "./entra";
 import { z } from "zod";
 
 const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
+  /** Phase 1f: required at login when the user has TOTP MFA enabled. */
+  totpCode: z.string().optional(),
 });
+
+/** Whether TOTP MFA is switched on for this deployment (env gate). */
+export function totpMfaEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  const v = (env.FEATURE_TOTP_MFA ?? "").trim().toLowerCase();
+  return v === "1" || v === "true" || v === "on" || v === "yes";
+}
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt", maxAge: 30 * 24 * 60 * 60 },
@@ -20,11 +30,12 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        totpCode: { label: "Authentication code", type: "text" },
       },
       async authorize(credentials) {
         const parsed = loginSchema.safeParse(credentials);
         if (!parsed.success) return null;
-        const { email, password } = parsed.data;
+        const { email, password, totpCode } = parsed.data;
 
         const [user] = await db
           .select()
@@ -33,6 +44,11 @@ export const authOptions: NextAuthOptions = {
           .limit(1);
 
         if (!user || !user.isActive || !(await verifyPassword(password, user.passwordHash))) return null;
+
+        // Phase 1f: enforce TOTP when enrolled (and the feature is on).
+        if (user.mfaEnabledAt && totpMfaEnabled() && !verifyTotp(user.mfaSecret, totpCode ?? "")) {
+          return null;
+        }
 
         return {
           id: user.id,
@@ -43,9 +59,25 @@ export const authOptions: NextAuthOptions = {
         };
       },
     }),
+    // Phase 1f: Microsoft Entra ID (only registered when configured).
+    ...(entraIdEnabled() ? [entraIdProvider()] : []),
   ],
   callbacks: {
+    /**
+     * Entra ID access policy: only existing, active DeskNaija users whose
+     * email matches an Entra account may sign in. No auto-provisioning.
+     */
+    async signIn({ user, account }) {
+      if (account?.provider !== "entra-id") return true;
+      const email = (user?.email ?? "").toLowerCase();
+      if (!email) return "/login?error=SSOAccessDenied";
+      const [appUser] = await db.select({ id: users.id, isActive: users.isActive }).from(users).where(eq(users.email, email)).limit(1);
+      if (!appUser || !appUser.isActive) return "/login?error=SSOAccessDenied";
+      return true;
+    },
     async jwt({ token, user }) {
+      // The Entra profile callback already maps the identity onto the app
+      // user (id/tenantId/role), so both providers land here identically.
       if (user) {
         token.id = user.id;
         token.tenantId = user.tenantId;

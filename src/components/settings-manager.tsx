@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
+import { MfaSecurityCard } from "@/components/mfa-security-card";
 import { Building2, UserCircle2, Tags, Mail, Plus, Trash2, Loader2, Save, Check, Timer, ChevronRight } from "lucide-react";
 
 type Tag = { id: string; name: string; color: string };
@@ -34,7 +35,7 @@ const KIND_LABELS: Record<string, string> = {
 };
 
 export function SettingsManager({
-  isAdmin, tenant, profile, tags, emailLog, sla, slaMonitorEnabled,
+  isAdmin, tenant, profile, tags, emailLog, sla, slaMonitorEnabled, mfaFeatureEnabled, mfaEnabled,
 }: {
   isAdmin: boolean;
   tenant: { name: string; slug: string; plan: string; portal: { welcome?: string; supportEmail?: string } };
@@ -43,6 +44,8 @@ export function SettingsManager({
   emailLog: LogItem[];
   sla?: { warningsEnabled: boolean; atRiskPercent: number; escalateToManagers: boolean };
   slaMonitorEnabled?: boolean;
+  mfaFeatureEnabled?: boolean;
+  mfaEnabled?: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<string>("profile");
@@ -188,6 +191,7 @@ export function SettingsManager({
 
       {tab === "profile" && (
         <div className="grid gap-6 lg:grid-cols-3">
+          {mfaFeatureEnabled && <MfaSecurityCard initialEnabled={Boolean(mfaEnabled)} featureEnabled />}
           <Card className="lg:col-span-2">
             <CardHeader>
               <CardTitle>My profile</CardTitle>

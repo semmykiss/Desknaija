@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,6 +62,31 @@ export function NewTicketForm({
   const [fields, setFields] = useState<FieldDef[]>([]);
   const [fieldValues, setFieldValues] = useState<Record<string, unknown>>({});
   const [fieldsEnabled, setFieldsEnabled] = useState(false);
+
+  // Phase 1d: duplicate pre-check (debounced).
+  const [duplicates, setDuplicates] = useState<Array<{ id: string; number: number; subject: string; score: number }>>([]);
+  const duplicateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (duplicateTimer.current) clearTimeout(duplicateTimer.current);
+    const subject = form.subject.trim();
+    if (subject.length < 8) {
+      setDuplicates([]);
+      return;
+    }
+    duplicateTimer.current = setTimeout(() => {
+      const params = new URLSearchParams({ subject });
+      if (form.body.trim()) params.set("body", form.body.trim().slice(0, 500));
+      if (form.customerId) params.set("customerId", form.customerId);
+      if (form.departmentId) params.set("departmentId", form.departmentId);
+      fetch(`/api/tickets/check-duplicates?${params.toString()}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => setDuplicates(data?.duplicates ?? []))
+        .catch(() => setDuplicates([]));
+    }, 400);
+    return () => {
+      if (duplicateTimer.current) clearTimeout(duplicateTimer.current);
+    };
+  }, [form.subject, form.body, form.customerId, form.departmentId]);
 
   useEffect(() => {
     if (!form.departmentId) return;
@@ -294,6 +319,23 @@ export function NewTicketForm({
               <Label htmlFor="body">Description</Label>
               <Textarea id="body" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} placeholder="Describe the issue in detail…" rows={6} required />
             </div>
+
+            {duplicates.length > 0 && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-4" role="status">
+                <p className="text-sm font-medium text-amber-800">Possible duplicates — consider replying to an existing ticket instead:</p>
+                <ul className="mt-2 space-y-1">
+                  {duplicates.map((d) => (
+                    <li key={d.id}>
+                      <Link href={`/dashboard/tickets/${d.id}`} className="text-sm text-amber-900 underline hover:no-underline">
+                        #{d.number} — {d.subject}
+                      </Link>{" "}
+                      <span className="text-xs text-amber-700">({Math.round(d.score * 100)}% match)</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {error && <p className="text-sm text-destructive">{error}</p>}
             <div className="flex items-center justify-between gap-2">
               <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Zap className="h-3.5 w-3.5 text-amber-500" /> Automation runs on create</p>

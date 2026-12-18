@@ -12,6 +12,7 @@ import {
   departments,
   ticketTypes,
   customFields,
+  queues,
   type CustomFieldType,
 } from "@/lib/db/schema";
 import { and, eq, ne } from "drizzle-orm";
@@ -165,6 +166,19 @@ export const RESOURCES: Record<string, ResourceDef> = {
     scoped: true,
     groupScoped: false,
   },
+  queues: {
+    table: queues,
+    label: "Queue",
+    viewPermission: "ticket.view",
+    managePermission: "ticket.view",
+    fields: ["name", "description", "filters", "isActive", "departmentId", "groupId", "position"],
+    booleans: ["isActive"],
+    numbers: ["position"],
+    required: ["name"],
+    hasUpdatedAt: true,
+    scoped: true,
+    groupScoped: true,
+  },
 };
 
 export type ResourceName = keyof typeof RESOURCES;
@@ -310,6 +324,10 @@ export async function createResource(
       data.active ??= true;
     }
     if (resource === "canned-replies") data.createdBy = actor.userId;
+    if (resource === "queues") {
+      data.createdBy = actor.userId;
+      data.filters ??= {};
+    }
     if (resource === "macros") {
       data.createdBy = actor.userId;
       data.actions ??= [];

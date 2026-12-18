@@ -49,6 +49,9 @@ export const users = pgTable("users", {
   avatarUrl: text("avatar_url"),
   emailVerified: timestamp("email_verified", { withTimezone: true }),
   twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
+  /** Phase 1f: TOTP MFA (base32 secret; enforced once mfaEnabledAt is set). */
+  mfaSecret: varchar("mfa_secret", { length: 64 }),
+  mfaEnabledAt: timestamp("mfa_enabled_at", { withTimezone: true }),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   /** Phase 0: deactivation replaces hard delete. Inactive users cannot sign in. */
   isActive: boolean("is_active").default(true).notNull(),
@@ -278,6 +281,12 @@ export const tickets = pgTable("tickets", {
   /** Phase 0: owning department (always set by services) + optional group (mirrors team_id). */
   departmentId: uuid("department_id").references(() => departments.id, { onDelete: "restrict" }),
   groupId: uuid("group_id").references(() => teams.id, { onDelete: "set null" }),
+  /** Phase 1d: child→parent link and merge target (set on duplicates after merge). */
+  parentTicketId: uuid("parent_ticket_id").references((): any => tickets.id, { onDelete: "set null" }),
+  mergedIntoId: uuid("merged_into_id").references((): any => tickets.id, { onDelete: "set null" }),
+  mergedAt: timestamp("merged_at", { withTimezone: true }),
+  /** Phase 1g: the catalogue service this ticket was filed for. */
+  serviceId: uuid("service_id").references((): any => services.id, { onDelete: "set null" }),
   slaPolicyId: uuid("sla_policy_id").references(() => slaPolicies.id, { onDelete: "set null" }),
   firstResponseAt: timestamp("first_response_at", { withTimezone: true }),
   firstResponseDueAt: timestamp("first_response_due_at", { withTimezone: true }),
@@ -543,6 +552,55 @@ export const savedViews = pgTable("saved_views", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("saved_views_tenant_idx").on(t.tenantId)]);
 
+// --------------------------- Service catalogue (Phase 1g) ------------------
+export const services = pgTable("services", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 150 }).notNull(),
+  slug: varchar("slug", { length: 150 }).notNull(),
+  description: varchar("description", { length: 1000 }),
+  /** null = offered workspace-wide; otherwise scoped to the department. */
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "restrict" }),
+  isActive: boolean("is_active").default(true).notNull(),
+  position: integer("position").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("services_tenant_idx").on(t.tenantId),
+  uniqueIndex("services_tenant_slug_idx").on(t.tenantId, t.slug),
+]);
+
+export const kbCategories = pgTable("kb_categories", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 120 }).notNull(),
+  slug: varchar("slug", { length: 120 }).notNull(),
+  position: integer("position").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("kb_categories_tenant_idx").on(t.tenantId),
+  uniqueIndex("kb_categories_tenant_slug_idx").on(t.tenantId, t.slug),
+]);
+
+// --------------------------- Shared queues (Phase 1e) ----------------------
+export const queues = pgTable("queues", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 150 }).notNull(),
+  description: varchar("description", { length: 300 }),
+  /** null = tenant-wide queue; otherwise scoped to the department. */
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "restrict" }),
+  groupId: uuid("group_id").references(() => teams.id, { onDelete: "set null" }),
+  /** Ticket list filter keys: status, priority, type, tag, assigneeId, channel, sort. */
+  filters: jsonb("filters").$type<Record<string, string>>().default({}).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  position: integer("position").default(0).notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("queues_tenant_idx").on(t.tenantId)]);
+
 // --------------------------- Knowledge Base ------------------------------
 export const kbArticles = pgTable("kb_articles", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -550,7 +608,10 @@ export const kbArticles = pgTable("kb_articles", {
   title: varchar("title", { length: 300 }).notNull(),
   slug: varchar("slug", { length: 300 }).notNull(),
   body: text("body").notNull(),
+  /** Legacy free-text category (kept for display compatibility). */
   category: varchar("category", { length: 200 }),
+  /** Phase 1g: structured category reference. */
+  categoryId: uuid("category_id").references(() => kbCategories.id, { onDelete: "set null" }),
   published: boolean("published").default(false).notNull(),
   viewCount: integer("view_count").default(0).notNull(),
   authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),

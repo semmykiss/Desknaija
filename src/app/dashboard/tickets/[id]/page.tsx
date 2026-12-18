@@ -6,15 +6,17 @@ import { listResources } from "@/lib/services/resources";
 import { listGroups, listDepartments } from "@/lib/services/rbac";
 import { listActiveCustomFields } from "@/lib/services/ticket-fields";
 import { listTicketAttachments } from "@/lib/services/attachments";
+import { listChildTickets } from "@/lib/services/ticket-links";
 import { isFeatureEnabled } from "@/lib/features";
 import { canAccessTicket, coveredDepartments, hasTenantScope } from "@/lib/authz/policy";
 import type { PermissionCode } from "@/lib/authz/permissions";
+import { authorizeTicket } from "@/lib/authz/tickets";
 import { TicketDetail } from "@/components/ticket-detail";
 import { ArrowLeft } from "lucide-react";
 import { ticketNumber } from "@/lib/utils";
 import { db } from "@/lib/db";
-import { tenants } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { tenants, tickets } from "@/lib/db/schema";
+import { and, eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +29,9 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const [tenantRow] = await db.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, actor.tenantId)).limit(1);
   const fieldsEnabled = isFeatureEnabled("customFields", tenantRow?.settings);
   const attachmentsEnabled = isFeatureEnabled("attachments", tenantRow?.settings);
+  const linksEnabled = isFeatureEnabled("ticketLinks", tenantRow?.settings);
 
-  const [agentRows, allGroups, allDepartments, macroRows, cannedRows, fieldDefs, attachmentRows] = await Promise.all([
+  const [agentRows, allGroups, allDepartments, macroRows, cannedRows, fieldDefs, attachmentRows, childRows] = await Promise.all([
     listAgents(actor.tenantId),
     listGroups(actor.tenantId),
     listDepartments(actor.tenantId),
@@ -36,6 +39,27 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
     listResources("canned-replies", actor),
     fieldsEnabled ? listActiveCustomFields(actor.tenantId, data.ticket.departmentId) : Promise.resolve([]),
     attachmentsEnabled ? listTicketAttachments(actor.tenantId, data.ticket.id) : Promise.resolve([]),
+    linksEnabled ? listChildTickets(actor, actor.tenantId, data.ticket.id) : Promise.resolve([]),
+  ]);
+
+  // Resolve parent / merge-target summaries, but only if the actor can see them.
+  async function linkedSummary(ticketId: string | null) {
+    if (!ticketId || !linksEnabled) return null;
+    try {
+      await authorizeTicket(actor, ticketId, "ticket.view");
+    } catch {
+      return null;
+    }
+    const [row] = await db
+      .select({ id: tickets.id, number: tickets.number, subject: tickets.subject, status: tickets.status })
+      .from(tickets)
+      .where(and(eq(tickets.id, ticketId), eq(tickets.tenantId, actor.tenantId)))
+      .limit(1);
+    return row ?? null;
+  }
+  const [parentTicket, mergedInto] = await Promise.all([
+    linkedSummary(data.ticket.parentTicketId),
+    linkedSummary(data.ticket.mergedIntoId),
   ]);
 
   // Only offer groups/departments that exist and are active; transfer targets are
@@ -60,6 +84,9 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
     (["ticket.reply", "ticket.note", "ticket.update"] as PermissionCode[]).some((p) =>
       canAccessTicket(actor, data.ticket, data.departmentRestricted === true, p)
     );
+
+  const canMerge = linksEnabled &&
+    canAccessTicket(actor, data.ticket, data.departmentRestricted === true, "ticket.merge");
 
   return (
     <div className="space-y-4">
@@ -90,6 +117,11 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
           scanStatus: a.scanStatus, uploaderId: a.uploaderId, createdAt: new Date(a.createdAt).toISOString(),
         }))}
         canUploadAttachments={canUploadAttachments}
+        linksEnabled={linksEnabled}
+        canMerge={canMerge}
+        parentTicket={parentTicket}
+        mergedInto={mergedInto}
+        childTickets={childRows}
       />
     </div>
   );

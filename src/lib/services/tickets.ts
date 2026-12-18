@@ -641,6 +641,8 @@ export type TicketFilters = {
   channel?: string;
   tag?: string;
   type?: string;
+  /** Phase 1e: shared queues can scope to a department. */
+  departmentId?: string;
   search?: string;
   sort?: string;
   userId?: string;
@@ -661,13 +663,17 @@ export async function listTickets(tenantId: string, filters: TicketFilters = {},
   if (filters.priority && filters.priority !== "all") conditions.push(eq(tickets.priority, filters.priority as Ticket["priority"]));
   if (filters.channel && filters.channel !== "all") conditions.push(eq(tickets.channel, filters.channel as Ticket["channel"]));
   if (filters.type && filters.type !== "all") conditions.push(eq(tickets.type, filters.type));
+  if (filters.departmentId && filters.departmentId !== "all") conditions.push(eq(tickets.departmentId, filters.departmentId));
   if (filters.tag && filters.tag !== "all") conditions.push(sql`${filters.tag} = any(${tickets.tags})`);
   if (filters.assigneeId && filters.assigneeId !== "all") {
     conditions.push(filters.assigneeId === "unassigned" ? isNull(tickets.assigneeId) : eq(tickets.assigneeId, filters.assigneeId));
   }
   if (filters.search) {
+    const like = `%${filters.search}%`;
     conditions.push(
-      sql`(${tickets.subject} ilike ${`%${filters.search}%`} or ${tickets.number}::text ilike ${`%${filters.search}%`} or exists (select 1 from customers c where c.id = ${tickets.customerId} and c.name ilike ${`%${filters.search}%`}))`
+      sql`(${tickets.subject} ilike ${like} or ${tickets.number}::text ilike ${like}
+        or exists (select 1 from customers c where c.id = ${tickets.customerId} and (c.name ilike ${like} or c.email ilike ${like}))
+        or exists (select 1 from messages m where m.ticket_id = ${tickets.id} and m.body ilike ${like}))`
     );
   }
 
@@ -710,6 +716,32 @@ export async function listTickets(tenantId: string, filters: TicketFilters = {},
   if (queue === "at_risk") mapped = mapped.filter((r) => r.liveSla === "at_risk");
   if (queue === "breached") mapped = mapped.filter((r) => r.liveSla === "breached");
   return mapped;
+}
+
+const QUEUE_FILTER_KEYS = ["status", "priority", "type", "tag", "assigneeId", "channel", "sort"] as const;
+
+/**
+ * Resolve a shared queue's filter set for an actor (Phase 1e). Returns null
+ * when the queue does not exist, is inactive, or is outside the actor's
+ * visibility. Only known filter keys are returned.
+ */
+export async function resolveQueueFilters(
+  actor: Actor,
+  queueId: string
+): Promise<Record<string, string> | null> {
+  const { listResources } = await import("./resources");
+  const rows = await listResources("queues", actor);
+  const q = (rows as any[]).find((r) => r.id === queueId && r.isActive !== false);
+  if (!q) return null;
+  const raw = (q.filters as Record<string, unknown>) ?? {};
+  const out: Record<string, string> = {};
+  for (const key of QUEUE_FILTER_KEYS) {
+    const v = raw[key];
+    if (typeof v === "string" && v && v !== "all") out[key] = v;
+  }
+  // A department-scoped queue also scopes the tickets it shows.
+  if (q.departmentId) out.departmentId = q.departmentId;
+  return out;
 }
 
 export async function getTicket(tenantId: string, ticketId: string, actor?: Actor) {

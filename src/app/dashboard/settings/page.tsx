@@ -5,6 +5,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { getSettings } from "@/lib/settings";
 import { hasPermission, hasTenantScope } from "@/lib/authz/policy";
 import { isFeatureEnabled } from "@/lib/features";
+import { totpMfaEnabled } from "@/lib/auth/options";
 import { SettingsManager } from "@/components/settings-manager";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,8 @@ export default async function SettingsPage() {
       tenant={{ name: tenant?.name ?? "", slug: tenant?.slug ?? "", plan: tenant?.plan ?? "free", portal: settings.portal ?? {} }}
       sla={settings.sla}
       slaMonitorEnabled={isFeatureEnabled("slaMonitor", tenant?.settings)}
+      mfaFeatureEnabled={totpMfaEnabled()}
+      mfaEnabled={Boolean(me?.mfaEnabledAt)}
       profile={{ name: me?.name ?? "", email: me?.email ?? "", title: me?.title ?? "", role: me?.role ?? actor.legacyRole }}
       tags={tagRows.map((t) => ({ id: t.id, name: t.name, color: t.color }))}
       emailLog={logRows.map((l) => ({
