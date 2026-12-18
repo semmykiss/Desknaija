@@ -13,6 +13,7 @@
 - **Enterprise RBAC (Phase 0)** - tenant > department > group hierarchy, permission catalogue bundled into roles, per-assignment scopes (`own` / `group` / `department` / `tenant`), restricted departments, scoped SLA/canned/automation configuration, logged department transfers, append-only audit log, deactivate-instead-of-delete. See [docs/phase-0-rbac.md](docs/phase-0-rbac.md)
 - **Enterprise foundations (Phase 1)** - SLA at-risk warnings + breach escalation, editable ticket types & custom fields, attachments with virus scanning, ticket merge / parent-child / duplicate detection, shared queues, service catalogue & KB categories, login auditing, cross-tenant isolation test matrix. See [docs/phase-1-foundations.md](docs/phase-1-foundations.md)
 - **Microsoft 365 email channel (Phase 2a)** - connect a shared mailbox with Microsoft Graph: inbound delta sync into threaded tickets, outbound replies from the same mailbox, encrypted credentials, webhook validation, subscription renewal cron. See [docs/phase-2-channels.md](docs/phase-2-channels.md)
+- **Signed outbound webhooks (Phase 2b)** - per-tenant webhook endpoints with HMAC-SHA256 signatures, encrypted signing secrets, SSRF guard, a delivery ledger and exponential-backoff retries driven by `/api/cron/webhooks`. See [docs/phase-2-channels.md](docs/phase-2-channels.md)
 - **Ticketing engine** — create, list, filter, detail, status & priority, assignment, public replies vs internal notes, tags
 - **SLA engine** — first-response & resolution targets, Nigerian business-hours aware (Mon–Fri, 09:00–18:00 WAT), on-track / at-risk / breached / met, multi-policy precedence (group > department > tenant), warnings & escalations
 - **Customer portal** — no-login ticket submission (with service catalogue), help-article browsing, CSAT
@@ -30,7 +31,7 @@
 | 1 | Ticketing core | ✅ |
 | 2 | Live chat (widget, realtime inbox, visitor tracking) | ✅ |
 | 1-F | Enterprise foundations uplift (RBAC hardening, SLA monitor, taxonomy, attachments, links, queues, SSO/MFA, catalogue) — [docs/phase-1-foundations.md](docs/phase-1-foundations.md) | ✅ |
-| 2-F | Channels & M365 uplift (Graph email channel first; webhooks, REST API, WhatsApp, Teams, SCIM, workflow builder, import/export next) — [docs/phase-2-channels.md](docs/phase-2-channels.md) | In progress |
+| 2-F | Channels & M365 uplift (2a Graph email + 2b signed webhooks done; REST API, WhatsApp, Teams, SCIM, workflow builder, import/export next) — [docs/phase-2-channels.md](docs/phase-2-channels.md) | In progress |
 | 3 | Call center (Twilio softphone, IVR, recording) | Planned |
 | 4 | WhatsApp, USSD/SMS, AI copilot, payments | Planned |
 | 5 | Hardening, NDPA compliance, pilot | Planned |

@@ -16,7 +16,8 @@ export type FeatureFlag =
   | "customFields"
   | "attachments"
   | "ticketLinks"
-  | "emailGraph";
+  | "emailGraph"
+  | "webhooks";
 
 export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: string }> = {
   rbacV2: {
@@ -42,6 +43,10 @@ export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: stri
   emailGraph: {
     env: "FEATURE_EMAIL_GRAPH",
     description: "Microsoft Graph email channel — inbound ticket ingestion and outbound delivery (Phase 2a)",
+  },
+  webhooks: {
+    env: "FEATURE_WEBHOOKS",
+    description: "Signed outbound webhooks with a delivery ledger and retries (Phase 2b)",
   },
 };
 

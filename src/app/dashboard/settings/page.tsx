@@ -8,6 +8,7 @@ import { isFeatureEnabled } from "@/lib/features";
 import { totpMfaEnabled } from "@/lib/auth/options";
 import { encryptionConfigured } from "@/lib/crypto/secrets";
 import { listChannelConnections } from "@/lib/services/channels";
+import { listWebhooks } from "@/lib/services/webhooks";
 import { SettingsManager } from "@/components/settings-manager";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +40,14 @@ export default async function SettingsPage() {
       : [];
   const canManageChannels = hasPermission(actor, "channel.manage") && hasTenantScope(actor, "channel.manage");
 
+  // Phase 2b: same pattern for outbound webhooks.
+  const webhooksEnabled = isFeatureEnabled("webhooks", tenant?.settings);
+  const webhooks =
+    webhooksEnabled && hasPermission(actor, "webhook.view")
+      ? await listWebhooks(actor).catch(() => [])
+      : [];
+  const canManageWebhooks = hasPermission(actor, "webhook.manage") && hasTenantScope(actor, "webhook.manage");
+
   return (
     <SettingsManager
       isAdmin={canManageSettings}
@@ -57,6 +66,9 @@ export default async function SettingsPage() {
       channels={channels}
       canManageChannels={canManageChannels}
       encryptionReady={encryptionConfigured()}
+      webhooksEnabled={webhooksEnabled}
+      webhooks={webhooks}
+      canManageWebhooks={canManageWebhooks}
     />
   );
 }

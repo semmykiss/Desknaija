@@ -26,6 +26,9 @@ export const PERMISSIONS = {
   "channel.view": { category: "channels", description: "View connected email/WhatsApp/Teams channels and their sync state" },
   "channel.manage": { category: "channels", description: "Connect, configure, sync and disconnect channels" },
 
+  "webhook.view": { category: "webhooks", description: "View outbound webhooks and their delivery history" },
+  "webhook.manage": { category: "webhooks", description: "Create, configure, rotate and disable outbound webhooks" },
+
   "customer.view": { category: "customers", description: "View customer records" },
   "report.view": { category: "reports", description: "View analytics and reports" },
   "audit.view": { category: "audit", description: "View the audit log" },
@@ -87,7 +90,7 @@ export const ROLE_DEFS = {
     permissions: [
       "ticket.view", "ticket.create", "ticket.reply", "ticket.note", "ticket.update", "ticket.assign", "ticket.close", "ticket.transfer",
       "chat.view", "chat.reply", "chat.manage",
-      "channel.view",
+      "channel.view", "webhook.view",
       "customer.view", "report.view",
       "kb.view", "kb.manage", "canned.view", "canned.manage", "macro.view", "macro.manage",
       "sla.view", "sla.manage", "automation.view", "automation.manage",
@@ -127,7 +130,7 @@ export const ROLE_DEFS = {
     description: "Read-only access to tickets, reports, configuration and the audit trail.",
     permissions: [
       "ticket.view", "chat.view", "customer.view", "report.view", "audit.view",
-      "channel.view",
+      "channel.view", "webhook.view",
       "kb.view", "canned.view", "macro.view", "sla.view", "automation.view",
       "department.view", "group.view", "user.view", "role.view", "settings.view",
     ] as PermissionCode[],

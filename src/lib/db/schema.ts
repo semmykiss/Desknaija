@@ -720,6 +720,50 @@ export const emailLog = pgTable("email_log", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("email_log_tenant_idx").on(t.tenantId)]);
 
+// --------------------------- Outbound webhooks (Phase 2b) ----------------
+// Soft-disabled (`status = disabled`), never hard-deleted, so the delivery
+// ledger below stays auditable. `secret` is AES-256-GCM encrypted.
+export const webhooks = pgTable("webhooks", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 150 }).notNull(),
+  url: varchar("url", { length: 2000 }).notNull(),
+  description: varchar("description", { length: 500 }),
+  events: jsonb("events").$type<string[]>().default([]).notNull(),
+  secret: text("secret").notNull(),
+  status: varchar("status", { length: 20 }).default("active").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("webhooks_tenant_idx").on(t.tenantId),
+  index("webhooks_tenant_status_idx").on(t.tenantId, t.status),
+]);
+
+export const webhookDeliveries = pgTable("webhook_deliveries", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  webhookId: uuid("webhook_id").references(() => webhooks.id, { onDelete: "cascade" }).notNull(),
+  eventId: uuid("event_id").notNull(),
+  eventType: varchar("event_type", { length: 80 }).notNull(),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+  status: varchar("status", { length: 20 }).default("pending").notNull(),
+  attempts: integer("attempts").default(0).notNull(),
+  maxAttempts: integer("max_attempts").default(6).notNull(),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).defaultNow().notNull(),
+  responseStatus: integer("response_status"),
+  responseBody: text("response_body"),
+  error: text("error"),
+  durationMs: integer("duration_ms"),
+  deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("webhook_deliveries_tenant_idx").on(t.tenantId, t.createdAt),
+  index("webhook_deliveries_webhook_idx").on(t.webhookId, t.createdAt),
+  index("webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt),
+]);
+
 export type Tenant = typeof tenants.$inferSelect;
 export type NewTenant = typeof tenants.$inferInsert;
 export type User = typeof users.$inferSelect;

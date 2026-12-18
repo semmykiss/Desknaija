@@ -42,7 +42,7 @@ roadmap phase). See [docs/phase-0-rbac.md](phase-0-rbac.md) and
 | Two‑factor authentication (TOTP MFA, optional) | ✅ 1‑F | 2FA | 2FA | 2FA |
 | Single sign‑on (Entra ID / OIDC) | ✅ 1‑F (Entra OIDC; SAML later) | SSO | SSO | SSO |
 | Time tracking for agents | ❌ | Time tracking | — | — |
-| Webhooks / marketplace apps | ❌ | Webhooks, marketplace | Webhooks, marketplace | Marketplace |
+| Webhooks / marketplace apps | ✅ 2‑F (webhooks; no marketplace) | Webhooks, marketplace | Webhooks, marketplace | Marketplace |
 | Custom fields / field values + editable ticket types | ✅ 1‑F | Custom fields | Custom fields | Custom fields |
 | Shared queues (department‑scoped saved views) | ✅ 1‑F | Views | Views | Views |
 | Service catalogue (portal‑facing, tickets tagged by service) | ✅ 1‑F | — | — | — |
@@ -57,7 +57,7 @@ roadmap phase). See [docs/phase-0-rbac.md](phase-0-rbac.md) and
 | 1 — Ticketing core | SLA, automations, canned replies, macros, KB, agents/teams/invites, portal tracking/replies/CSAT, inbound email, settings, analytics | ✅ |
 | 2 — Live chat (widget, realtime inbox, visitor tracking) | Live chat, visitor tracking, chat inbox | ✅ |
 | 1‑F — Enterprise foundations uplift | SLA monitor (warnings/escalation), ticket types + custom fields, attachments + AV, merge/parent‑child/duplicates, shared queues, Entra SSO + TOTP MFA, service catalogue + KB categories, login auditing, isolation matrix | ✅ (see [docs/phase-1-foundations.md](phase-1-foundations.md)) |
-| 2‑F — Channels & M365 uplift | Microsoft Graph email channel (encrypted credentials, inbound delta sync, threaded outbound), signed webhooks, REST API, WhatsApp Cloud API, Teams, SCIM, workflow builder, import/export | In progress (2a ✅) |
+| 2‑F — Channels & M365 uplift | Microsoft Graph email channel (encrypted credentials, inbound delta sync, threaded outbound), signed webhooks, REST API, WhatsApp Cloud API, Teams, SCIM, workflow builder, import/export | In progress (2a ✅, 2b ✅) |
 | 3 — Call center (Twilio softphone, IVR, recording) | Call center, softphone, IVR, call recording | Planned |
 | 4 — WhatsApp, USSD/SMS, AI copilot, payments | WhatsApp/USSD/SMS channels, AI copilot, payment methods | Planned |
 | 5 — Hardening, NDPA compliance, pilot | Signed webhooks, time tracking, rate limiting, SAML, compliance | Planned |
@@ -69,7 +69,7 @@ Still intentionally out of scope and tracked in the roadmap:
 - **Agent time tracking**.
 - **Real inbound email provider** — superseded by the Microsoft Graph mailbox channel (2a); non-Microsoft inbound providers remain roadmap.
 - **Call center** (Phase 3) and **WhatsApp / USSD / SMS** (Phase 4).
-- **Webhooks / marketplace**.
+- **Webhook marketplace / app directory** (outbound webhooks shipped in 2b; no third-party app marketplace).
 - **SAML** (Entra OIDC shipped in 1‑F; SAML stays a later identity item).
 - **Entra role/group mapping** (app roles → RBAC roles, SCIM groups → app groups) — deferred identity workstream, as agreed in Phase 0.
 
