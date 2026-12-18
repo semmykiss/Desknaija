@@ -650,6 +650,8 @@ export type TicketFilters = {
   sort?: string;
   userId?: string;
   limit?: number;
+  /** Phase 2c: offset pagination for the public REST API (additive). */
+  offset?: number;
 };
 
 const PRIORITY_ORDER = sql`case ${tickets.priority} when 'urgent' then 0 when 'high' then 1 when 'medium' then 2 else 3 end`;
@@ -713,7 +715,8 @@ export async function listTickets(tenantId: string, filters: TicketFilters = {},
     .leftJoin(customers, eq(tickets.customerId, customers.id))
     .where(and(...conditions))
     .orderBy(orderBy)
-    .limit(filters.limit ?? 300);
+    .limit(filters.limit ?? 300)
+    .offset(filters.offset ?? 0);
 
   let mapped = rows.map((r) => ({ ...r, liveSla: effectiveSlaStatus(r.ticket) }));
   if (queue === "at_risk") mapped = mapped.filter((r) => r.liveSla === "at_risk");

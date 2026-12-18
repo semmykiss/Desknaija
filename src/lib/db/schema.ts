@@ -764,6 +764,56 @@ export const webhookDeliveries = pgTable("webhook_deliveries", {
   index("webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt),
 ]);
 
+// --------------------------- Public REST API (Phase 2c) ------------------
+// `secretHash` is a SHA-256 hash of the secret half (with the public key id as
+// context); the full key is shown exactly once at creation. Keys are revoked
+// (soft), never hard-deleted, so request history stays attributable.
+export const apiKeys = pgTable("api_keys", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 150 }).notNull(),
+  description: varchar("description", { length: 500 }),
+  keyId: varchar("key_id", { length: 40 }).notNull().unique(),
+  prefix: varchar("prefix", { length: 60 }).notNull(),
+  secretHash: varchar("secret_hash", { length: 128 }).notNull(),
+  scopes: jsonb("scopes").$type<string[]>().default([]).notNull(),
+  rateLimitPerMinute: integer("rate_limit_per_minute").default(60).notNull(),
+  status: varchar("status", { length: 20 }).default("active").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("api_keys_tenant_idx").on(t.tenantId, t.createdAt)]);
+
+export const apiIdempotencyKeys = pgTable("api_idempotency_keys", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  apiKeyId: uuid("api_key_id").references(() => apiKeys.id, { onDelete: "cascade" }).notNull(),
+  idempotencyKey: varchar("idempotency_key", { length: 255 }).notNull(),
+  requestHash: varchar("request_hash", { length: 64 }).notNull(),
+  status: varchar("status", { length: 20 }).default("processing").notNull(),
+  responseStatus: integer("response_status"),
+  responseBody: text("response_body"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, (t) => [
+  uniqueIndex("api_idempotency_keys_unique_idx").on(t.apiKeyId, t.idempotencyKey),
+  index("api_idempotency_keys_expires_idx").on(t.expiresAt),
+]);
+
+export const apiRateLimitWindows = pgTable("api_rate_limit_windows", {
+  apiKeyId: uuid("api_key_id").references(() => apiKeys.id, { onDelete: "cascade" }).notNull(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  count: integer("count").default(0).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.apiKeyId, t.windowStart] }),
+  index("api_rate_limit_windows_window_idx").on(t.windowStart),
+]);
+
 export type Tenant = typeof tenants.$inferSelect;
 export type NewTenant = typeof tenants.$inferInsert;
 export type User = typeof users.$inferSelect;

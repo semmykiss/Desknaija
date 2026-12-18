@@ -9,7 +9,7 @@ feature flag, with additive reversible migrations, tests, and rollback notes.
 |---|---|---|
 | 2a | Microsoft Graph email channel — encrypted credentials, inbound delta sync + threading, outbound delivery, webhook validation, subscriptions + cron | ✅ done |
 | 2b | Signed outbound webhooks + delivery ledger | ✅ done |
-| 2c | Public REST API (scoped API keys, idempotency, rate limits) | planned |
+| 2c | Public REST API (scoped API keys, idempotency, rate limits) | ✅ done |
 | 2d | WhatsApp Cloud API channel | planned |
 | 2e | Microsoft Teams (bot / message extension) | planned |
 | 2f | SCIM 2.0 user/group provisioning | planned |
@@ -329,3 +329,278 @@ Cron schedule (e.g. Vercel Cron or any scheduler):
   templates, no dead-letter alerts or delivery metrics dashboards.
 - `webhook.test` is attempted synchronously inside the HTTP request and can
   wait up to 10 s for an unreachable receiver.
+
+---
+
+## 2c - Public REST API (scoped keys, idempotency, rate limits)
+
+### What changed
+
+- **Migration `0012_phase2_rest_api`** (additive):
+  - `api_keys` - per-tenant keys: `key_id` (lookup id), `prefix` (display
+    `dnk_<keyId>`), `secret_hash`, `scopes` JSONB, `rate_limit_per_minute`,
+    `status`, `expires_at`, `last_used_at`, `revoked_at`, `created_by`.
+  - `api_idempotency_keys` - stored responses keyed by
+    `UNIQUE(api_key_id, idempotency_key)` with request fingerprint, status,
+    response status/body, `completed_at`, `expires_at`.
+  - `api_rate_limit_windows` - per-key fixed-window counters keyed by
+    `(api_key_id, window_start)`, shared across server instances.
+  - RBAC backfill: `apikey.view` (tenant_admin, auditor) and `apikey.manage`
+    (tenant_admin) added to existing system roles.
+- **Key format & storage** (`src/lib/api/keys.ts`):
+  `dnk_<16 hex keyId>_<43 char base64url secret>` (256-bit CSPRNG secret).
+  The public prefix is `dnk_<keyId>`. At rest only
+  `secret_hash = sha256("<keyId>.<secret>")` is stored; verification is
+  constant time (`timingSafeEqual`). The full key is returned **once** by the
+  create response and never listed, logged, audited or returned again.
+  Serialized key metadata omits `secretHash` and the raw `keyId`.
+- **Key lifecycle** (`src/lib/services/api-keys.ts`):
+  - create: `name` 2-150, `description` <= 500 (optional), `scopes` non-empty
+    list of known scopes (deduped, canonical order), `rateLimitPerMinute`
+    1-6000 (default 60), `expiresAt` ISO timestamp in the future (or `null`).
+  - update: rename, re-describe, change scopes/rate limit/expiry (`null`
+    clears expiry); no-op updates keep `updatedAt` and write no audit; revoked
+    keys are immutable (409).
+  - revoke (`DELETE`): soft revoke (`status = revoked`, `revokedAt` set);
+    idempotent (repeat `DELETE` returns 200 with the original `revokedAt`);
+    rows and audit history are never hard-deleted.
+  - missing, malformed and cross-tenant ids all return 404.
+- **Request pipeline** (`src/lib/api/http.ts`, one wrapper per `/api/v1`
+  route), in order:
+  1. **Authentication** from `Authorization: Bearer <key>` or `X-API-Key`.
+     Missing key -> 401 `missing_api_key`; malformed header, unknown key,
+     tampered secret -> 401 `invalid_api_key`; revoked or expired key -> 401
+     `api_key_inactive`; deactivated/removed key owner -> 401
+     `owner_inactive`; all 401s send `WWW-Authenticate: Bearer`. When the
+     tenant's `restApi` flag is off -> 403 `feature_disabled`.
+  2. **Effective actor**: the key creator's actor is resolved **live from the
+     database on every request** and intersected with the key's scopes
+     (`scopedActor`). Role reassignment/revocation, deactivation and
+     restricted-department membership changes therefore take effect
+     immediately; a key can never exceed its scopes or its owner's current
+     RBAC rights (own/group/department/tenant scopes are preserved).
+  3. **Rate limit** (before idempotency, so replays count):
+     `consumeApiRateLimit` increments the key's counter for the current
+     one-minute UTC window in Postgres. Every authenticated response carries
+     `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`;
+     exceeding the limit returns 429 `rate_limit_exceeded` with
+     `Retry-After` (whole seconds, >= 1). Old windows are pruned
+     opportunistically after 10 minutes. `last_used_at` is touched at most
+     every 15 seconds.
+  4. **Body cap**: JSON bodies are capped at 256 KiB (checked on
+     `Content-Length` and after reading); larger -> 413 `payload_too_large`.
+  5. **Idempotency** (mutating methods only; see below).
+  6. **Handler** with passing `rawBody` for strict zod parsing
+     (`parseApiJsonObject`, `parseApiInput`).
+  Every response carries `X-Request-Id` and `Cache-Control: no-store`. One
+  structured JSON log line per request (`msg: "public_api_request"`, request
+  id, method, path, status, duration, key/tenant ids, outcome) is written to
+  `console.info` / `warn` / `error`; unhandled errors log a stack trace and
+  return 500 `internal_error` without leaking details.
+- **Response shapes**:
+  - success: `{ "data": ... }`; lists add
+    `"pagination": { "limit", "offset", "hasMore" }`;
+  - errors: `{ "error": { "code": "...", "message": "..." } }`;
+  - codes: `missing_api_key`, `invalid_api_key`, `api_key_inactive`,
+    `owner_inactive`, `feature_disabled`, `insufficient_scope`, `not_found`,
+    `validation_error`, `invalid_json`, `invalid_idempotency_key`,
+    `idempotency_key_reused`, `idempotency_in_progress`, `bad_request`,
+    `forbidden`, `conflict`, `payload_too_large`, `rate_limit_exceeded`,
+    `internal_error`.
+- **Shared staff ticket logic** (`src/lib/services/staff-tickets.ts`):
+  `createStaffTicket`, `updateStaffTicket`, `addStaffTicketMessage` are now
+  used by both the dashboard routes and `/api/v1`, so validation, restricted
+  departments, custom fields, automations, notifications, webhooks and audit
+  cannot drift between surfaces. `listTickets` gained additive `offset`
+  support.
+
+### Endpoints
+
+| Method & path | Required scope | Notes |
+|---|---|---|
+| `GET /api/v1/me` | any valid key | Returns `{ key, owner: { id, name, email }, tenantId, effectivePermissions }` (no secret/hash). |
+| `GET /api/v1/tickets` | `ticket.view` | Filters: `status`, `priority`, `type`, `channel` (incl. `api`), `tag`, `assigneeId`, `departmentId`, `q`; `sort` = `newest` / `oldest` / `priority` / `due` / `updated` (default order); `limit` 1-100 (default 25), `offset` 0-100000. Unknown or invalid query params -> 400 `validation_error`. Fetches `limit + 1` to compute `hasMore`. Serializes ticket summaries only (no tokens/metadata/source). |
+| `POST /api/v1/tickets` | `ticket.create` | Strict body: `subject` 2-300, `body` 1-20000, optional `priority`, `type`, `category`, `customerId`, `departmentId`, `groupId`, `assigneeId`, `tags` (<= 20), `customFields`, `serviceId`. Server forces `channel: "api"` and `source: "rest-api"`. 201 `{ data: ticket }`. |
+| `GET /api/v1/tickets/[id]` | `ticket.view` | `{ data: { ticket, customer, messages, events, followers } }` with explicit projections (no `portalToken`, `csatToken`, `metadata`, `source`). Invisible, missing, non-UUID or cross-tenant tickets are 404 `not_found`. Restricted departments require active membership. |
+| `PATCH /api/v1/tickets/[id]` | per field (see below) | Strict body; at least one field. 200 `{ data: ticket }`. |
+| `POST /api/v1/tickets/[id]/messages` | `ticket.reply` (public) / `ticket.note` (internal) | Strict body `{ body (1-20000), internal? }`; `internal` defaults to `false`. Public replies email the customer when an email is on file; internal notes are never emailed. 201 `{ data: message }`. |
+
+**PATCH scope mapping** (the key must hold **every** scope required by the
+fields present; nothing is applied if any required scope is missing, and the
+key owner's live RBAC permission is also enforced by the shared service):
+
+| Field | Required API scope |
+|---|---|
+| `subject`, `priority`, `type`, `category`, `tags`, `customFields` | `ticket.update` |
+| `status: "pending"` or `"open"` on an active ticket | `ticket.update` |
+| `status: "resolved"` or `"closed"` | `ticket.close` |
+| `status: "open"` / `"pending"` on a resolved/closed ticket (reopen) | `ticket.close` |
+| `assigneeId`, `groupId` | `ticket.assign` |
+
+### Scope catalogue
+
+| Scope | Allows |
+|---|---|
+| `ticket.view` | List tickets, read ticket detail, messages and timeline |
+| `ticket.create` | Create tickets |
+| `ticket.update` | Change subject, priority, pause/resume (`pending`/`open`), type, category, tags, custom fields |
+| `ticket.assign` | Set or clear assignee or group |
+| `ticket.close` | Resolve, close or reopen tickets |
+| `ticket.reply` | Post public replies (emails the customer when possible) |
+| `ticket.note` | Post internal notes |
+| `ticket.transfer` | Reserved in the catalogue for the department transfer endpoint (not exposed yet) |
+
+### Idempotency
+
+- Applies to `POST`, `PATCH`, `PUT`, `DELETE`; `GET` ignores the header.
+- Header `Idempotency-Key`: 8-255 visible ASCII characters (`\x21-\x7e`);
+  invalid -> 400 `invalid_idempotency_key`.
+- Identity is `(API key, Idempotency-Key)` with a request fingerprint over
+  `METHOD`, `path + query` and the **raw body**. Different API keys may reuse
+  the same value independently.
+- First request claims a `processing` row; a completed response (any status
+  below 500, including 4xx validation/authz errors) is stored for **24 hours**
+  and replayed with the original status/body plus `Idempotent-Replayed: true`.
+- Same key with a different request -> 409 `idempotency_key_reused` (the
+  original record is untouched and still replays). Concurrent in-flight
+  request -> 409 `idempotency_in_progress` with `Retry-After: 1`.
+- 5xx responses release the claim so clients can retry safely.
+- Replays still consume rate-limit quota.
+
+### Rate limiting
+
+- Per-key, fixed one-minute window aligned to UTC minutes, stored in Postgres
+  so every app instance sees the same count.
+- Default 60 requests/minute; configurable 1-6000 per key at
+  create/update time. `X-RateLimit-*` headers are returned on every
+  authenticated response (including errors/replays); 429 responses include
+  `Retry-After`.
+- Limits are independent per key; one key exhausting its quota does not affect
+  other keys.
+
+### Key management API & RBAC
+
+Routes mirror the webhook management surface and are **tenant-scoped**:
+the actor needs `apikey.view` (GET) or `apikey.manage` (POST/PATCH/DELETE) **at
+tenant scope**. `tenant_admin` has both, `auditor` is view-only,
+`department_manager` and `agent` have neither, and a department-scoped custom
+role with `apikey.*` is still refused (403).
+
+| Route | Permission | Response |
+|---|---|---|
+| `GET /api/manage/api-keys` | `apikey.view` | 200 `{ rows }` newest first |
+| `POST /api/manage/api-keys` | `apikey.manage` | 201 `{ row, key }` - `key` shown only here |
+| `GET /api/manage/api-keys/[id]` | `apikey.view` | 200 `{ row }` |
+| `PATCH /api/manage/api-keys/[id]` | `apikey.manage` | 200 `{ row }`; 409 if revoked |
+| `DELETE /api/manage/api-keys/[id]` | `apikey.manage` | 200 `{ row }` soft revoke; idempotent |
+
+- `restApi` flag off: create/update are refused (403); list/get/revoke still
+  work so existing keys can be inspected and withdrawn during an incident.
+- Audit actions: `api_key.created`, `api_key.updated` (field names only),
+  `api_key.revoked` (name + prefix). Secrets and hashes are never audited.
+- **UI**: Settings -> **API keys** tab (shown when the workspace flag is on
+  and the viewer has tenant-scope `apikey.view`): list keys with prefix,
+  scopes, rate limit, expiry, last-used, status; create form (name,
+  description, scope checkboxes, rate limit, optional expiry); one-time
+  full-key reveal with copy; revoke with confirmation. Editing an existing
+  key's scopes/limit/expiry is API-only for now (no edit form).
+
+### Configuration
+
+```dotenv
+# FEATURE_REST_API="1"   # env force-enable for every tenant (overrides settings.features.restApi)
+```
+
+Feature flag `restApi` (`settings.features.restApi`): default **off** for
+existing workspaces, enabled for new signups and the demo seed. Turn it off to
+disable `/api/v1` for every key in a workspace without deleting key records.
+
+Example:
+
+```bash
+curl -s http://localhost:3000/api/v1/tickets \
+  -H "Authorization: Bearer $DESKNAIJA_API_KEY"
+
+curl -s -X POST http://localhost:3000/api/v1/tickets \
+  -H "Authorization: Bearer $DESKNAIJA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: ticket-2026-0001" \
+  -d '{"subject":"Payment failed on checkout","body":"Customer was charged twice.","priority":"high"}'
+```
+
+### Tests
+
+- `tests/api-keys.test.ts` (14 unit tests): key generation format/uniqueness,
+  parsing/rejection matrix, hash + constant-time verification; scope
+  normalisation, `scopedActor` intersection and immutability, `assertApiScopes`;
+  Idempotency-Key validation and fingerprint; fixed-window rate limit math and
+  headers.
+- `tests/rest-api-http.test.ts` (12 live-server scenarios, `RBAC_E2E=1`):
+  - auth failures (missing/malformed/unknown/tampered/expired/revoked/
+    deactivated-owner) with structured errors, `WWW-Authenticate`,
+    `X-Request-Id`, `Cache-Control`; `/api/v1/me` with bearer and `X-API-Key`;
+  - management RBAC (agent/manager 403, auditor read-only, tenant-scope
+    requirement, validation errors, secrets absent from list/detail/audit);
+  - scope capping and granular PATCH/message scopes (mixed payload refused;
+    reopen needs `ticket.close`);
+  - pagination/filtering/sorting/search, non-overlapping pages, detail
+    projection and token redaction;
+  - strict validation, malformed JSON, oversized 413 body cap;
+  - idempotent POST/PATCH replay, 409 on payload reuse, per-key scoping,
+    stored 4xx replays, invalid keys, GET ignoring the header;
+  - per-key rate limits, headers, 429 + `Retry-After`, replays consuming
+    quota, other keys unaffected;
+  - key update/expiry/soft-revoke lifecycle and audit trail;
+  - live RBAC cascade: role revocation strips key permissions, owner
+    deactivation -> `owner_inactive`, re-grant + reactivation restores;
+  - tenant isolation (tickets, messages, key management);
+  - `restApi` kill switch with key records still manageable and clean
+    re-enable behaviour.
+- Full suite after 2c: **254 tests across 21 files passed** (unit + opt-in
+  HTTP suites), `npx tsc --noEmit` and `npm run build` clean.
+
+### Migration & rollback
+
+- Apply: `npm run migrate -- up` (snapshot written to `backups/`). Applied
+  locally as `0012_phase2_rest_api`.
+- Roll back: `npm run migrate -- down 1` - drops `api_rate_limit_windows`,
+  `api_idempotency_keys`, `api_keys` and removes the two permission codes and
+  their grants; no existing table is touched.
+- Feature rollback: set `FEATURE_REST_API=0` or
+  `PATCH /api/settings { features: { restApi: false } }`; `/api/v1` returns
+  403 `feature_disabled` and create/update are refused, while existing key
+  records remain listed and revocable. Re-enabling restores existing active
+  keys (previously revoked/expired keys stay dead).
+
+### Not done yet (Phase 2c)
+
+- **No write endpoints beyond tickets/messages**: no ticket transfer (the
+  `ticket.transfer` scope is reserved), merge, attachments/upload, customers,
+  contacts, agents, groups, departments, SLAs, KB or analytics via `/api/v1`.
+- **No OAuth2 client-credentials flow / app installations**: API keys are
+  tenant-level, created by a user and bound to that user's live RBAC; there
+  are no per-integration apps, key rotation with dual-secret overlap, key
+  ownership transfer, or per-key IP allowlists/audit of individual key use.
+- **Idempotency**: only completed responses < 500 are stored; 5xx is not
+  persisted; there is no manual purge or admin view of idempotency records
+  (expired rows are pruned opportunistically). `in_progress` rows are only
+  released on completion or 5xx; a crashed process leaves the row until the
+  24h TTL expires (clients get 409 `idempotency_in_progress` meanwhile).
+- **Rate limiting**: fixed-window per key only (no burst smoothing, per
+  endpoint weighting, global tenant/IP limits, or admin override during an
+  incident); windows are pruned opportunistically rather than by cron.
+- **No public API docs UI / OpenAPI 3 specification / SDKs** yet; this
+  document is the reference.
+- **List endpoint**: single `sort` field, no cursor pagination (offset capped
+  at 100,000), no field selection/expansion, no `updatedSince` sync cursor and
+  no bulk operations.
+- **Settings UI**: editing existing keys (scopes/rate limit/expiry/description)
+  is API-only; list is not paginated; no usage chart or last-request log view
+  per key.
+- **HTTP hardening**: no CORS configuration (the API is server-to-server),
+  no request timeout at the route layer, no ETag/conditional requests; replay
+  and 429 logs are structured console lines only (no metrics/tracing sink yet).
+- **Key hashing** is a fast SHA-256 of a 256-bit random secret (not
+  password-style stretching); this is appropriate for high-entropy keys but
+  would not protect low-entropy keys.
+

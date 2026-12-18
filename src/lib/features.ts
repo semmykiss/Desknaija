@@ -17,7 +17,8 @@ export type FeatureFlag =
   | "attachments"
   | "ticketLinks"
   | "emailGraph"
-  | "webhooks";
+  | "webhooks"
+  | "restApi";
 
 export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: string }> = {
   rbacV2: {
@@ -47,6 +48,10 @@ export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: stri
   webhooks: {
     env: "FEATURE_WEBHOOKS",
     description: "Signed outbound webhooks with a delivery ledger and retries (Phase 2b)",
+  },
+  restApi: {
+    env: "FEATURE_REST_API",
+    description: "Public REST API with scoped API keys, idempotency and rate limits (Phase 2c)",
   },
 };
 

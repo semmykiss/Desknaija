@@ -13,7 +13,8 @@ import { cn, formatRelative } from "@/lib/utils";
 import { MfaSecurityCard } from "@/components/mfa-security-card";
 import { ChannelsManager, type ChannelRow } from "@/components/channels-manager";
 import { WebhooksManager, type WebhookRow } from "@/components/webhooks-manager";
-import { Building2, UserCircle2, Tags, Mail, Inbox, Plus, Trash2, Loader2, Save, Check, Timer, ChevronRight, Webhook } from "lucide-react";
+import { ApiKeysManager, type ApiKeyRow } from "@/components/api-keys-manager";
+import { Building2, UserCircle2, Tags, Mail, Inbox, Plus, Trash2, Loader2, Save, Check, Timer, ChevronRight, Webhook, KeyRound } from "lucide-react";
 
 type Tag = { id: string; name: string; color: string };
 type LogItem = { id: string; to: string; subject: string; body: string; kind: string; status: string; error: string | null; createdAt: string };
@@ -23,6 +24,7 @@ const TABS = [
   { id: "workspace", label: "Workspace", icon: Building2, admin: true },
   { id: "channels", label: "Channels", icon: Inbox, admin: true },
   { id: "webhooks", label: "Webhooks", icon: Webhook, admin: true },
+  { id: "api-keys", label: "API keys", icon: KeyRound, admin: true },
   { id: "tags", label: "Tags", icon: Tags, admin: true },
   { id: "email", label: "Email outbox", icon: Mail, admin: true },
 ] as const;
@@ -42,6 +44,7 @@ export function SettingsManager({
   isAdmin, tenant, profile, tags, emailLog, sla, slaMonitorEnabled, mfaFeatureEnabled, mfaEnabled,
   channelsEnabled = false, channels = [], canManageChannels = false, encryptionReady = false,
   webhooksEnabled = false, webhooks = [], canManageWebhooks = false,
+  restApiEnabled = false, apiKeys = [], canManageApiKeys = false,
 }: {
   isAdmin: boolean;
   tenant: { name: string; slug: string; plan: string; portal: { welcome?: string; supportEmail?: string } };
@@ -59,6 +62,9 @@ export function SettingsManager({
   webhooksEnabled?: boolean;
   webhooks?: WebhookRow[];
   canManageWebhooks?: boolean;
+  restApiEnabled?: boolean;
+  apiKeys?: ApiKeyRow[];
+  canManageApiKeys?: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<string>("profile");
@@ -66,7 +72,8 @@ export function SettingsManager({
     (t) =>
       (!("admin" in t && t.admin) || isAdmin) &&
       (t.id !== "channels" || channelsEnabled) &&
-      (t.id !== "webhooks" || webhooksEnabled)
+      (t.id !== "webhooks" || webhooksEnabled) &&
+      (t.id !== "api-keys" || restApiEnabled)
   );
 
   // Workspace
@@ -412,6 +419,10 @@ export function SettingsManager({
 
       {tab === "webhooks" && isAdmin && webhooksEnabled && (
         <WebhooksManager webhooks={webhooks} canManage={canManageWebhooks} encryptionReady={encryptionReady} />
+      )}
+
+      {tab === "api-keys" && isAdmin && restApiEnabled && (
+        <ApiKeysManager apiKeys={apiKeys} canManage={canManageApiKeys} />
       )}
 
       {tab === "email" && isAdmin && (

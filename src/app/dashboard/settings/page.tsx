@@ -9,6 +9,7 @@ import { totpMfaEnabled } from "@/lib/auth/options";
 import { encryptionConfigured } from "@/lib/crypto/secrets";
 import { listChannelConnections } from "@/lib/services/channels";
 import { listWebhooks } from "@/lib/services/webhooks";
+import { listApiKeys } from "@/lib/services/api-keys";
 import { SettingsManager } from "@/components/settings-manager";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +49,14 @@ export default async function SettingsPage() {
       : [];
   const canManageWebhooks = hasPermission(actor, "webhook.manage") && hasTenantScope(actor, "webhook.manage");
 
+  // Phase 2c: same pattern for public REST API keys.
+  const restApiEnabled = isFeatureEnabled("restApi", tenant?.settings);
+  const apiKeys =
+    restApiEnabled && hasPermission(actor, "apikey.view")
+      ? await listApiKeys(actor).catch(() => [])
+      : [];
+  const canManageApiKeys = hasPermission(actor, "apikey.manage") && hasTenantScope(actor, "apikey.manage");
+
   return (
     <SettingsManager
       isAdmin={canManageSettings}
@@ -69,6 +78,9 @@ export default async function SettingsPage() {
       webhooksEnabled={webhooksEnabled}
       webhooks={webhooks}
       canManageWebhooks={canManageWebhooks}
+      restApiEnabled={restApiEnabled}
+      apiKeys={apiKeys}
+      canManageApiKeys={canManageApiKeys}
     />
   );
 }

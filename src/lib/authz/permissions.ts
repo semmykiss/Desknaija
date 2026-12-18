@@ -29,6 +29,9 @@ export const PERMISSIONS = {
   "webhook.view": { category: "webhooks", description: "View outbound webhooks and their delivery history" },
   "webhook.manage": { category: "webhooks", description: "Create, configure, rotate and disable outbound webhooks" },
 
+  "apikey.view": { category: "api", description: "View API keys and their metadata (never the secret)" },
+  "apikey.manage": { category: "api", description: "Create, configure and revoke public REST API keys" },
+
   "customer.view": { category: "customers", description: "View customer records" },
   "report.view": { category: "reports", description: "View analytics and reports" },
   "audit.view": { category: "audit", description: "View the audit log" },
@@ -130,7 +133,7 @@ export const ROLE_DEFS = {
     description: "Read-only access to tickets, reports, configuration and the audit trail.",
     permissions: [
       "ticket.view", "chat.view", "customer.view", "report.view", "audit.view",
-      "channel.view", "webhook.view",
+      "channel.view", "webhook.view", "apikey.view",
       "kb.view", "canned.view", "macro.view", "sla.view", "automation.view",
       "department.view", "group.view", "user.view", "role.view", "settings.view",
     ] as PermissionCode[],
