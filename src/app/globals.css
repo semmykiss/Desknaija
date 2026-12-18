@@ -10,8 +10,8 @@
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
 
-    /* App shell canvas — barely-there cool tint so white cards lift off */
-    --bg: 210 40% 98%;
+    /* App shell canvas — pure white. Cards lift via borders + shadows, not tint. */
+    --bg: 0 0% 100%;
     --surface: 0 0% 100%;
 
     /* Sidebar — deep slate-navy, near-black (Stripe / Arc style) */
@@ -24,19 +24,19 @@
     /* Primary — restrained teal, used sparingly on CTAs and selected states */
     --primary: 189 70% 28%;
     --primary-foreground: 0 0% 100%;
-    --primary-glow: 189 70% 35% / 0.12;
+    --primary-glow: 189 70% 35% / 0.10;
     --primary-strong: 189 70% 22%;
 
-    /* Secondary — subtle slate surfaces */
-    --secondary: 214 30% 95%;
+    /* Secondary — subtle warm-grey surfaces visible against pure white */
+    --secondary: 220 14% 94%;
     --secondary-foreground: 222 47% 11%;
 
-    /* Muted — the quiet backbone */
-    --muted: 214 28% 94%;
-    --muted-foreground: 215 20% 43%;
+    /* Muted — dark enough that /30 and /40 opacity still register */
+    --muted: 220 13% 90%;
+    --muted-foreground: 216 14% 42%;
 
-    /* Accent — barely-there surface for hover states (not teal-tinted) */
-    --accent: 214 28% 93%;
+    /* Accent — visible hover surface */
+    --accent: 220 13% 91%;
     --accent-foreground: 215 25% 27%;
 
     /* Destructive — muted red, not screaming */
@@ -51,9 +51,9 @@
     --info: 217 55% 38%;
     --info-foreground: 0 0% 100%;
 
-    /* Borders & inputs — barely visible hairlines */
-    --border: 214 20% 88%;
-    --input: 214 18% 85%;
+    /* Borders & inputs — visible enough to define edges on pure white */
+    --border: 220 14% 84%;
+    --input: 220 13% 80%;
     --ring: 189 70% 35%;
 
     --radius: 0.75rem;
@@ -65,11 +65,11 @@
     --chart-4: 28 75% 45%;
     --chart-5: 262 40% 52%;
 
-    /* Shadows — subtle, barely there, cool-tinted */
-    --shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.04);
-    --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.03), 0 1px 3px 0 rgb(15 23 42 / 0.05);
-    --shadow-md: 0 2px 4px -2px rgb(15 23 42 / 0.04), 0 6px 16px -4px rgb(15 23 42 / 0.07);
-    --shadow-lg: 0 4px 8px -2px rgb(15 23 42 / 0.04), 0 16px 32px -8px rgb(15 23 42 / 0.10);
+    /* Shadows — present enough that cards lift off pure white canvas */
+    --shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.05);
+    --shadow-sm: 0 1px 3px 0 rgb(15 23 42 / 0.05), 0 1px 2px 0 rgb(15 23 42 / 0.04);
+    --shadow-md: 0 4px 6px -2px rgb(15 23 42 / 0.05), 0 8px 16px -6px rgb(15 23 42 / 0.08);
+    --shadow-lg: 0 4px 8px -2px rgb(15 23 42 / 0.05), 0 16px 32px -8px rgb(15 23 42 / 0.10);
     --shadow-xl: 0 8px 16px -4px rgb(15 23 42 / 0.06), 0 28px 56px -12px rgb(15 23 42 / 0.14);
   }
 
