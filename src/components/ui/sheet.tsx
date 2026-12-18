@@ -9,52 +9,58 @@ const Sheet = SheetPrimitive.Root;
 const SheetTrigger = SheetPrimitive.Trigger;
 const SheetClose = SheetPrimitive.Close;
 const SheetPortal = SheetPrimitive.Portal;
+
 const SheetOverlay = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Overlay>,
   React.ComponentPropsWithoutRef<typeof SheetPrimitive.Overlay>
 >(({ className, ...props }, ref) => (
   <SheetPrimitive.Overlay
     ref={ref}
-    className={cn(
-      "fixed inset-0 z-50 bg-background/80 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-      className
-    )}
+    className={cn("fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm animate-fade-in", className)}
     {...props}
   />
 ));
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName;
 
-const SheetContent = React.forwardRef<
-  React.ElementRef<typeof SheetPrimitive.Content>,
-  SheetContentProps
->(({ className, title, ...props }, ref) => (
-  <SheetPrimitive.Portal>
-    <SheetOverlay />
-    <SheetPrimitive.Content
-      ref={ref}
-      className={cn(
-        "fixed top-0 right-0 h-full w-full max-w-[420px] md:max-w-[480px] z-50 bg-card shadow-2xl flex flex-col animate-in slide-in-from-right-2",
-        className
-      )}
-      {...props}
-    >
-      <div className="flex items-center justify-between p-4 border-b border-border">
-        {title && <SheetPrimitive.Title className="text-lg font-semibold tracking-tight">{title}</SheetPrimitive.Title>}
-        <SheetTrigger asChild>
-          <SheetClose className="rounded-sm opacity-50 ring-offset-background transition-opacity hover:opacity-100 hover:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none absolute right-2 top-2">
-            <span className="sr-only">Close</span>
-            <X className="h-5 w-5" />
-          </SheetClose>
-        </SheetTrigger>
-      </div>
-      <SheetPrimitive.Content className="flex-1 overflow-y-auto p-4 space-y-4" />
-    </SheetPrimitive.Content>
-  </SheetPrimitive.Portal>
-));
-SheetContent.displayName = SheetPrimitive.Content.displayName;
-
-interface SheetContentProps extends Omit<React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content>, "title"> {
+interface SheetContentProps
+  extends Omit<React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content>, "title"> {
   title?: React.ReactNode;
+  description?: React.ReactNode;
 }
+
+const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Content>, SheetContentProps>(
+  ({ className, title, description, children, ...props }, ref) => (
+    <SheetPrimitive.Portal>
+      <SheetOverlay />
+      <SheetPrimitive.Content
+        ref={ref}
+        className={cn(
+          "fixed inset-y-0 right-0 z-50 flex h-full w-full max-w-[440px] flex-col border-l border-border/70 bg-card text-card-foreground shadow-[var(--shadow-xl)] animate-slide-up md:max-w-[520px]",
+          className
+        )}
+        {...props}
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-border/70 px-5 py-4">
+          <div className="min-w-0 space-y-1">
+            <SheetPrimitive.Title className="text-base font-semibold tracking-tight">
+              {title}
+            </SheetPrimitive.Title>
+            {description && (
+              <SheetPrimitive.Description className="text-sm text-muted-foreground">
+                {description}
+              </SheetPrimitive.Description>
+            )}
+          </div>
+          <SheetClose className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
+            <X className="h-4 w-4" />
+            <span className="sr-only">Close</span>
+          </SheetClose>
+        </div>
+        <div className="flex-1 overflow-y-auto p-5">{children}</div>
+      </SheetPrimitive.Content>
+    </SheetPrimitive.Portal>
+  )
+);
+SheetContent.displayName = SheetPrimitive.Content.displayName;
 
 export { Sheet, SheetTrigger, SheetClose, SheetPortal, SheetOverlay, SheetContent };
