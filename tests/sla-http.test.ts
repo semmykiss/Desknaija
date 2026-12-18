@@ -5,12 +5,15 @@
  * database. Run with `RBAC_E2E=1 npx vitest run tests/sla-http.test.ts`.
  *
  * The test creates a fresh tenant (signup enables `slaMonitor`), installs a
- * 1-minute/2-minute wall-clock SLA policy, and waits out the windows for real:
+ * 1-minute/1-minute wall-clock SLA policy, and waits out the windows for real:
  *
- *   t≈50s  → first-response at-risk warning fires (75% of the 60s window gone)
- *   t≈75s  → first-response breach fires, escalates to the manager tier and
- *            runs the `sla.breached` automation (adds a tag)
- *   re-run → nothing fires again (the sla_alerts ledger is idempotent)
+ *   t≈45–60s → first-response and resolution at-risk warnings fire (75% gone)
+ *   t>60s    → both windows breach, escalate to the manager tier and run the
+ *              `sla.breached` automation (adds a tag)
+ *   re-run   → nothing fires again (the sla_alerts ledger is idempotent)
+ *
+ * Using equal 1-minute windows means no later alert threshold exists after the
+ * breach, so the idempotency re-run is insensitive to wall-clock timing.
  */
 import { describe, expect, it, beforeAll } from "vitest";
 import { Client, sleep } from "./http-client";
@@ -38,13 +41,13 @@ run("Phase 1a SLA monitor (live server)", () => {
     S.tenantId = session.user.tenantId as string;
     S.ownerId = session.user.id as string;
 
-    // Wall-clock SLA: 1 minute to first response, 2 minutes to resolution.
+    // Wall-clock SLA: 1 minute to first response and resolution.
     // businessHoursOnly=false keeps the deadlines inside the test window
     // regardless of the time of day the suite runs.
     const policy = await S.owner.post("/api/manage/sla-policies", {
       name: "Flash 1min",
       firstResponseMinutes: 1,
-      resolutionMinutes: 2,
+      resolutionMinutes: 1,
       businessHoursOnly: false,
       pauseOnPending: false,
       isDefault: true,
@@ -68,6 +71,11 @@ run("Phase 1a SLA monitor (live server)", () => {
     });
     expect(ticket.status).toBe(201);
     S.ticketId = ticket.body.ticket.id;
+
+    // Warm the cron route (Next dev compiles it on first hit) so compilation
+    // time cannot eat into the 12-second at-risk window below.
+    const warm = await runCron();
+    expect(warm.alertsFired).toBe(0);
   });
 
   async function runCron() {
@@ -77,8 +85,9 @@ run("Phase 1a SLA monitor (live server)", () => {
   }
 
   it("fires the at-risk warning once 75% of the first-response window is gone", async () => {
-    // fr deadline = created + 60s; at-risk fires at 45s elapsed.
-    await sleep(48_000);
+    // deadline = created + 60s; at-risk fires at 45s elapsed. 46s + warm-up
+    // leaves headroom on both sides of the window.
+    await sleep(46_000);
     const result = await runCron();
     expect(result.alertsFired).toBeGreaterThanOrEqual(1);
 
@@ -90,7 +99,7 @@ run("Phase 1a SLA monitor (live server)", () => {
   });
 
   it("breaches, escalates to managers, runs the automation and stays idempotent", async () => {
-    // fr deadline passed at 60s; resolution deadline (120s) is still ahead.
+    // Both deadlines passed at 60s; by now the ticket is already at ~80s.
     await sleep(25_000);
     const result = await runCron();
     expect(result.alertsFired).toBeGreaterThanOrEqual(1);

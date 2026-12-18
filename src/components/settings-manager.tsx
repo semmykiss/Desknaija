@@ -11,7 +11,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
 import { MfaSecurityCard } from "@/components/mfa-security-card";
-import { Building2, UserCircle2, Tags, Mail, Plus, Trash2, Loader2, Save, Check, Timer, ChevronRight } from "lucide-react";
+import { ChannelsManager, type ChannelRow } from "@/components/channels-manager";
+import { Building2, UserCircle2, Tags, Mail, Inbox, Plus, Trash2, Loader2, Save, Check, Timer, ChevronRight } from "lucide-react";
 
 type Tag = { id: string; name: string; color: string };
 type LogItem = { id: string; to: string; subject: string; body: string; kind: string; status: string; error: string | null; createdAt: string };
@@ -19,6 +20,7 @@ type LogItem = { id: string; to: string; subject: string; body: string; kind: st
 const TABS = [
   { id: "profile", label: "My profile", icon: UserCircle2 },
   { id: "workspace", label: "Workspace", icon: Building2, admin: true },
+  { id: "channels", label: "Channels", icon: Inbox, admin: true },
   { id: "tags", label: "Tags", icon: Tags, admin: true },
   { id: "email", label: "Email outbox", icon: Mail, admin: true },
 ] as const;
@@ -36,6 +38,7 @@ const KIND_LABELS: Record<string, string> = {
 
 export function SettingsManager({
   isAdmin, tenant, profile, tags, emailLog, sla, slaMonitorEnabled, mfaFeatureEnabled, mfaEnabled,
+  channelsEnabled = false, channels = [], canManageChannels = false, encryptionReady = false,
 }: {
   isAdmin: boolean;
   tenant: { name: string; slug: string; plan: string; portal: { welcome?: string; supportEmail?: string } };
@@ -46,10 +49,16 @@ export function SettingsManager({
   slaMonitorEnabled?: boolean;
   mfaFeatureEnabled?: boolean;
   mfaEnabled?: boolean;
+  channelsEnabled?: boolean;
+  channels?: ChannelRow[];
+  canManageChannels?: boolean;
+  encryptionReady?: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<string>("profile");
-  const visibleTabs = TABS.filter((t) => !("admin" in t && t.admin) || isAdmin);
+  const visibleTabs = TABS.filter(
+    (t) => (!("admin" in t && t.admin) || isAdmin) && (t.id !== "channels" || channelsEnabled)
+  );
 
   // Workspace
   const [workspace, setWorkspace] = useState({ name: tenant.name, welcome: tenant.portal.welcome ?? "", supportEmail: tenant.portal.supportEmail ?? "" });
@@ -386,6 +395,10 @@ export function SettingsManager({
             </CardContent>
           </Card>
         </div>
+      )}
+
+      {tab === "channels" && isAdmin && channelsEnabled && (
+        <ChannelsManager channels={channels} canManage={canManageChannels} encryptionReady={encryptionReady} />
       )}
 
       {tab === "email" && isAdmin && (

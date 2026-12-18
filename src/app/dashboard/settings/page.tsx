@@ -6,6 +6,8 @@ import { getSettings } from "@/lib/settings";
 import { hasPermission, hasTenantScope } from "@/lib/authz/policy";
 import { isFeatureEnabled } from "@/lib/features";
 import { totpMfaEnabled } from "@/lib/auth/options";
+import { encryptionConfigured } from "@/lib/crypto/secrets";
+import { listChannelConnections } from "@/lib/services/channels";
 import { SettingsManager } from "@/components/settings-manager";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +30,15 @@ export default async function SettingsPage() {
   const me = meRows[0];
   const settings = getSettings(tenant?.settings);
 
+  // Phase 2a: channel connections are only loaded when the flag is on and the
+  // actor may view them; a disabled flag must not break the settings page.
+  const channelsEnabled = isFeatureEnabled("emailGraph", tenant?.settings);
+  const channels =
+    channelsEnabled && hasPermission(actor, "channel.view")
+      ? await listChannelConnections(actor).catch(() => [])
+      : [];
+  const canManageChannels = hasPermission(actor, "channel.manage") && hasTenantScope(actor, "channel.manage");
+
   return (
     <SettingsManager
       isAdmin={canManageSettings}
@@ -42,6 +53,10 @@ export default async function SettingsPage() {
         id: l.id, to: l.to, subject: l.subject, body: l.body, kind: l.kind, status: l.status,
         error: l.error, createdAt: new Date(l.createdAt).toISOString(),
       }))}
+      channelsEnabled={channelsEnabled}
+      channels={channels}
+      canManageChannels={canManageChannels}
+      encryptionReady={encryptionConfigured()}
     />
   );
 }

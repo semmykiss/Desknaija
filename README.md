@@ -12,6 +12,7 @@
 - **Auth** - credentials login, JWT sessions, route middleware; deactivated users are rejected immediately; **Microsoft Entra ID SSO** and **TOTP MFA** optional (Phase 1f)
 - **Enterprise RBAC (Phase 0)** - tenant > department > group hierarchy, permission catalogue bundled into roles, per-assignment scopes (`own` / `group` / `department` / `tenant`), restricted departments, scoped SLA/canned/automation configuration, logged department transfers, append-only audit log, deactivate-instead-of-delete. See [docs/phase-0-rbac.md](docs/phase-0-rbac.md)
 - **Enterprise foundations (Phase 1)** - SLA at-risk warnings + breach escalation, editable ticket types & custom fields, attachments with virus scanning, ticket merge / parent-child / duplicate detection, shared queues, service catalogue & KB categories, login auditing, cross-tenant isolation test matrix. See [docs/phase-1-foundations.md](docs/phase-1-foundations.md)
+- **Microsoft 365 email channel (Phase 2a)** - connect a shared mailbox with Microsoft Graph: inbound delta sync into threaded tickets, outbound replies from the same mailbox, encrypted credentials, webhook validation, subscription renewal cron. See [docs/phase-2-channels.md](docs/phase-2-channels.md)
 - **Ticketing engine** — create, list, filter, detail, status & priority, assignment, public replies vs internal notes, tags
 - **SLA engine** — first-response & resolution targets, Nigerian business-hours aware (Mon–Fri, 09:00–18:00 WAT), on-track / at-risk / breached / met, multi-policy precedence (group > department > tenant), warnings & escalations
 - **Customer portal** — no-login ticket submission (with service catalogue), help-article browsing, CSAT
@@ -29,6 +30,7 @@
 | 1 | Ticketing core | ✅ |
 | 2 | Live chat (widget, realtime inbox, visitor tracking) | ✅ |
 | 1-F | Enterprise foundations uplift (RBAC hardening, SLA monitor, taxonomy, attachments, links, queues, SSO/MFA, catalogue) — [docs/phase-1-foundations.md](docs/phase-1-foundations.md) | ✅ |
+| 2-F | Channels & M365 uplift (Graph email channel first; webhooks, REST API, WhatsApp, Teams, SCIM, workflow builder, import/export next) — [docs/phase-2-channels.md](docs/phase-2-channels.md) | In progress |
 | 3 | Call center (Twilio softphone, IVR, recording) | Planned |
 | 4 | WhatsApp, USSD/SMS, AI copilot, payments | Planned |
 | 5 | Hardening, NDPA compliance, pilot | Planned |
@@ -42,7 +44,7 @@ See [docs/gap-matrix.md](docs/gap-matrix.md) for a comparison with Freshdesk, Ze
 - **Next.js 15** (App Router) · **TypeScript** · **Tailwind CSS** · shadcn-style UI
 - **PostgreSQL** + **Drizzle ORM**
 - **NextAuth** (credentials/JWT) with RBAC
-- **Resend** for email (placeholder), **Twilio** & **Meta WhatsApp** for later phases
+- **Resend** for email (placeholder fallback), **Microsoft Graph** for Microsoft 365 mailboxes, **Twilio** & **Meta WhatsApp** for later phases
 
 ---
 
@@ -76,7 +78,7 @@ docker compose up -d
 ```bash
 cp .env.example .env.local
 ```
-Edit `.env.local` and set `DATABASE_URL` (and `NEXTAUTH_SECRET`). Placeholders are fine for the rest.
+Edit `.env.local` and set `DATABASE_URL` (and `NEXTAUTH_SECRET`). To store channel credentials, also set `APP_ENCRYPTION_KEY` (`openssl rand -base64 32`). Placeholders are fine for the rest.
 
 ### 4. Create tables & seed demo data
 

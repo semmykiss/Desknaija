@@ -31,7 +31,8 @@ roadmap phase). See [docs/phase-0-rbac.md](phase-0-rbac.md) and
 | Invites (accept‑by‑token signup, role + scope captured) | ✅ | — | — | — |
 | Customer portal (track by email/number, public replies, reply forms, KB surf, service catalogue) | ✅ (services 1‑F) | Customer portal | Customer portal | Portal |
 | CSAT surveys (rating + comment via token link) | ✅ | CSAT | CSAT | CSAT |
-| Inbound email channel (via Resend placeholder, logged to `emailLog`) | ◑ (provider is a placeholder) | Email channel | Email channel | Email channel |
+| Inbound email channel (Microsoft Graph mailbox delta sync → threaded tickets; Resend/stub fallback) | ✅ 2‑F (Graph) | Email channel | Email channel | Email channel |
+| Outbound email via tenant mailbox (Graph sendMail, threaded replies) | ✅ 2‑F | Email channel | Email channel | Email channel |
 | Live chat | ✅ | Live chat | Chat | Chat |
 | Call center / softphone / IVR | ❌ | — | — | — |
 | WhatsApp / USSD / SMS channels | ❌ | — | — | — |
@@ -56,16 +57,17 @@ roadmap phase). See [docs/phase-0-rbac.md](phase-0-rbac.md) and
 | 1 — Ticketing core | SLA, automations, canned replies, macros, KB, agents/teams/invites, portal tracking/replies/CSAT, inbound email, settings, analytics | ✅ |
 | 2 — Live chat (widget, realtime inbox, visitor tracking) | Live chat, visitor tracking, chat inbox | ✅ |
 | 1‑F — Enterprise foundations uplift | SLA monitor (warnings/escalation), ticket types + custom fields, attachments + AV, merge/parent‑child/duplicates, shared queues, Entra SSO + TOTP MFA, service catalogue + KB categories, login auditing, isolation matrix | ✅ (see [docs/phase-1-foundations.md](phase-1-foundations.md)) |
+| 2‑F — Channels & M365 uplift | Microsoft Graph email channel (encrypted credentials, inbound delta sync, threaded outbound), signed webhooks, REST API, WhatsApp Cloud API, Teams, SCIM, workflow builder, import/export | In progress (2a ✅) |
 | 3 — Call center (Twilio softphone, IVR, recording) | Call center, softphone, IVR, call recording | Planned |
 | 4 — WhatsApp, USSD/SMS, AI copilot, payments | WhatsApp/USSD/SMS channels, AI copilot, payment methods | Planned |
-| 5 — Hardening, NDPA compliance, pilot | Webhooks, time tracking, real inbound email provider, SAML, compliance | Planned |
+| 5 — Hardening, NDPA compliance, pilot | Signed webhooks, time tracking, rate limiting, SAML, compliance | Planned |
 
 ## Remaining documented gaps (after Phase 1‑F)
 
 Still intentionally out of scope and tracked in the roadmap:
 
 - **Agent time tracking**.
-- **Real inbound email provider** (Resend key is a placeholder; inbound email endpoint validates a shared secret and creates tickets, but no provider integration yet).
+- **Real inbound email provider** — superseded by the Microsoft Graph mailbox channel (2a); non-Microsoft inbound providers remain roadmap.
 - **Call center** (Phase 3) and **WhatsApp / USSD / SMS** (Phase 4).
 - **Webhooks / marketplace**.
 - **SAML** (Entra OIDC shipped in 1‑F; SAML stays a later identity item).

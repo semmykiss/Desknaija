@@ -10,7 +10,13 @@
  * path stays intact so a flag can be switched off per tenant as a rollback.
  */
 
-export type FeatureFlag = "rbacV2" | "slaMonitor" | "customFields" | "attachments" | "ticketLinks";
+export type FeatureFlag =
+  | "rbacV2"
+  | "slaMonitor"
+  | "customFields"
+  | "attachments"
+  | "ticketLinks"
+  | "emailGraph";
 
 export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: string }> = {
   rbacV2: {
@@ -32,6 +38,10 @@ export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: stri
   ticketLinks: {
     env: "FEATURE_TICKET_LINKS",
     description: "Merge, parent/child links and duplicate detection (Phase 1d)",
+  },
+  emailGraph: {
+    env: "FEATURE_EMAIL_GRAPH",
+    description: "Microsoft Graph email channel — inbound ticket ingestion and outbound delivery (Phase 2a)",
   },
 };
 

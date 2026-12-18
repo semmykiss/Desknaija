@@ -1,0 +1,559 @@
+/**
+ * Channel connection service (Phase 2a).
+ *
+ * Connections are tenant-level configuration. Secrets are encrypted before
+ * storage and never serialized back to clients. Every mutation is audited.
+ */
+import { and, eq, isNotNull, lt } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { channelConnections, tenants } from "@/lib/db/schema";
+import { writeAudit } from "@/lib/audit";
+import { hasPermission, hasTenantScope, type Actor } from "@/lib/authz/policy";
+import { isFeatureEnabled } from "@/lib/features";
+import {
+  decryptSecret,
+  encryptSecret,
+  encryptionConfigured,
+  randomToken,
+  safeEqual,
+  secretHint,
+} from "@/lib/crypto/secrets";
+import {
+  createGraphSubscription,
+  deleteGraphSubscription,
+  resolveGraphConfig,
+  renewGraphSubscription,
+} from "@/lib/channels/graph";
+import { ingestGraphMessages, type SyncResult } from "@/lib/channels/email-ingest";
+import { ServiceError } from "./errors";
+
+const GRAPH = "email_graph" as const;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export type ConnectionView = {
+  id: string;
+  type: string;
+  name: string;
+  address: string;
+  status: string;
+  config: Record<string, unknown>;
+  hasSecret: boolean;
+  credentialSource: "connection" | "environment" | "missing";
+  clientState: string | null;
+  subscriptionId: string | null;
+  subscriptionExpiresAt: string | null;
+  lastSyncAt: string | null;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type ConnectionRow = typeof channelConnections.$inferSelect;
+
+export function serializeConnection(row: ConnectionRow): ConnectionView {
+  const config = (row.config ?? {}) as Record<string, unknown>;
+  const envConfigured = Boolean(
+    process.env.GRAPH_TENANT_ID && process.env.GRAPH_CLIENT_ID && process.env.GRAPH_CLIENT_SECRET
+  );
+  const connectionConfigured = Boolean(row.secret && config.tenantId && config.clientId);
+  return {
+    id: row.id,
+    type: row.type,
+    name: row.name,
+    address: row.address,
+    status: row.status,
+    config: {
+      tenantId: typeof config.tenantId === "string" ? config.tenantId : null,
+      clientId: typeof config.clientId === "string" ? config.clientId : null,
+    },
+    hasSecret: Boolean(row.secret),
+    credentialSource: connectionConfigured ? "connection" : envConfigured ? "environment" : "missing",
+    clientState: row.clientState,
+    subscriptionId: row.subscriptionId,
+    subscriptionExpiresAt: row.subscriptionExpiresAt ? new Date(row.subscriptionExpiresAt).toISOString() : null,
+    lastSyncAt: row.lastSyncAt ? new Date(row.lastSyncAt).toISOString() : null,
+    lastError: row.lastError,
+    createdAt: new Date(row.createdAt).toISOString(),
+    updatedAt: new Date(row.updatedAt).toISOString(),
+  };
+}
+
+function requireChannelPermission(actor: Actor, permission: "channel.view" | "channel.manage") {
+  if (!hasPermission(actor, permission)) {
+    throw new ServiceError(403, `Missing permission: ${permission}`);
+  }
+}
+
+async function requireEmailGraphEnabled(tenantId: string) {
+  const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  if (!tenant) throw new ServiceError(404, "Workspace not found");
+  if (!isFeatureEnabled("emailGraph", tenant.settings)) {
+    throw new ServiceError(403, "Email channels are not enabled for this workspace");
+  }
+}
+
+export async function listChannelConnections(actor: Actor): Promise<ConnectionView[]> {
+  requireChannelPermission(actor, "channel.view");
+  const rows = await db
+    .select()
+    .from(channelConnections)
+    .where(eq(channelConnections.tenantId, actor.tenantId))
+    .orderBy(channelConnections.createdAt);
+  return rows.map(serializeConnection);
+}
+
+export async function getChannelConnection(actor: Actor, id: string): Promise<ConnectionView> {
+  requireChannelPermission(actor, "channel.view");
+  const [row] = await db
+    .select()
+    .from(channelConnections)
+    .where(and(eq(channelConnections.id, id), eq(channelConnections.tenantId, actor.tenantId)))
+    .limit(1);
+  if (!row) throw new ServiceError(404, "Channel not found");
+  return serializeConnection(row);
+}
+
+const createSchema = z.object({
+  type: z.literal(GRAPH).default(GRAPH),
+  name: z.string().min(2).max(150),
+  address: z.string().min(3).max(320).regex(EMAIL_RE, "Enter a valid mailbox address"),
+  config: z
+    .object({
+      tenantId: z.string().max(200).optional().nullable(),
+      clientId: z.string().max(200).optional().nullable(),
+    })
+    .optional(),
+  secret: z.string().max(1000).optional(),
+});
+
+export async function createChannelConnection(actor: Actor, body: unknown): Promise<ConnectionView> {
+  requireChannelPermission(actor, "channel.manage");
+  if (!hasTenantScope(actor, "channel.manage")) {
+    throw new ServiceError(403, "Channel configuration requires tenant scope");
+  }
+  const parsed = createSchema.safeParse(body);
+  if (!parsed.success) throw new ServiceError(400, parsed.error.issues[0]?.message ?? "Invalid channel");
+  const input = parsed.data;
+  await requireEmailGraphEnabled(actor.tenantId);
+
+  let secret: string | null = null;
+  if (input.secret?.trim()) {
+    if (!encryptionConfigured()) {
+      throw new ServiceError(
+        503,
+        "APP_ENCRYPTION_KEY is not configured, so channel credentials cannot be stored safely"
+      );
+    }
+    secret = encryptSecret(input.secret.trim());
+  }
+
+  const address = input.address.trim().toLowerCase();
+  const config = {
+    tenantId: input.config?.tenantId?.trim() || undefined,
+    clientId: input.config?.clientId?.trim() || undefined,
+  };
+
+  try {
+    const [row] = await db
+      .insert(channelConnections)
+      .values({
+        tenantId: actor.tenantId,
+        type: GRAPH,
+        name: input.name.trim(),
+        address,
+        status: "active",
+        config,
+        secret,
+        clientState: randomToken(),
+        createdBy: actor.userId,
+      })
+      .returning();
+
+    await writeAudit({
+      tenantId: actor.tenantId,
+      actorId: actor.userId,
+      actorName: actor.name,
+      action: "channel.created",
+      entityType: "channel_connection",
+      entityId: row.id,
+      details: { type: GRAPH, address },
+    });
+    return serializeConnection(row);
+  } catch (error) {
+    if (error instanceof Error && /duplicate key|unique/i.test(error.message)) {
+      throw new ServiceError(409, "A channel for that mailbox already exists");
+    }
+    throw error;
+  }
+}
+
+const updateSchema = z.object({
+  name: z.string().min(2).max(150).optional(),
+  address: z.string().min(3).max(320).regex(EMAIL_RE, "Enter a valid mailbox address").optional(),
+  status: z.enum(["active", "disabled"]).optional(),
+  config: z
+    .object({
+      tenantId: z.string().max(200).optional().nullable(),
+      clientId: z.string().max(200).optional().nullable(),
+    })
+    .optional(),
+  secret: z.string().max(1000).optional(),
+  clearSecret: z.boolean().optional(),
+});
+
+export async function updateChannelConnection(actor: Actor, id: string, body: unknown): Promise<ConnectionView> {
+  requireChannelPermission(actor, "channel.manage");
+  if (!hasTenantScope(actor, "channel.manage")) {
+    throw new ServiceError(403, "Channel configuration requires tenant scope");
+  }
+  const parsed = updateSchema.safeParse(body);
+  if (!parsed.success) throw new ServiceError(400, parsed.error.issues[0]?.message ?? "Invalid channel");
+  const input = parsed.data;
+
+  const [existing] = await db
+    .select()
+    .from(channelConnections)
+    .where(and(eq(channelConnections.id, id), eq(channelConnections.tenantId, actor.tenantId)))
+    .limit(1);
+  if (!existing) throw new ServiceError(404, "Channel not found");
+  await requireEmailGraphEnabled(actor.tenantId);
+
+  const patch: Partial<typeof channelConnections.$inferInsert> = { updatedAt: new Date() };
+  if (input.name) patch.name = input.name.trim();
+  if (input.address) patch.address = input.address.trim().toLowerCase();
+  if (input.status) patch.status = input.status;
+  if (input.config) {
+    const current = (existing.config ?? {}) as Record<string, unknown>;
+    patch.config = {
+      tenantId: input.config.tenantId?.trim() || (typeof current.tenantId === "string" ? current.tenantId : undefined),
+      clientId: input.config.clientId?.trim() || (typeof current.clientId === "string" ? current.clientId : undefined),
+    };
+  }
+  if (input.clearSecret) {
+    patch.secret = null;
+  } else if (input.secret?.trim()) {
+    if (!encryptionConfigured()) {
+      throw new ServiceError(
+        503,
+        "APP_ENCRYPTION_KEY is not configured, so channel credentials cannot be stored safely"
+      );
+    }
+    patch.secret = encryptSecret(input.secret.trim());
+  }
+
+  // A new mailbox or credential set invalidates the stored delta cursor.
+  if (patch.address || patch.secret !== undefined || patch.config) {
+    patch.deltaLink = null;
+    patch.lastError = null;
+    if (patch.status === undefined) patch.status = "active";
+  }
+
+  const [row] = await db
+    .update(channelConnections)
+    .set(patch)
+    .where(and(eq(channelConnections.id, id), eq(channelConnections.tenantId, actor.tenantId)))
+    .returning();
+
+  await writeAudit({
+    tenantId: actor.tenantId,
+    actorId: actor.userId,
+    actorName: actor.name,
+    action: "channel.updated",
+    entityType: "channel_connection",
+    entityId: id,
+    details: {
+      fields: Object.keys(patch).filter((k) => k !== "updatedAt"),
+      status: row.status,
+    },
+  });
+  return serializeConnection(row);
+}
+
+export async function deactivateChannelConnection(actor: Actor, id: string): Promise<ConnectionView> {
+  requireChannelPermission(actor, "channel.manage");
+  if (!hasTenantScope(actor, "channel.manage")) {
+    throw new ServiceError(403, "Channel configuration requires tenant scope");
+  }
+  const [row] = await db
+    .update(channelConnections)
+    .set({ status: "disabled", updatedAt: new Date() })
+    .where(and(eq(channelConnections.id, id), eq(channelConnections.tenantId, actor.tenantId)))
+    .returning();
+  if (!row) throw new ServiceError(404, "Channel not found");
+  await writeAudit({
+    tenantId: actor.tenantId,
+    actorId: actor.userId,
+    actorName: actor.name,
+    action: "channel.disabled",
+    entityType: "channel_connection",
+    entityId: id,
+    details: { address: row.address },
+  });
+  return serializeConnection(row);
+}
+
+// ---------------------------------------------------------------------------
+// Sync + subscriptions
+// ---------------------------------------------------------------------------
+
+function decryptedSecret(row: ConnectionRow): string | null {
+  if (!row.secret) return null;
+  try {
+    return decryptSecret(row.secret);
+  } catch {
+    return null;
+  }
+}
+
+export async function syncChannelConnection(actor: Actor, id: string): Promise<SyncResult> {
+  requireChannelPermission(actor, "channel.manage");
+  if (!hasTenantScope(actor, "channel.manage")) {
+    throw new ServiceError(403, "Channel sync requires tenant scope");
+  }
+  const [row] = await db
+    .select()
+    .from(channelConnections)
+    .where(and(eq(channelConnections.id, id), eq(channelConnections.tenantId, actor.tenantId)))
+    .limit(1);
+  if (!row) throw new ServiceError(404, "Channel not found");
+  if (row.status === "disabled") throw new ServiceError(400, "Channel is disabled");
+
+  try {
+    const result = await ingestGraphMessages(row.id);
+    await writeAudit({
+      tenantId: actor.tenantId,
+      actorId: actor.userId,
+      actorName: actor.name,
+      action: "channel.synced",
+      entityType: "channel_connection",
+      entityId: id,
+      details: { fetched: result.fetched, created: result.created, replies: result.replies },
+    });
+    return result;
+  } catch (error) {
+    throw new ServiceError(502, error instanceof Error ? error.message : "Graph sync failed");
+  }
+}
+
+export function graphNotificationUrl(env: Record<string, string | undefined> = process.env): string {
+  if (env.GRAPH_NOTIFICATION_URL) return env.GRAPH_NOTIFICATION_URL;
+  const base = env.NEXTAUTH_URL ?? "http://localhost:3000";
+  return `${base.replace(/\/+$/, "")}/api/channels/graph/notifications`;
+}
+
+export async function subscribeChannelConnection(
+  actor: Actor,
+  id: string,
+  notificationUrl = graphNotificationUrl()
+): Promise<ConnectionView> {
+  requireChannelPermission(actor, "channel.manage");
+  if (!hasTenantScope(actor, "channel.manage")) {
+    throw new ServiceError(403, "Channel subscription requires tenant scope");
+  }
+  const [row] = await db
+    .select()
+    .from(channelConnections)
+    .where(and(eq(channelConnections.id, id), eq(channelConnections.tenantId, actor.tenantId)))
+    .limit(1);
+  if (!row) throw new ServiceError(404, "Channel not found");
+
+  const config = resolveGraphConfig({
+    address: row.address,
+    config: (row.config ?? {}) as Record<string, unknown>,
+    secret: decryptedSecret(row),
+  });
+  if (!config) throw new ServiceError(400, "Graph is not configured for this channel");
+  if (!row.clientState) throw new ServiceError(400, "Channel has no client state; recreate it");
+
+  try {
+    const subscription = await createGraphSubscription(config, {
+      notificationUrl,
+      clientState: row.clientState,
+      minutes: 60,
+    });
+    const [updated] = await db
+      .update(channelConnections)
+      .set({
+        subscriptionId: subscription.id,
+        subscriptionExpiresAt: new Date(subscription.expirationDateTime),
+        updatedAt: new Date(),
+      })
+      .where(eq(channelConnections.id, row.id))
+      .returning();
+    await writeAudit({
+      tenantId: actor.tenantId,
+      actorId: actor.userId,
+      actorName: actor.name,
+      action: "channel.subscribed",
+      entityType: "channel_connection",
+      entityId: id,
+      details: { notificationUrl },
+    });
+    return serializeConnection(updated);
+  } catch (error) {
+    throw new ServiceError(502, error instanceof Error ? error.message : "Graph subscription failed");
+  }
+}
+
+export async function renewChannelSubscription(actor: Actor, id: string): Promise<ConnectionView> {
+  requireChannelPermission(actor, "channel.manage");
+  if (!hasTenantScope(actor, "channel.manage")) {
+    throw new ServiceError(403, "Channel subscription requires tenant scope");
+  }
+  const [row] = await db
+    .select()
+    .from(channelConnections)
+    .where(and(eq(channelConnections.id, id), eq(channelConnections.tenantId, actor.tenantId)))
+    .limit(1);
+  if (!row) throw new ServiceError(404, "Channel not found");
+  if (!row.subscriptionId) throw new ServiceError(400, "Channel has no active subscription");
+  const config = resolveGraphConfig({
+    address: row.address,
+    config: (row.config ?? {}) as Record<string, unknown>,
+    secret: decryptedSecret(row),
+  });
+  if (!config) throw new ServiceError(400, "Graph is not configured for this channel");
+
+  try {
+    const subscription = await renewGraphSubscription(config, row.subscriptionId, 60);
+    const [updated] = await db
+      .update(channelConnections)
+      .set({ subscriptionExpiresAt: new Date(subscription.expirationDateTime), updatedAt: new Date() })
+      .where(eq(channelConnections.id, row.id))
+      .returning();
+    return serializeConnection(updated);
+  } catch (error) {
+    throw new ServiceError(502, error instanceof Error ? error.message : "Graph subscription renewal failed");
+  }
+}
+
+export async function unsubscribeChannelConnection(actor: Actor, id: string): Promise<ConnectionView> {
+  requireChannelPermission(actor, "channel.manage");
+  if (!hasTenantScope(actor, "channel.manage")) {
+    throw new ServiceError(403, "Channel subscription requires tenant scope");
+  }
+  const [row] = await db
+    .select()
+    .from(channelConnections)
+    .where(and(eq(channelConnections.id, id), eq(channelConnections.tenantId, actor.tenantId)))
+    .limit(1);
+  if (!row) throw new ServiceError(404, "Channel not found");
+  if (!row.subscriptionId) return serializeConnection(row);
+
+  const config = resolveGraphConfig({
+    address: row.address,
+    config: (row.config ?? {}) as Record<string, unknown>,
+    secret: decryptedSecret(row),
+  });
+  if (config) {
+    try {
+      await deleteGraphSubscription(config, row.subscriptionId);
+    } catch {
+      // Deleting an already-expired subscription is not an error for the user.
+    }
+  }
+  const [updated] = await db
+    .update(channelConnections)
+    .set({ subscriptionId: null, subscriptionExpiresAt: null, updatedAt: new Date() })
+    .where(eq(channelConnections.id, row.id))
+    .returning();
+  await writeAudit({
+    tenantId: actor.tenantId,
+    actorId: actor.userId,
+    actorName: actor.name,
+    action: "channel.unsubscribed",
+    entityType: "channel_connection",
+    entityId: id,
+  });
+  return serializeConnection(updated);
+}
+
+// ---------------------------------------------------------------------------
+// Webhook notifications
+// ---------------------------------------------------------------------------
+
+/**
+ * Cron helper: renew subscriptions that expire within the next 30 minutes.
+ * Graph mail subscriptions are short-lived (max ~3 days), so this must run
+ * regularly. Failures are recorded but never throw for the whole batch.
+ */
+export async function renewExpiringGraphSubscriptions(): Promise<{ renewed: number; failed: number }> {
+  const cutoff = new Date(Date.now() + 30 * 60_000);
+  const rows = await db
+    .select()
+    .from(channelConnections)
+    .where(
+      and(
+        eq(channelConnections.type, GRAPH),
+        eq(channelConnections.status, "active"),
+        isNotNull(channelConnections.subscriptionId),
+        isNotNull(channelConnections.subscriptionExpiresAt),
+        lt(channelConnections.subscriptionExpiresAt, cutoff)
+      )
+    );
+
+  let renewed = 0;
+  let failed = 0;
+  for (const row of rows) {
+    const config = resolveGraphConfig({
+      address: row.address,
+      config: (row.config ?? {}) as Record<string, unknown>,
+      secret: decryptedSecret(row),
+    });
+    if (!config || !row.subscriptionId) {
+      failed += 1;
+      continue;
+    }
+    try {
+      const subscription = await renewGraphSubscription(config, row.subscriptionId, 60);
+      await db
+        .update(channelConnections)
+        .set({ subscriptionExpiresAt: new Date(subscription.expirationDateTime), updatedAt: new Date() })
+        .where(eq(channelConnections.id, row.id));
+      renewed += 1;
+    } catch (error) {
+      failed += 1;
+      await db
+        .update(channelConnections)
+        .set({
+          lastError: error instanceof Error ? error.message.slice(0, 1000) : "Subscription renewal failed",
+          updatedAt: new Date(),
+        })
+        .where(eq(channelConnections.id, row.id));
+    }
+  }
+  return { renewed, failed };
+}
+
+export type GraphNotification = {
+  subscriptionId?: string;
+  clientState?: string;
+  changeType?: string;
+  resource?: string;
+  tenantId?: string;
+};
+
+/**
+ * Validate a Graph notification against the stored clientState. Returns the
+ * connection id to sync, or null when the notification is not authentic.
+ */
+export async function resolveGraphNotification(
+  notification: GraphNotification
+): Promise<{ connectionId: string } | null> {
+  if (!notification.subscriptionId && !notification.clientState) return null;
+  const rows = await db
+    .select()
+    .from(channelConnections)
+    .where(eq(channelConnections.type, GRAPH));
+  const match = rows.find((row) => {
+    if (notification.subscriptionId && row.subscriptionId) {
+      return row.subscriptionId === notification.subscriptionId && safeEqual(notification.clientState, row.clientState);
+    }
+    return safeEqual(notification.clientState, row.clientState);
+  });
+  if (!match) return null;
+  return { connectionId: match.id };
+}
+
+export { secretHint };

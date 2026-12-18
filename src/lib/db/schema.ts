@@ -601,6 +601,59 @@ export const queues = pgTable("queues", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("queues_tenant_idx").on(t.tenantId)]);
 
+// --------------------------- Channel connections (Phase 2a) ---------------
+// One row per tenant channel. Graph credentials are stored encrypted in
+// `secret`; everything else (app tenant/client id, mailbox) is plain config.
+export const channelConnections = pgTable("channel_connections", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  /** email_graph today; whatsapp / teams / etc. later. */
+  type: varchar("type", { length: 40 }).notNull(),
+  name: varchar("name", { length: 150 }).notNull(),
+  /** Mailbox UPN (email_graph) or phone-number id (whatsapp). */
+  address: varchar("address", { length: 320 }).notNull(),
+  status: varchar("status", { length: 20 }).default("active").notNull(),
+  config: jsonb("config").$type<Record<string, unknown>>().default({}).notNull(),
+  /** AES-256-GCM ciphertext, never returned by the API. */
+  secret: text("secret"),
+  deltaLink: text("delta_link"),
+  subscriptionId: varchar("subscription_id", { length: 200 }),
+  subscriptionExpiresAt: timestamp("subscription_expires_at", { withTimezone: true }),
+  clientState: varchar("client_state", { length: 128 }),
+  lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("channel_connections_tenant_idx").on(t.tenantId),
+  uniqueIndex("channel_connections_tenant_type_address_uq").on(t.tenantId, t.type, t.address),
+]);
+
+export const channelMessages = pgTable("channel_messages", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  connectionId: uuid("connection_id").references(() => channelConnections.id, { onDelete: "cascade" }).notNull(),
+  /** Provider id (Graph message id, or our generated Message-ID for outbound). */
+  externalId: varchar("external_id", { length: 512 }).notNull(),
+  internetMessageId: varchar("internet_message_id", { length: 512 }),
+  conversationId: varchar("conversation_id", { length: 512 }),
+  direction: varchar("direction", { length: 10 }).notNull(),
+  ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
+  fromAddress: varchar("from_address", { length: 320 }),
+  subject: varchar("subject", { length: 400 }),
+  status: varchar("status", { length: 20 }).default("processed").notNull(),
+  error: text("error"),
+  receivedAt: timestamp("received_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("channel_messages_tenant_idx").on(t.tenantId),
+  index("channel_messages_ticket_idx").on(t.tenantId, t.ticketId),
+  index("channel_messages_conversation_idx").on(t.tenantId, t.connectionId, t.conversationId),
+  index("channel_messages_internet_idx").on(t.tenantId, t.internetMessageId),
+  uniqueIndex("channel_messages_connection_external_uq").on(t.connectionId, t.externalId),
+]);
+
 // --------------------------- Knowledge Base ------------------------------
 export const kbArticles = pgTable("kb_articles", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -660,6 +713,8 @@ export const emailLog = pgTable("email_log", {
   body: text("body").notNull(),
   kind: varchar("kind", { length: 50 }).default("notification").notNull(),
   status: varchar("status", { length: 20 }).default("stub").notNull(),
+  /** Delivery provider: graph | resend | stub (Phase 2a). */
+  provider: varchar("provider", { length: 30 }).default("resend").notNull(),
   error: text("error"),
   ticketId: uuid("ticket_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

@@ -20,7 +20,7 @@ import { slaAlerts, tenants, tickets, type Ticket } from "@/lib/db/schema";
 import { and, eq, ne } from "drizzle-orm";
 import { effectiveSlaStatus } from "./sla";
 import { addTicketEvent, notifyUsers } from "./events";
-import { getSettings } from "@/lib/settings";
+import { getSettings, type SlaMonitorSettings } from "@/lib/settings";
 import { isFeatureEnabled } from "@/lib/features";
 import { tenantScopedUserIds } from "./rbac";
 
@@ -92,10 +92,20 @@ export async function fireSlaAlerts(
   if (!tenant) return empty;
   if (!isFeatureEnabled("slaMonitor", tenant.settings)) return empty;
 
-  const settings = getSettings(tenant.settings);
-  if (!settings.sla.warningsEnabled) return empty;
+  return fireSlaAlertsWithSettings(tenantId, ticket, now, getSettings(tenant.settings).sla);
+}
 
-  const kinds = planSlaAlerts(ticket, now, settings.sla.atRiskPercent);
+/** Same as `fireSlaAlerts` with tenant settings already loaded (batch sweeps). */
+async function fireSlaAlertsWithSettings(
+  tenantId: string,
+  ticket: Ticket,
+  now: Date,
+  settings: Required<SlaMonitorSettings>
+): Promise<FireSlaAlertsResult> {
+  const empty: FireSlaAlertsResult = { fired: [], notified: 0, automationsRun: 0 };
+  if (!settings.warningsEnabled) return empty;
+
+  const kinds = planSlaAlerts(ticket, now, settings.atRiskPercent);
   if (!kinds.length) return empty;
 
   // Claim each kind in the ledger; only freshly inserted rows are announced.
@@ -116,7 +126,7 @@ export async function fireSlaAlerts(
 
   const baseTargets = [ticket.assigneeId, ...(ticket.followers ?? [])].filter(Boolean) as string[];
   let targets = [...new Set(baseTargets)];
-  if (hasBreach && settings.sla.escalateToManagers) {
+  if (hasBreach && settings.escalateToManagers) {
     const managers = await tenantScopedUserIds(tenantId, "ticket.assign");
     targets = [...new Set([...targets, ...managers])];
   }
@@ -216,6 +226,17 @@ export async function runSlaMonitor(
   opts: { now?: Date } = {}
 ): Promise<{ checked: number; updated: number; breached: number; alertsFired: number; notifications: number }> {
   const now = opts.now ?? new Date();
+  const [tenant] = await db
+    .select({ settings: tenants.settings })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId))
+    .limit(1);
+  if (!tenant) {
+    return { checked: 0, updated: 0, breached: 0, alertsFired: 0, notifications: 0 };
+  }
+  // Load tenant settings once per sweep instead of once per open ticket.
+  const alertsEnabled = isFeatureEnabled("slaMonitor", tenant.settings);
+  const settings = getSettings(tenant.settings);
   const rows = await db
     .select()
     .from(tickets)
@@ -233,7 +254,8 @@ export async function runSlaMonitor(
       await db.update(tickets).set({ slaStatus: status }).where(eq(tickets.id, t.id));
       updated++;
     }
-    const result = await fireSlaAlerts(tenantId, { ...t, slaStatus: status }, now);
+    if (!alertsEnabled || !settings.sla.warningsEnabled) continue;
+    const result = await fireSlaAlertsWithSettings(tenantId, { ...t, slaStatus: status }, now, settings.sla);
     alertsFired += result.fired.length;
     notifications += result.notified;
   }
