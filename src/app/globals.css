@@ -10,102 +10,102 @@
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
 
-    /* App shell surfaces — soft cool canvas so white cards lift off it */
-    --bg: 216 33% 97%;
+    /* App shell canvas — barely-there cool tint so white cards lift off */
+    --bg: 210 40% 98%;
     --surface: 0 0% 100%;
 
-    /* Sidebar — deep slate-navy with subtle teal glow */
-    --sidebar: 222 47% 10%;
+    /* Sidebar — deep slate-navy, near-black (Stripe / Arc style) */
+    --sidebar: 222 47% 8%;
     --sidebar-foreground: 210 40% 98%;
-    --sidebar-muted: 215 20% 65%;
-    --sidebar-border: 220 32% 17%;
-    --sidebar-accent: 187 85% 53%;
+    --sidebar-muted: 217 16% 60%;
+    --sidebar-border: 220 28% 15%;
+    --sidebar-accent: 189 70% 44%;
 
-    /* Primary — refined deep teal (accessible contrast with white) */
-    --primary: 190 82% 30%;
+    /* Primary — restrained teal, used sparingly on CTAs and selected states */
+    --primary: 189 70% 28%;
     --primary-foreground: 0 0% 100%;
-    --primary-glow: 190 82% 40% / 0.14;
-    --primary-strong: 192 85% 22%;
+    --primary-glow: 189 70% 35% / 0.12;
+    --primary-strong: 189 70% 22%;
 
     /* Secondary — subtle slate surfaces */
-    --secondary: 214 32% 96%;
+    --secondary: 214 30% 95%;
     --secondary-foreground: 222 47% 11%;
 
-    /* Muted */
-    --muted: 214 32% 95%;
-    --muted-foreground: 215 16% 47%;
+    /* Muted — the quiet backbone */
+    --muted: 214 28% 94%;
+    --muted-foreground: 215 20% 43%;
 
-    /* Accent — restrained teal tint for badges/hovers */
-    --accent: 187 60% 95%;
-    --accent-foreground: 190 82% 25%;
+    /* Accent — barely-there surface for hover states (not teal-tinted) */
+    --accent: 214 28% 93%;
+    --accent-foreground: 215 25% 27%;
 
-    /* Destructive */
-    --destructive: 0 72% 45%;
+    /* Destructive — muted red, not screaming */
+    --destructive: 0 68% 42%;
     --destructive-foreground: 0 0% 100%;
 
-    /* Semantic */
-    --success: 152 66% 28%;
+    /* Semantic — earthy, muted, professional (Stripe / Attio style) */
+    --success: 142 46% 30%;
     --success-foreground: 0 0% 100%;
-    --warning: 28 85% 34%;
+    --warning: 28 75% 36%;
     --warning-foreground: 0 0% 100%;
-    --info: 205 82% 38%;
+    --info: 217 55% 38%;
     --info-foreground: 0 0% 100%;
 
-    /* Borders & inputs */
-    --border: 215 24% 90%;
-    --input: 214 22% 86%;
-    --ring: 190 82% 34%;
+    /* Borders & inputs — barely visible hairlines */
+    --border: 214 20% 88%;
+    --input: 214 18% 85%;
+    --ring: 189 70% 35%;
 
     --radius: 0.75rem;
 
-    /* Data-viz palette (consistent across analytics and dashboards) */
-    --chart-1: 190 82% 34%;
-    --chart-2: 152 58% 40%;
-    --chart-3: 205 82% 48%;
-    --chart-4: 32 92% 48%;
-    --chart-5: 262 55% 48%;
+    /* Data-viz — sophisticated muted palette */
+    --chart-1: 189 70% 32%;
+    --chart-2: 142 46% 40%;
+    --chart-3: 217 55% 48%;
+    --chart-4: 28 75% 45%;
+    --chart-5: 262 40% 52%;
 
-    /* Shadows — layered, cool-tinted with crisp hairlines */
-    --shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.05);
-    --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06);
-    --shadow-md: 0 2px 4px -2px rgb(15 23 42 / 0.05), 0 6px 16px -4px rgb(15 23 42 / 0.08);
-    --shadow-lg: 0 4px 8px -2px rgb(15 23 42 / 0.05), 0 16px 32px -8px rgb(15 23 42 / 0.12);
-    --shadow-xl: 0 8px 16px -4px rgb(15 23 42 / 0.07), 0 28px 56px -12px rgb(15 23 42 / 0.16);
+    /* Shadows — subtle, barely there, cool-tinted */
+    --shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+    --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.03), 0 1px 3px 0 rgb(15 23 42 / 0.05);
+    --shadow-md: 0 2px 4px -2px rgb(15 23 42 / 0.04), 0 6px 16px -4px rgb(15 23 42 / 0.07);
+    --shadow-lg: 0 4px 8px -2px rgb(15 23 42 / 0.04), 0 16px 32px -8px rgb(15 23 42 / 0.10);
+    --shadow-xl: 0 8px 16px -4px rgb(15 23 42 / 0.06), 0 28px 56px -12px rgb(15 23 42 / 0.14);
   }
 
   .dark {
-    --background: 222 47% 7%;
+    --background: 222 47% 5%;
     --foreground: 210 40% 98%;
-    --card: 222 44% 9%;
+    --card: 222 44% 7%;
     --card-foreground: 210 40% 98%;
-    --bg: 222 45% 6%;
-    --surface: 222 44% 9%;
-    --sidebar: 222 40% 8%;
+    --bg: 222 47% 4%;
+    --surface: 222 44% 7%;
+    --sidebar: 222 47% 5%;
     --sidebar-foreground: 210 40% 98%;
-    --sidebar-muted: 215 16% 62%;
-    --sidebar-border: 222 30% 16%;
-    --sidebar-accent: 187 85% 58%;
-    --primary: 187 80% 45%;
-    --primary-foreground: 222 47% 8%;
-    --primary-glow: 187 80% 45% / 0.18;
-    --primary-strong: 190 82% 36%;
-    --secondary: 220 30% 14%;
+    --sidebar-muted: 217 14% 58%;
+    --sidebar-border: 220 25% 14%;
+    --sidebar-accent: 189 65% 48%;
+    --primary: 189 65% 44%;
+    --primary-foreground: 222 47% 6%;
+    --primary-glow: 189 65% 44% / 0.16;
+    --primary-strong: 189 70% 34%;
+    --secondary: 220 28% 12%;
     --secondary-foreground: 210 40% 98%;
-    --muted: 220 30% 14%;
-    --muted-foreground: 215 18% 65%;
-    --accent: 190 50% 15%;
-    --accent-foreground: 187 80% 72%;
-    --destructive: 0 68% 52%;
+    --muted: 220 28% 12%;
+    --muted-foreground: 217 14% 62%;
+    --accent: 217 30% 13%;
+    --accent-foreground: 189 60% 70%;
+    --destructive: 0 62% 50%;
     --destructive-foreground: 0 0% 100%;
-    --success: 152 58% 42%;
+    --success: 142 42% 40%;
     --success-foreground: 0 0% 100%;
-    --warning: 32 90% 50%;
-    --warning-foreground: 222 47% 8%;
-    --info: 205 82% 56%;
-    --info-foreground: 222 47% 8%;
-    --border: 220 28% 17%;
-    --input: 220 28% 20%;
-    --ring: 187 80% 48%;
+    --warning: 28 70% 48%;
+    --warning-foreground: 222 47% 6%;
+    --info: 217 50% 54%;
+    --info-foreground: 222 47% 6%;
+    --border: 220 25% 15%;
+    --input: 220 25% 17%;
+    --ring: 189 65% 46%;
     --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.3);
     --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3), 0 1px 3px 0 rgb(0 0 0 / 0.35);
     --shadow-md: 0 2px 4px -1px rgb(0 0 0 / 0.35), 0 6px 16px -4px rgb(0 0 0 / 0.45);
@@ -162,30 +162,30 @@
     -webkit-backdrop-filter: blur(20px) saturate(160%);
     border: 1px solid hsl(var(--border) / 0.6);
   }
-  /* Deep, rich teal gradient for hero/promo surfaces and primary CTAs */
+  /* Restrained brand gradient — deep teal, used only on hero/promo surfaces and primary CTAs */
   .gradient-brand {
-    background-image: linear-gradient(135deg, hsl(var(--primary-strong)) 0%, hsl(191 82% 32%) 55%, hsl(198 84% 40%) 100%);
+    background-image: linear-gradient(135deg, hsl(var(--primary-strong)) 0%, hsl(189 70% 30%) 55%, hsl(192 68% 36%) 100%);
   }
   .gradient-brand-soft {
-    background-image: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(198 80% 44%) 100%);
+    background-image: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(192 65% 40%) 100%);
   }
   .gradient-ink {
     background-image: linear-gradient(180deg, hsl(222 47% 11%) 0%, hsl(222 45% 8%) 100%);
   }
   .text-gradient {
-    background-image: linear-gradient(120deg, hsl(var(--primary-strong)) 0%, hsl(190 82% 34%) 45%, hsl(198 86% 44%) 100%);
+    background-image: linear-gradient(120deg, hsl(var(--primary-strong)) 0%, hsl(189 70% 32%) 45%, hsl(192 68% 40%) 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
   .bg-grid {
-    background-image: linear-gradient(to right, hsl(var(--border) / 0.55) 1px, transparent 1px),
-      linear-gradient(to bottom, hsl(var(--border) / 0.55) 1px, transparent 1px);
+    background-image: linear-gradient(to right, hsl(var(--border) / 0.45) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--border) / 0.45) 1px, transparent 1px);
     background-size: 44px 44px;
   }
   .bg-grid-dark {
-    background-image: linear-gradient(to right, rgb(255 255 255 / 0.06) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(255 255 255 / 0.06) 1px, transparent 1px);
+    background-image: linear-gradient(to right, rgb(255 255 255 / 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.05) 1px, transparent 1px);
     background-size: 44px 44px;
   }
   .bg-dots {
