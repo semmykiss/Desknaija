@@ -78,7 +78,11 @@ async function json(res) {
   const agentCtx = convData?.conversation?.visitor?.metadata?.context;
   log("agent: sees visitor context", convRes.status === 200 && !!agentCtx, agentCtx ? `url=${agentCtx.currentUrl} referrer=${agentCtx.referrer}` : "no context");
 
-  // 5. Widget sends a typing ping → agent reads visitorTyping
+  // 5. Widget sends a typing ping → agent reads visitorTyping.
+  // Warm the agent typing route first: on a cold dev server the first compile
+  // of the GET route can take longer than the 6s typing TTL, which would make
+  // this timing-sensitive assertion fail even though presence works.
+  await fetch(base + `/api/chat/conversations/${convId}/typing`, { headers: { cookie: hdr() } });
   await fetch(base + `/api/chat/widget/conversations/${convId}/typing`, {
     method: "POST",
     headers: widgetHeaders,
