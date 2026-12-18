@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface PageHeaderProps {
@@ -8,34 +10,43 @@ interface PageHeaderProps {
   subtitle?: string;
   action?: React.ReactNode;
   breadcrumb?: { label: string; href?: string }[];
+  icon?: React.ReactNode;
+  className?: string;
 }
 
-export function PageHeader({ title, subtitle, action, breadcrumb }: PageHeaderProps) {
+export function PageHeader({ title, subtitle, action, breadcrumb, icon, className }: PageHeaderProps) {
   return (
-    <section className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-      <div className="flex flex-col gap-1">
-        {breadcrumb && breadcrumb.length > 0 && (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            {breadcrumb.map((b, i) => (
-              <React.Fragment key={b.label}>
-                {i > 0 && <span className="text-muted-foreground">/</span>}
-                {b.href ? (
-                  <a href={b.href} className="text-primary hover:text-primary/80 transition-colors">
-                    {b.label}
-                  </a>
-                ) : (
-                  <span>{b.label}</span>
-                )}
-              </React.Fragment>
-            ))}
-          </div>
+    <section className={cn("flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between", className)}>
+      <div className="flex min-w-0 items-start gap-3">
+        {icon && (
+          <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-inset ring-primary/10">
+            {icon}
+          </span>
         )}
-        <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-        {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+        <div className="flex min-w-0 flex-col gap-1">
+          {breadcrumb && breadcrumb.length > 0 && (
+            <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+              {breadcrumb.map((b, i) => (
+                <React.Fragment key={`${b.label}-${i}`}>
+                  {i > 0 && <ChevronRight className="h-3 w-3 text-muted-foreground/60" aria-hidden="true" />}
+                  {b.href ? (
+                    <Link href={b.href} className="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
+                      {b.label}
+                    </Link>
+                  ) : (
+                    <span className="text-foreground/80">{b.label}</span>
+                  )}
+                </React.Fragment>
+              ))}
+            </nav>
+          )}
+          <h1 className="truncate text-[22px] font-semibold leading-tight tracking-[-0.02em] text-foreground sm:text-[26px]">
+            {title}
+          </h1>
+          {subtitle && <p className="text-sm leading-relaxed text-muted-foreground">{subtitle}</p>}
+        </div>
       </div>
-      {action && (
-        <div className="ml-auto flex items-center gap-2 sm:ml-0">{action}</div>
-      )}
+      {action && <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{action}</div>}
     </section>
   );
 }

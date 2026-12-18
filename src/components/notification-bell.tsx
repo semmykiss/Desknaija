@@ -26,7 +26,7 @@ const TYPE_ICON: Record<string, any> = {
   automation: Zap,
 };
 
-export function NotificationBell() {
+export function NotificationBell({ buttonClassName }: { buttonClassName?: string }) {
   const [items, setItems] = useState<Notification[]>([]);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -55,8 +55,15 @@ export function NotificationBell() {
     const onClick = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
     document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("keydown", onKey);
+    };
   }, []);
 
   const unread = items.filter((n) => !n.read).length;
@@ -77,50 +84,90 @@ export function NotificationBell() {
   return (
     <div className="relative" ref={ref}>
       <button
+        type="button"
         onClick={() => setOpen((o) => !o)}
-        className="relative inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-slate-100"
-        aria-label="Notifications"
+        className={cn(
+          "relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+          open && "bg-accent text-foreground",
+          buttonClassName
+        )}
+        aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+        aria-haspopup="true"
+        aria-expanded={open}
       >
-        <Bell className="h-4 w-4" />
+        <Bell className="h-[18px] w-[18px]" />
         {unread > 0 && (
-          <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white">
+          <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-white ring-2 ring-[hsl(var(--surface))]">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
       </button>
       {open && (
-        <div className="absolute right-0 top-12 z-50 w-[22rem] overflow-hidden rounded-xl border bg-white shadow-xl">
-          <div className="flex items-center justify-between border-b px-4 py-3">
-            <p className="text-sm font-semibold">Notifications</p>
-            <button onClick={markAll} disabled={unread === 0} className="inline-flex items-center gap-1 text-xs text-primary hover:underline disabled:opacity-40">
+        <div className="absolute right-0 top-11 z-50 w-[min(23rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-border/80 bg-card shadow-[var(--shadow-xl)] animate-scale-in">
+          <div className="flex items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <p className="text-sm font-semibold">Notifications</p>
+              {unread > 0 && (
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                  {unread} new
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={markAll}
+              disabled={unread === 0}
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/10 disabled:opacity-40"
+            >
               <CheckCheck className="h-3.5 w-3.5" /> Mark all read
             </button>
           </div>
-          <div className="max-h-96 overflow-y-auto">
+          <div className="scrollbar-thin max-h-[24rem] overflow-y-auto">
             {items.length === 0 ? (
-              <p className="p-6 text-center text-sm text-muted-foreground">You're all caught up.</p>
+              <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                  <Bell className="h-4 w-4" />
+                </span>
+                <p className="text-sm font-medium">You&apos;re all caught up</p>
+                <p className="text-xs text-muted-foreground">New assignments, replies and SLA alerts appear here.</p>
+              </div>
             ) : (
               items.map((n) => {
                 const Icon = TYPE_ICON[n.type] ?? Bell;
                 const inner = (
-                  <div className={cn("flex gap-3 px-4 py-3 transition hover:bg-slate-50", !n.read && "bg-indigo-50/50")}>
-                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white shadow-sm">
-                      <Icon className="h-4 w-4 text-primary" />
+                  <div
+                    className={cn(
+                      "relative flex gap-3 px-4 py-3 transition-colors hover:bg-muted/50",
+                      !n.read && "bg-primary/[0.04]"
+                    )}
+                  >
+                    {!n.read && <span className="absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-primary" />}
+                    <div
+                      className={cn(
+                        "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset",
+                        n.read
+                          ? "bg-muted text-muted-foreground ring-border"
+                          : "bg-primary/10 text-primary ring-primary/15"
+                      )}
+                    >
+                      <Icon className="h-4 w-4" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className={cn("truncate text-sm", !n.read ? "font-semibold" : "font-medium text-slate-600")}>{n.title}</p>
-                      {n.body && <p className="truncate text-xs text-muted-foreground">{n.body}</p>}
-                      <p className="mt-0.5 text-[11px] text-muted-foreground">{formatRelative(n.createdAt)}</p>
+                      <p className={cn("truncate text-sm", !n.read ? "font-semibold text-foreground" : "font-medium text-foreground/80")}>
+                        {n.title}
+                      </p>
+                      {n.body && <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{n.body}</p>}
+                      <p className="mt-1 text-[11px] text-muted-foreground/80">{formatRelative(n.createdAt)}</p>
                     </div>
-                    {!n.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />}
+                    {!n.read && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-primary" />}
                   </div>
                 );
                 return n.link ? (
-                  <Link key={n.id} href={n.link} onClick={() => openItem(n)} className="block border-b last:border-b-0">
+                  <Link key={n.id} href={n.link} onClick={() => openItem(n)} className="block border-b border-border/60 last:border-b-0">
                     {inner}
                   </Link>
                 ) : (
-                  <button key={n.id} onClick={() => openItem(n)} className="block w-full border-b text-left last:border-b-0">
+                  <button key={n.id} type="button" onClick={() => openItem(n)} className="block w-full border-b border-border/60 text-left last:border-b-0">
                     {inner}
                   </button>
                 );

@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
 import { requireActor, canEnterDashboard } from "@/lib/authz/actor";
-import { AppSidebar } from "@/components/app-sidebar";
-import { Topbar } from "@/components/topbar";
+import { db } from "@/lib/db";
+import { tenants } from "@/lib/db/schema";
+import { DashboardShell } from "@/components/dashboard-shell";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const actor = await requireActor();
@@ -12,14 +14,21 @@ export default async function DashboardLayout({ children }: { children: React.Re
       ? [...new Set(actor.assignments.map((a) => a.roleName))].join(", ")
       : actor.legacyRole;
   const permissions = [...actor.permissions];
+  const [tenantRow] = await db
+    .select({ name: tenants.name })
+    .from(tenants)
+    .where(eq(tenants.id, actor.tenantId))
+    .limit(1);
 
   return (
-    <div className="flex min-h-screen bg-[hsl(var(--bg))]">
-      <AppSidebar role={roleLabel} name={actor.name} email={actor.email} permissions={permissions} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar name={actor.name} role={roleLabel} email={actor.email} permissions={permissions} />
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
-      </div>
-    </div>
+    <DashboardShell
+      role={roleLabel}
+      name={actor.name}
+      email={actor.email}
+      permissions={permissions}
+      workspaceName={tenantRow?.name ?? "Workspace"}
+    >
+      {children}
+    </DashboardShell>
   );
 }
