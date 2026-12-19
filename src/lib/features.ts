@@ -21,7 +21,8 @@ export type FeatureFlag =
   | "teams"
   | "webhooks"
   | "restApi"
-  | "liveChat";
+  | "liveChat"
+  | "callCenter";
 
 export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: string }> = {
   rbacV2: {
@@ -67,6 +68,10 @@ export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: stri
   liveChat: {
     env: "FEATURE_LIVE_CHAT",
     description: "Live chat widget with proactive engagement, visitor intelligence, and CSAT (Phase 3)",
+  },
+  callCenter: {
+    env: "FEATURE_CALL_CENTER",
+    description: "Cloud telephony: local numbers, IVR menus and consented call recording unified with tickets/chat (Phase 3)",
   },
 };
 

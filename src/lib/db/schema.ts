@@ -570,6 +570,87 @@ export const chatEngagementFires = pgTable("chat_engagement_fires", {
   uniqueIndex("chat_engagement_fires_unique_idx").on(t.triggerId, t.visitorId, t.pageUrl),
 ]);
 
+// --------------------------- Call center (Phase 3) ------------------------
+export const phoneNumbers = pgTable("phone_numbers", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  /** E.164 number, e.g. +2348012345678. */
+  e164: varchar("e164", { length: 30 }).notNull(),
+  friendlyName: varchar("friendly_name", { length: 150 }),
+  /** Twilio IncomingPhoneNumber SID (not a secret). */
+  twilioSid: varchar("twilio_sid", { length: 64 }),
+  status: varchar("status", { length: 20 }).default("active").notNull(), // active | disabled
+  ivrMenuId: uuid("ivr_menu_id").references(() => ivrMenus.id, { onDelete: "set null" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("phone_numbers_tenant_e164_idx").on(t.tenantId, t.e164),
+  index("phone_numbers_tenant_idx").on(t.tenantId),
+]);
+
+/** An IVR route: pressing a key dispatches to a ticket, department, menu or hangup. */
+export type IvrRoute = {
+  type: "ticket" | "department" | "menu" | "hangup";
+  target?: string;
+  label?: string;
+};
+
+export const ivrMenus = pgTable("ivr_menus", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 150 }).notNull(),
+  greeting: text("greeting").notNull(),
+  /** key -> route map, e.g. { "1": { type: "department", target: "<id>" } }. */
+  routes: jsonb("routes").$type<Record<string, IvrRoute>>().default({}).notNull(),
+  fallback: jsonb("fallback").$type<IvrRoute>().default({ type: "hangup" }).notNull(),
+  status: varchar("status", { length: 20 }).default("active").notNull(), // active | disabled
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("ivr_menus_tenant_idx").on(t.tenantId, t.status)]);
+
+export const callLog = pgTable("call_log", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  phoneNumberId: uuid("phone_number_id").references(() => phoneNumbers.id, { onDelete: "set null" }),
+  /** Twilio Call SID — idempotency key for webhook retries. */
+  callSid: varchar("call_sid", { length: 64 }).notNull(),
+  direction: varchar("direction", { length: 10 }).notNull(), // inbound | outbound
+  fromNumber: varchar("from_number", { length: 30 }),
+  toNumber: varchar("to_number", { length: 30 }),
+  status: varchar("status", { length: 30 }).default("queued").notNull(),
+  durationSeconds: integer("duration_seconds"),
+  /** True only after the caller explicitly consented to recording. */
+  recordingConsent: boolean("recording_consent").default(false).notNull(),
+  consentAt: timestamp("consent_at", { withTimezone: true }),
+  /** Unified with tickets + chat. */
+  ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
+  conversationId: uuid("conversation_id"),
+  customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+  ivrMenuId: uuid("ivr_menu_id").references(() => ivrMenus.id, { onDelete: "set null" }),
+  ivrPath: text("ivr_path").array().notNull().default([]),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("call_log_tenant_sid_idx").on(t.tenantId, t.callSid),
+  index("call_log_tenant_created_idx").on(t.tenantId, t.createdAt),
+  index("call_log_ticket_idx").on(t.ticketId),
+]);
+
+export const callRecordings = pgTable("call_recordings", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  callLogId: uuid("call_log_id").references(() => callLog.id, { onDelete: "cascade" }).notNull(),
+  /** Twilio Recording SID. */
+  recordingSid: varchar("recording_sid", { length: 64 }).notNull(),
+  storageRef: text("storage_ref"),
+  durationSeconds: integer("duration_seconds"),
+  status: varchar("status", { length: 20 }).default("available").notNull(), // available | deleted (soft release)
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("call_recordings_sid_idx").on(t.tenantId, t.recordingSid)]);
+
 // --------------------------- Saved ticket views --------------------------
 export const savedViews = pgTable("saved_views", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -854,6 +935,10 @@ export type SlaPolicy = typeof slaPolicies.$inferSelect;
 export type AutomationRule = typeof automationRules.$inferSelect;
 export type CannedReply = typeof cannedReplies.$inferSelect;
 export type Macro = typeof macros.$inferSelect;
+export type CallLog = typeof callLog.$inferSelect;
+export type PhoneNumber = typeof phoneNumbers.$inferSelect;
+export type IvrMenu = typeof ivrMenus.$inferSelect;
+export type CallRecording = typeof callRecordings.$inferSelect;
 export type KbArticle = typeof kbArticles.$inferSelect;
 export type ChatVisitor = typeof chatVisitors.$inferSelect;
 export type NewChatVisitor = typeof chatVisitors.$inferInsert;

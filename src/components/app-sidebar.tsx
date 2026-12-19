@@ -21,6 +21,7 @@ import {
   LifeBuoy,
   PanelLeftClose,
   PanelLeftOpen,
+  Phone,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +37,7 @@ const iconMap = {
   canned: MessageSquareText,
   knowledge: BookOpen,
   chat: MessageSquareText,
+  calls: Phone,
   organisation: Building2,
   services: LifeBuoy,
 } as const;
@@ -83,6 +85,7 @@ export function AppSidebar({
         { href: "/dashboard", label: "Overview", icon: "dashboard", description: "Workspace home and key metrics" },
         { href: "/dashboard/tickets", label: "Tickets", icon: "tickets", anyOf: ["ticket.view"], description: "Queues, filters and ticket list" },
         { href: "/dashboard/chat", label: "Live Chat", icon: "chat", anyOf: ["chat.view"], description: "Real-time visitor conversations" },
+        { href: "/dashboard/calls", label: "Call Center", icon: "calls", anyOf: ["call.view"], description: "Numbers, IVR and consented recordings" },
         { href: "/dashboard/customers", label: "Customers", icon: "customers", anyOf: ["customer.view"], description: "Contacts and visitor intelligence" },
         { href: "/dashboard/analytics", label: "Analytics", icon: "analytics", anyOf: ["report.view"], description: "SLA, CSAT and agent performance" },
       ] as NavItem[]).filter((i) => can(i.anyOf)),

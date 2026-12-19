@@ -34,7 +34,7 @@ roadmap phase). See [docs/phase-0-rbac.md](phase-0-rbac.md) and
 | Inbound email channel (Microsoft Graph mailbox delta sync → threaded tickets; Resend/stub fallback) | ✅ 2‑F (Graph) | Email channel | Email channel | Email channel |
 | Outbound email via tenant mailbox (Graph sendMail, threaded replies) | ✅ 2‑F | Email channel | Email channel | Email channel |
 | Live chat | ✅ | Live chat | Chat | Chat |
-| Call center / softphone / IVR | ❌ | — | — | — |
+| Call center / softphone / IVR | ✅ 3-CC (numbers, IVR, consented recording, ticket/chat unified; no softphone) | — | — | — |
 | WhatsApp / USSD / SMS channels | ❌ | — | — | — |
 | Merge (combine duplicate tickets) | ✅ 1‑F | Merge | Merge | Merge |
 | Parent/child tickets + duplicate detection on create | ✅ 1‑F | Merge/duplicates | — | — |
@@ -58,7 +58,7 @@ roadmap phase). See [docs/phase-0-rbac.md](phase-0-rbac.md) and
 | 2 — Live chat (widget, realtime inbox, visitor tracking) | Live chat, visitor tracking, chat inbox | ✅ |
 | 1‑F — Enterprise foundations uplift | SLA monitor (warnings/escalation), ticket types + custom fields, attachments + AV, merge/parent‑child/duplicates, shared queues, Entra SSO + TOTP MFA, service catalogue + KB categories, login auditing, isolation matrix | ✅ (see [docs/phase-1-foundations.md](phase-1-foundations.md)) |
 | 2‑F — Channels & M365 uplift | Microsoft Graph email channel (encrypted credentials, inbound delta sync, threaded outbound), signed webhooks, REST API, WhatsApp Cloud API, Teams, SCIM, workflow builder, import/export | In progress (2a ✅, 2b ✅, 2c ✅, 2d ✅, 2e ✅) |
-| 3 — Call center (Twilio softphone, IVR, recording) | Call center, softphone, IVR, call recording | Planned |
+| 3 — Call center (Twilio softphone, IVR, recording) | Call center, softphone, IVR, call recording | In progress (3-CC: Twilio Voice, IVR, consented recording done; softphone planned) |
 | 4 — WhatsApp, USSD/SMS, AI copilot, payments | WhatsApp/USSD/SMS channels, AI copilot, payment methods | Planned |
 | 5 — Hardening, NDPA compliance, pilot | Signed webhooks, time tracking, rate limiting, SAML, compliance | Planned |
 
