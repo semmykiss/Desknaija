@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn, formatRelative } from "@/lib/utils";
-import { Mail, Clock, Send, Check, Copy, ArrowLeftRight, Ticket, Globe, CornerDownLeft, Flag, Eye, Smartphone, MapPin } from "lucide-react";
+import { Mail, Clock, Send, Check, Copy, ArrowLeftRight, Ticket, Globe, CornerDownLeft, Flag, Eye, Smartphone, MapPin, Monitor, Languages, TrendingUp, Target, ChevronDown, ChevronRight, UserRound, MousePointerClick, ShieldCheck, PanelRightClose, PanelRightOpen } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -30,6 +30,16 @@ type VisitorContext = {
   pageViews?: number | null;
   screen?: string | null;
   language?: string | null;
+  visitDurationMs?: number | null;
+};
+
+/** Enrichment fields progressively profiled onto visitor.metadata. */
+type VisitorMeta = {
+  context?: VisitorContext;
+  planTier?: string | null;
+  leadScore?: number | null;
+  opportunity?: string | null;
+  source?: string | null;
 };
 
 type Conversation = {
@@ -55,7 +65,8 @@ type Conversation = {
     browser?: string | null;
     city?: string | null;
     country?: string | null;
-    metadata?: { context?: VisitorContext } | null;
+    ipAddress?: string | null;
+    metadata?: VisitorMeta | null;
   } | null;
   assignee: { name: string | null } | null;
   ticket: { number: number | null; id: string } | null;
@@ -128,6 +139,31 @@ function ContextRow({
   );
 }
 
+function Collapsible({
+  title,
+  children,
+  defaultOpen = false,
+}: {
+  title: string;
+  children: React.ReactNode;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="border-t border-border">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between px-4 py-3 text-xs font-semibold text-foreground hover:bg-muted/40"
+      >
+        <span>{title}</span>
+        {open ? <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" /> : <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />}
+      </button>
+      {open && <div className="space-y-1.5 px-4 pb-4">{children}</div>}
+    </div>
+  );
+}
+
 function messageBubbleClass(authorType: Message["authorType"]) {
   return cn(
     "max-w-[80%] break-words rounded-2xl px-3.5 py-2 text-sm shadow-sm",
@@ -147,6 +183,7 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
   const [visitorTyping, setVisitorTyping] = useState(false);
   const [live, setLive] = useState(false);
   const [toast, setToast] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const [showVisitorPanel, setShowVisitorPanel] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastMessageIdRef = useRef<string | null>(initialMessages.at(-1)?.id ?? null);
   const lastAgentTypingPingRef = useRef(0);
@@ -385,11 +422,22 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
   };
 
   // SalesIQ-style visitor context (stored in visitor.metadata.context)
-  const context = conversation.visitor?.metadata?.context ?? null;
+  const meta = conversation.visitor?.metadata ?? null;
+  const context = meta?.context ?? null;
   const hostOf = (url?: string | null) => {
     if (!url) return null;
     try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
   };
+  const pathOf = (url?: string | null) => {
+    if (!url) return null;
+    try { const u = new URL(url); return `${u.hostname.replace(/^www\./, "")}${u.pathname}`; } catch { return url; }
+  };
+  // A returning visitor has prior page views or a previous session; otherwise New.
+  const visitorType = (context?.pageViews ?? 0) > 1 ? "Returning Visitor" : "New Visitor";
+  const leadScore = meta?.leadScore ?? null;
+  const opportunity = meta?.opportunity ?? null;
+  const planTier = meta?.planTier ?? null;
+  const sourceLabel = meta?.source ?? hostOf(context?.referrer);
 
   const isVisitorOnline = conversation.visitor?.lastSeenAt
     ? new Date(conversation.visitor.lastSeenAt).getTime() > Date.now() - 5 * 60 * 1000
@@ -474,9 +522,12 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
       )}
 
       {/* Chat on the left, visitor intelligence panel on the right */}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className={cn("grid gap-5", showVisitorPanel ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-[minmax(0,1fr)_320px]")}>
         {/* Visitor info panel — right side */}
-        <Card className="hidden h-[calc(100vh-13rem)] flex-col overflow-hidden shadow-sm lg:order-2 lg:flex">
+        <Card className={cn(
+          "order-2 h-[calc(100vh-13rem)] flex-col overflow-hidden shadow-sm",
+          showVisitorPanel ? "flex" : "hidden"
+        )}>
           <div className="border-b border-border bg-secondary/40 p-4">
             <div className="flex items-center gap-3">
               {getVisitorAvatar(conversation.visitor)}
@@ -484,46 +535,92 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
                 <p className="truncate text-sm font-semibold">{visitorName}</p>
                 <p className="truncate text-xs text-muted-foreground">{visitorEmail}</p>
               </div>
+              <button
+                type="button"
+                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted lg:hidden"
+                onClick={() => setShowVisitorPanel(false)}
+                aria-label="Hide visitor panel"
+              >
+                <PanelRightClose className="h-4 w-4" />
+              </button>
             </div>
           </div>
 
-          <div className="flex-1 space-y-5 overflow-y-auto p-4">
-            <div className="space-y-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Visitor info</p>
-              <div className="flex items-center gap-2 text-sm">
-                <span className={cn("h-2 w-2 rounded-full", isVisitorOnline ? "bg-success" : "bg-border")} />
-                <span className="text-muted-foreground">
-                  {isVisitorOnline ? "Last seen just now" : formatRelative(conversation.visitor?.lastSeenAt ?? new Date())}
+          <div className="flex-1 overflow-y-auto">
+            {/* Key facts — mirrors the SalesIQ-style visitor dossier */}
+            <div className="space-y-3 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <UserRound className="h-3.5 w-3.5" /> Type
+                </span>
+                <Badge variant="secondary" className="text-[10px]">{visitorType}</Badge>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Globe className="h-3.5 w-3.5" /> Source
+                </span>
+                <span className="flex items-center gap-1 text-xs text-foreground">
+                  <Monitor className="h-3 w-3" /> <Smartphone className="h-3 w-3" /> <Globe className="h-3 w-3 text-info" />
+                  <span className="ml-1 truncate">{sourceLabel ?? "Direct"}</span>
                 </span>
               </div>
-              {conversation.visitor?.email && (
-                <div className="flex items-center gap-2 text-sm">
-                  <Mail className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span className="truncate text-muted-foreground">{conversation.visitor.email}</span>
+              <ContextRow icon={ShieldCheck} label="IP address" value={conversation.visitor?.ipAddress} mono />
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span className={cn("h-2 w-2 rounded-full", isVisitorOnline ? "bg-success" : "bg-border")} />
+                <span>{conversation.visitor?.lastSeenAt ? new Date(conversation.visitor.lastSeenAt).toLocaleString() : "—"}</span>
+              </div>
+              <ContextRow icon={CornerDownLeft} label="Chat initiated page" value={pathOf(context?.landingPage)} href={context?.landingPage} />
+              <ContextRow icon={Globe} label="Current Page" value={pathOf(context?.currentUrl)} href={context?.currentUrl} />
+              <ContextRow icon={MousePointerClick} label="Referrer" value={hostOf(context?.referrer)} />
+              <ContextRow icon={Eye} label="Page views" value={context?.pageViews != null ? String(context.pageViews) : null} />
+              {context?.visitDurationMs != null && (
+                <ContextRow icon={Clock} label="Time on page" value={`${Math.round(context.visitDurationMs / 1000)}s`} />
+              )}
+              <ContextRow icon={Monitor} label="Device" value={[conversation.visitor?.device, context?.screen].filter(Boolean).join(" · ") || conversation.visitor?.browser || null} />
+              <ContextRow icon={Languages} label="Language" value={context?.language ?? null} />
+              <ContextRow icon={MapPin} label="Location" value={[conversation.visitor?.city, conversation.visitor?.country].filter(Boolean).join(", ") || null} />
+              {planTier && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-muted-foreground">Plan</span>
+                  <Badge variant="outline" className="text-[10px]">{planTier}</Badge>
+                </div>
+              )}
+              {leadScore != null && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <TrendingUp className="h-3.5 w-3.5" /> Lead score
+                  </span>
+                  <span className="text-xs font-semibold text-foreground">{leadScore}</span>
+                </div>
+              )}
+              {opportunity && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Target className="h-3.5 w-3.5" /> Opportunity
+                  </span>
+                  <span className="max-w-[160px] truncate text-xs text-foreground">{opportunity}</span>
                 </div>
               )}
               {conversation.visitor?.sessionId && (
-                <div className="flex items-center gap-2 text-sm">
-                  <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span className="truncate font-mono text-xs text-muted-foreground">{conversation.visitor.sessionId}</span>
-                </div>
+                <ContextRow icon={Clock} label="Session" value={conversation.visitor.sessionId.slice(0, 8) + "…"} mono />
               )}
             </div>
 
-            <div className="space-y-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Visitor context</p>
+            <Collapsible title="Conversation info" defaultOpen>
               <div className="space-y-1.5 text-xs">
-                <ContextRow icon={Globe} label="Current page" value={context?.pageTitle || hostOf(context?.currentUrl)} href={context?.currentUrl} />
-                <ContextRow icon={CornerDownLeft} label="Referrer" value={hostOf(context?.referrer)} />
-                <ContextRow icon={Flag} label="Landing page" value={hostOf(context?.landingPage)} />
-                <ContextRow icon={Eye} label="Page views" value={context?.pageViews != null ? String(context.pageViews) : null} />
-                <ContextRow icon={Smartphone} label="Device" value={[conversation.visitor?.device, conversation.visitor?.browser].filter(Boolean).join(" · ") || null} />
-                <ContextRow icon={MapPin} label="Location" value={[conversation.visitor?.city, conversation.visitor?.country].filter(Boolean).join(", ") || null} />
-                <ContextRow icon={Clock} label="Session" value={conversation.visitor?.sessionId ? conversation.visitor.sessionId.slice(0, 8) + "…" : null} mono />
+                <div className="flex justify-between"><span className="text-muted-foreground">Status</span><span>{conversation.conversation.status}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Started</span><span>{formatRelative(conversation.visitor?.lastSeenAt ?? new Date())}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Messages</span><span>{messageList.filter((m) => m.authorType !== "system").length}</span></div>
               </div>
-            </div>
+            </Collapsible>
+            <Collapsible title="Recent chats">
+              <p className="text-xs text-muted-foreground">No prior chats recorded.</p>
+            </Collapsible>
+            <Collapsible title="Notes">
+              <p className="text-xs text-muted-foreground">No notes yet. Add context for your team.</p>
+            </Collapsible>
 
-            <div className="space-y-2">
+            <div className="space-y-2 p-4">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Actions</p>
               <div className="flex flex-col gap-2">
                 <Button variant="outline" size="sm" className="w-full justify-start text-left" onClick={handleCopyTranscript}>
@@ -553,7 +650,7 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
                 </p>
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2 lg:hidden">
+            <div className="flex shrink-0 items-center gap-2">
               {!conversation.ticket && (
                 <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={handleConvert} disabled={busy}>
                   <Ticket className="h-3.5 w-3.5" />
@@ -561,6 +658,16 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
               )}
               <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={handleCopyTranscript}>
                 <Copy className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 px-2.5 text-xs"
+                onClick={() => setShowVisitorPanel((s) => !s)}
+                aria-label="Toggle visitor panel"
+                title="Toggle visitor panel"
+              >
+                {showVisitorPanel ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
               </Button>
             </div>
           </div>
