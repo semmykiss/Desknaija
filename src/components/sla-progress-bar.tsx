@@ -12,12 +12,11 @@ export function SlaProgressBar({ compliance }: SlaProgressBarProps) {
   return (
     <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
       <span>{compliantPercentage}% compliant</span>
-      <div className="w-32 h-2 rounded-full bg-secondary overflow-hidden">
+      <div className="h-2 w-32 overflow-hidden rounded-full bg-muted">
         <div
           className={cn(
             "h-full rounded-full transition-all duration-700",
-            compliantPercentage >= 80 ? "bg-success" : compliantPercentage >= 50 ? "bg-warning" : "bg-destructive",
-            "bg-opacity-80"
+            compliantPercentage >= 80 ? "bg-success/80" : compliantPercentage >= 50 ? "bg-warning/80" : "bg-destructive/80"
           )}
           style={{ width: `${compliantPercentage}%` }}
         />

@@ -15,12 +15,17 @@ import { TicketList } from "@/components/ticket-list";
 import { SavedViews } from "@/components/saved-views";
 import { SharedQueues } from "@/components/shared-queues";
 import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
 import { cn, QUEUE_LABELS, PRIORITY_LABELS, CHANNEL_LABELS, TICKET_TYPE_LABELS } from "@/lib/utils";
 import { Plus, Inbox, Search, X } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
-const QUEUES = ["all", "mine", "unassigned", "open", "pending", "resolved", "closed", "overdue", "at_risk"] as const;
+const QUEUE_GROUPS: { label: string; items: readonly string[] }[] = [
+  { label: "Queues", items: ["all", "mine", "unassigned"] },
+  { label: "Status", items: ["open", "pending", "resolved", "closed"] },
+  { label: "SLA", items: ["overdue", "at_risk"] },
+];
 
 export default async function TicketsPage({
   searchParams,
@@ -117,42 +122,45 @@ export default async function TicketsPage({
 
       <div className="grid gap-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
         {/* Queues + saved views */}
-        <aside className="space-y-5">
-          <div>
-            <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Queues</p>
-            <div className="space-y-0.5">
-              {QUEUES.map((q) => {
-                const active = queue === q;
-                return (
-                  <Link
-                    key={q}
-                    href={q === "all" ? "/dashboard/tickets" : `/dashboard/tickets?queue=${q}`}
-                    className={cn(
-                      "flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-all",
-                      active
-                        ? "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)]"
-                        : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                    )}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      {q === "overdue" && <span className="h-1.5 w-1.5 rounded-full bg-destructive" />}
-                      {q === "at_risk" && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
-                      {q === "unassigned" && <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/50" />}
-                      {q === "open" && <span className="h-1.5 w-1.5 rounded-full bg-info" />}
-                      {q === "pending" && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
-                      {q === "resolved" && <span className="h-1.5 w-1.5 rounded-full bg-success" />}
-                      {QUEUE_LABELS[q]}
-                    </span>
-                    {queueCount(q) !== undefined && (
-                      <span className={cn("rounded-full px-1.5 py-0.5 text-[11px] tabular-nums", active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>
-                        {queueCount(q)}
+        <aside className="space-y-5 lg:sticky lg:top-20 lg:self-start">
+          {QUEUE_GROUPS.map((group) => (
+            <div key={group.label}>
+              <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{group.label}</p>
+              <div className="space-y-0.5">
+                {group.items.map((q) => {
+                  const active = queue === q;
+                  return (
+                    <Link
+                      key={q}
+                      href={q === "all" ? "/dashboard/tickets" : `/dashboard/tickets?queue=${q}`}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-all",
+                        active
+                          ? "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)]"
+                          : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                      )}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        {q === "overdue" && <span className="h-1.5 w-1.5 rounded-full bg-destructive" />}
+                        {q === "at_risk" && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
+                        {q === "unassigned" && <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/50" />}
+                        {q === "open" && <span className="h-1.5 w-1.5 rounded-full bg-info" />}
+                        {q === "pending" && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
+                        {q === "resolved" && <span className="h-1.5 w-1.5 rounded-full bg-success" />}
+                        {QUEUE_LABELS[q]}
                       </span>
-                    )}
-                  </Link>
-                );
-              })}
+                      {queueCount(q) !== undefined && (
+                        <span className={cn("rounded-full px-1.5 py-0.5 text-[11px] tabular-nums", active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>
+                          {queueCount(q)}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          ))}
           <SharedQueues
             queues={sharedQueueRows.map((q: any) => ({
               id: q.id, name: q.name, description: q.description ?? null,
@@ -168,7 +176,7 @@ export default async function TicketsPage({
         {/* Filters + list */}
         <div className="min-w-0 space-y-4">
           <Card className="shadow-sm">
-            <form method="GET" action="/dashboard/tickets" className="flex flex-wrap items-center gap-2 p-4">
+            <form method="GET" action="/dashboard/tickets" className="flex flex-wrap items-center gap-2 p-3.5">
               <input type="hidden" name="queue" value={queue} />
               {queueId && <input type="hidden" name="queueId" value={queueId} />}
               <div className="relative min-w-[13rem] flex-1 basis-56">
@@ -178,40 +186,40 @@ export default async function TicketsPage({
                   defaultValue={filters.search}
                   placeholder="Search subject, #number or customer…"
                   aria-label="Search tickets"
-                  className="h-9 pl-9"
+                  className="h-9 bg-muted/30 pl-9"
                 />
               </div>
-              <Select name="priority" defaultValue={filters.priority} aria-label="Filter by priority" className="h-9 w-auto">
+              <Select name="priority" defaultValue={filters.priority} aria-label="Filter by priority" className="h-9 w-auto bg-muted/30 text-[13px]">
                 <option value="all">Any priority</option>
                 {Object.entries(PRIORITY_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </Select>
-              <Select name="channel" defaultValue={filters.channel} aria-label="Filter by channel" className="h-9 w-auto">
+              <Select name="channel" defaultValue={filters.channel} aria-label="Filter by channel" className="h-9 w-auto bg-muted/30 text-[13px]">
                 <option value="all">Any channel</option>
                 {Object.entries(CHANNEL_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </Select>
-              <Select name="type" defaultValue={filters.type} aria-label="Filter by type" className="h-9 w-auto">
+              <Select name="type" defaultValue={filters.type} aria-label="Filter by type" className="h-9 w-auto bg-muted/30 text-[13px]">
                 <option value="all">Any type</option>
                 {Object.entries(TICKET_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </Select>
-              <Select name="assigneeId" defaultValue={filters.assigneeId} aria-label="Filter by assignee" className="h-9 w-auto">
+              <Select name="assigneeId" defaultValue={filters.assigneeId} aria-label="Filter by assignee" className="h-9 w-auto bg-muted/30 text-[13px]">
                 <option value="all">Any assignee</option>
                 <option value="unassigned">Unassigned</option>
                 {agentRows.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </Select>
-              <Select name="tag" defaultValue={filters.tag} aria-label="Filter by tag" className="h-9 w-auto">
+              <Select name="tag" defaultValue={filters.tag} aria-label="Filter by tag" className="h-9 w-auto bg-muted/30 text-[13px]">
                 <option value="all">Any tag</option>
                 {tagRows.map((t) => <option key={t.id} value={t.name}>{t.name}</option>)}
               </Select>
-              <Select name="sort" defaultValue={filters.sort} aria-label="Sort tickets" className="h-9 w-auto">
+              <Select name="sort" defaultValue={filters.sort} aria-label="Sort tickets" className="h-9 w-auto bg-muted/30 text-[13px]">
                 <option value="updated">Recently updated</option>
                 <option value="newest">Newest</option>
                 <option value="oldest">Oldest</option>
                 <option value="priority">Priority</option>
                 <option value="due">Due date</option>
               </Select>
-              <Button type="submit" size="sm" variant="outline" className="h-9">Apply</Button>
+              <Button type="submit" size="sm" className="h-9 px-4">Apply</Button>
               {hasActiveFilters && (
-                <Link href="/dashboard/tickets" className="inline-flex h-9 items-center gap-1 px-2 text-xs text-muted-foreground transition-colors hover:text-foreground">
+                <Link href="/dashboard/tickets" className="inline-flex h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
                   <X className="h-3.5 w-3.5" /> Reset
                 </Link>
               )}
@@ -220,16 +228,16 @@ export default async function TicketsPage({
 
           <Card className="overflow-hidden shadow-sm">
             {rows.length === 0 && !hasActiveFilters ? (
-              <div className="flex flex-col items-center justify-center gap-3 p-12 text-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
-                  <Inbox className="h-7 w-7" />
-                </div>
-                <p className="font-medium">No tickets yet</p>
-                <p className="max-w-sm text-sm text-muted-foreground">Create a ticket or submit one from the customer portal.</p>
-                <Button asChild variant="brand" className="mt-4">
-                  <Link href="/dashboard/tickets/new">Create ticket</Link>
-                </Button>
-              </div>
+              <EmptyState
+                title="No tickets yet"
+                description="Create a ticket or submit one from the customer portal."
+                icon={<Inbox className="h-6 w-6" />}
+                action={
+                  <Button asChild variant="brand">
+                    <Link href="/dashboard/tickets/new">Create ticket</Link>
+                  </Button>
+                }
+              />
             ) : (
               <TicketList
                 rows={rows.map((r) => ({

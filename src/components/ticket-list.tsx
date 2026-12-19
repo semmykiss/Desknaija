@@ -4,9 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { TicketRow } from "@/components/ticket-row";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { EmptyState } from "@/components/empty-state";
 import { api } from "@/lib/api-client";
-import { Loader2, X, ChevronLeft, ChevronRight } from "lucide-react";
+import { Loader2, X, ChevronLeft, ChevronRight, SearchX, Check } from "lucide-react";
+import { cn } from "@/lib/utils";
 import type { Ticket } from "@/lib/db/schema";
 
 const PAGE_SIZE = 15;
@@ -144,20 +147,33 @@ export function TicketList({
       );
     }
     return (
-      <input
+      <Input
         value={value}
         onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void applyBulk(); } }}
         list="existing-tags"
         placeholder="Tag name"
-        className="h-9 w-40 rounded-md border border-input bg-background px-3 text-sm"
+        aria-label="Tag name"
+        className="h-9 w-40"
       />
     );
   };
 
+  const pageNumbers = useMemo(() => {
+    if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+    const set = new Set<number>([1, totalPages, safePage, safePage - 1, safePage + 1]);
+    return [...set].filter((n) => n >= 1 && n <= totalPages).sort((a, b) => a - b);
+  }, [totalPages, safePage]);
+
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-4 py-2.5">
-        <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-2 border-b px-4 py-2.5 transition-colors",
+          selected.length > 0 ? "bg-primary/[0.045]" : "bg-muted/40"
+        )}
+      >
+        <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground">
           <input
             type="checkbox"
             checked={allSelected}
@@ -166,12 +182,21 @@ export function TicketList({
             }
             className="h-4 w-4 rounded border-input accent-primary"
           />
-          {selected.length ? `${selected.length} selected` : "Select page"}
+          {selected.length ? (
+            <span className="inline-flex items-center gap-1.5 text-primary">
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground tabular-nums">
+                {selected.length}
+              </span>
+              selected
+            </span>
+          ) : (
+            "Select page"
+          )}
         </label>
         {selected.length > 0 && (
           <>
-            <span className="text-muted-foreground/50">|</span>
-            <Select value={action} onChange={(e) => { setAction(e.target.value); setValue(""); }} className="h-9 w-40">
+            <span className="mx-1 h-4 w-px bg-border" />
+            <Select value={action} onChange={(e) => { setAction(e.target.value); setValue(""); }} aria-label="Bulk action" className="h-9 w-40">
               <option value="assign">Assign</option>
               <option value="team">Move to team</option>
               <option value="status">Change status</option>
@@ -181,14 +206,19 @@ export function TicketList({
             </Select>
             {valueControl()}
             <Button size="sm" variant="brand" className="h-9" onClick={applyBulk} disabled={busy}>
-              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Apply
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Apply
             </Button>
-            <button onClick={() => setSelected([])} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+            <button
+              type="button"
+              onClick={() => { setSelected([]); setMessage(""); }}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
               <X className="h-3.5 w-3.5" /> Clear
             </button>
             {message && <span className="text-xs text-muted-foreground">{message}</span>}
           </>
         )}
+        {selected.length === 0 && message && <span className="text-xs text-muted-foreground">{message}</span>}
       </div>
       <datalist id="existing-tags">
         {tagNames.map((t) => (
@@ -197,9 +227,11 @@ export function TicketList({
       </datalist>
 
       {rows.length === 0 ? (
-        <div className="p-14 text-center text-sm text-muted-foreground">
-          No tickets match this view. Try another queue or clear the filters.
-        </div>
+        <EmptyState
+          icon={<SearchX className="h-6 w-6" />}
+          title="No matching tickets"
+          description="No tickets match this view. Try another queue or clear the filters."
+        />
       ) : (
         <>
           <div className="divide-y">
@@ -235,9 +267,31 @@ export function TicketList({
               >
                 <ChevronLeft className="h-4 w-4" />
               </Button>
-              <span className="px-3 text-xs font-medium text-muted-foreground">
-                Page {safePage} of {totalPages}
-              </span>
+              <div className="flex items-center gap-0.5">
+                {pageNumbers.map((n, i) => {
+                  const prev = pageNumbers[i - 1];
+                  const gap = prev !== undefined && n - prev > 1;
+                  return (
+                    <span key={n} className="flex items-center gap-0.5">
+                      {gap && <span className="px-1 text-xs text-muted-foreground">…</span>}
+                      <button
+                        type="button"
+                        onClick={() => setPage(n)}
+                        aria-label={`Page ${n}`}
+                        aria-current={n === safePage ? "page" : undefined}
+                        className={cn(
+                          "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-xs font-medium tabular-nums transition-colors",
+                          n === safePage
+                            ? "bg-primary text-primary-foreground shadow-xs"
+                            : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                        )}
+                      >
+                        {n}
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
               <Button
                 variant="outline"
                 size="sm"

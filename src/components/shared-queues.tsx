@@ -5,6 +5,9 @@ import { useRouter, usePathname } from "next/navigation";
 import { Layers, Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 
 export type SharedQueue = {
   id: string;
@@ -86,50 +89,60 @@ export function SharedQueues({
     <div>
       <div className="mb-2 flex items-center justify-between px-3">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Shared queues</p>
-        <button onClick={() => setShow((s) => !s)} className="text-muted-foreground hover:text-primary" title="Save current filters as a shared queue">
-          <Plus className="h-3.5 w-3.5" />
+        <button
+          type="button"
+          onClick={() => setShow((s) => !s)}
+          className={cn(
+            "inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+            show && "bg-muted text-foreground"
+          )}
+          title="Save current filters as a shared queue"
+          aria-label="Save current filters as a shared queue"
+          aria-expanded={show}
+        >
+          <Plus className={cn("h-3.5 w-3.5 transition-transform", show && "rotate-45")} />
         </button>
       </div>
       {show && (
-        <div className="mb-2 space-y-1.5 px-3">
-          <input
+        <div className="mb-2 space-y-2 px-3">
+          <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Queue name"
-            className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+            className="h-8 px-2.5 text-xs"
           />
-          <select
+          <Select
             value={departmentId}
             onChange={(e) => setDepartmentId(e.target.value)}
-            className="h-8 w-full rounded-md border border-input bg-background px-1.5 text-xs"
+            className="h-8 px-2.5 pr-8 text-xs"
+            aria-label="Queue department"
           >
             <option value="">Tenant-wide</option>
             {departments.map((d) => (
               <option key={d.id} value={d.id}>{d.name}</option>
             ))}
-          </select>
-          <p className="text-[10px] text-muted-foreground">Saves the filters currently applied.</p>
+          </Select>
+          <p className="text-[10px] leading-relaxed text-muted-foreground">Saves the filters currently applied.</p>
           {error && <p className="text-[11px] text-destructive">{error}</p>}
-          <button
-            onClick={create}
-            disabled={busy || !name.trim()}
-            className="w-full rounded-md bg-primary py-1.5 text-xs font-medium text-white disabled:opacity-50"
-          >
+          <Button size="sm" onClick={create} disabled={busy || !name.trim()} className="w-full text-xs">
             Create queue
-          </button>
+          </Button>
         </div>
       )}
-      {active.length === 0 && !show && <p className="px-3 text-xs text-muted-foreground">None yet — use + to share filters.</p>}
+      {active.length === 0 && !show && <p className="px-3 py-1 text-xs text-muted-foreground">None yet — use + to share filters.</p>}
       <div className="space-y-0.5">
         {active.map((q) => {
           const isActive = activeQueueId === q.id;
           return (
             <div key={q.id} className="group flex items-center">
               <button
+                type="button"
                 onClick={() => router.push(`${pathname}?queueId=${q.id}`)}
                 className={cn(
-                  "flex flex-1 items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm transition-all",
-                  isActive ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  "flex flex-1 items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] transition-all",
+                  isActive
+                    ? "bg-primary/10 font-medium text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.18)]"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
                 title={q.description ?? undefined}
               >
@@ -137,10 +150,12 @@ export function SharedQueues({
                 <span className="truncate">{q.name}</span>
               </button>
               <button
+                type="button"
                 onClick={() => remove(q.id)}
                 disabled={busy}
-                className="p-1 text-muted-foreground opacity-0 transition hover:text-destructive group-hover:opacity-100"
+                className="mr-1 rounded-md p-1 text-muted-foreground opacity-0 transition hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
                 title="Delete queue"
+                aria-label={`Delete queue ${q.name}`}
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
