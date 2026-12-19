@@ -122,45 +122,47 @@ export default async function TicketsPage({
 
       <div className="grid gap-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
         {/* Queues + saved views */}
-        <aside className="space-y-5 lg:sticky lg:top-20 lg:self-start">
-          {QUEUE_GROUPS.map((group) => (
-            <div key={group.label}>
-              <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{group.label}</p>
-              <div className="space-y-0.5">
-                {group.items.map((q) => {
-                  const active = queue === q;
-                  return (
-                    <Link
-                      key={q}
-                      href={q === "all" ? "/dashboard/tickets" : `/dashboard/tickets?queue=${q}`}
-                      aria-current={active ? "page" : undefined}
-                      className={cn(
-                        "flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-all",
-                        active
-                          ? "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)]"
-                          : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                      )}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        {q === "overdue" && <span className="h-1.5 w-1.5 rounded-full bg-destructive" />}
-                        {q === "at_risk" && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
-                        {q === "unassigned" && <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/50" />}
-                        {q === "open" && <span className="h-1.5 w-1.5 rounded-full bg-info" />}
-                        {q === "pending" && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
-                        {q === "resolved" && <span className="h-1.5 w-1.5 rounded-full bg-success" />}
-                        {QUEUE_LABELS[q]}
-                      </span>
-                      {queueCount(q) !== undefined && (
-                        <span className={cn("rounded-full px-1.5 py-0.5 text-[11px] tabular-nums", active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>
-                          {queueCount(q)}
+        <aside className="order-2 min-w-0 space-y-5 lg:order-1 lg:sticky lg:top-20 lg:self-start">
+          <div className="hidden space-y-5 lg:block">
+            {QUEUE_GROUPS.map((group) => (
+              <div key={group.label}>
+                <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{group.label}</p>
+                <div className="space-y-0.5">
+                  {group.items.map((q) => {
+                    const active = queue === q;
+                    return (
+                      <Link
+                        key={q}
+                        href={q === "all" ? "/dashboard/tickets" : `/dashboard/tickets?queue=${q}`}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-all",
+                          active
+                            ? "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)]"
+                            : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                        )}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          {q === "overdue" && <span className="h-1.5 w-1.5 rounded-full bg-destructive" />}
+                          {q === "at_risk" && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
+                          {q === "unassigned" && <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/50" />}
+                          {q === "open" && <span className="h-1.5 w-1.5 rounded-full bg-info" />}
+                          {q === "pending" && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
+                          {q === "resolved" && <span className="h-1.5 w-1.5 rounded-full bg-success" />}
+                          {QUEUE_LABELS[q]}
                         </span>
-                      )}
-                    </Link>
-                  );
-                })}
+                        {queueCount(q) !== undefined && (
+                          <span className={cn("rounded-full px-1.5 py-0.5 text-[11px] tabular-nums", active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>
+                            {queueCount(q)}
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
           <SharedQueues
             queues={sharedQueueRows.map((q: any) => ({
               id: q.id, name: q.name, description: q.description ?? null,
@@ -174,7 +176,34 @@ export default async function TicketsPage({
         </aside>
 
         {/* Filters + list */}
-        <div className="min-w-0 space-y-4">
+        <div className="order-1 min-w-0 space-y-4 lg:order-2">
+          {/* Mobile: compact horizontal queue switcher */}
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:hidden">
+            {QUEUE_GROUPS.flatMap((g) => g.items).map((q) => {
+              const active = queue === q;
+              const count = queueCount(q);
+              return (
+                <Link
+                  key={q}
+                  href={q === "all" ? "/dashboard/tickets" : `/dashboard/tickets?queue=${q}`}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                    active
+                      ? "border-primary/30 bg-primary/10 text-primary"
+                      : "border-border/70 bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                  )}
+                >
+                  {QUEUE_LABELS[q]}
+                  {count !== undefined && (
+                    <span className={cn("rounded-full px-1.5 text-[10px] tabular-nums", active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>
+                      {count}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
           <Card className="shadow-sm">
             <form method="GET" action="/dashboard/tickets" className="flex flex-wrap items-center gap-2 p-3.5">
               <input type="hidden" name="queue" value={queue} />
@@ -189,28 +218,28 @@ export default async function TicketsPage({
                   className="h-9 bg-muted/30 pl-9"
                 />
               </div>
-              <Select name="priority" defaultValue={filters.priority} aria-label="Filter by priority" className="h-9 w-auto bg-muted/30 text-[13px]">
+              <Select name="priority" defaultValue={filters.priority} aria-label="Filter by priority" className="h-9 w-auto min-w-[8.5rem] flex-1 basis-36 bg-muted/30 text-[13px] lg:flex-none">
                 <option value="all">Any priority</option>
                 {Object.entries(PRIORITY_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </Select>
-              <Select name="channel" defaultValue={filters.channel} aria-label="Filter by channel" className="h-9 w-auto bg-muted/30 text-[13px]">
+              <Select name="channel" defaultValue={filters.channel} aria-label="Filter by channel" className="h-9 w-auto min-w-[8.5rem] flex-1 basis-36 bg-muted/30 text-[13px] lg:flex-none">
                 <option value="all">Any channel</option>
                 {Object.entries(CHANNEL_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </Select>
-              <Select name="type" defaultValue={filters.type} aria-label="Filter by type" className="h-9 w-auto bg-muted/30 text-[13px]">
+              <Select name="type" defaultValue={filters.type} aria-label="Filter by type" className="h-9 w-auto min-w-[8.5rem] flex-1 basis-36 bg-muted/30 text-[13px] lg:flex-none">
                 <option value="all">Any type</option>
                 {Object.entries(TICKET_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </Select>
-              <Select name="assigneeId" defaultValue={filters.assigneeId} aria-label="Filter by assignee" className="h-9 w-auto bg-muted/30 text-[13px]">
+              <Select name="assigneeId" defaultValue={filters.assigneeId} aria-label="Filter by assignee" className="h-9 w-auto min-w-[8.5rem] flex-1 basis-36 bg-muted/30 text-[13px] lg:flex-none">
                 <option value="all">Any assignee</option>
                 <option value="unassigned">Unassigned</option>
                 {agentRows.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </Select>
-              <Select name="tag" defaultValue={filters.tag} aria-label="Filter by tag" className="h-9 w-auto bg-muted/30 text-[13px]">
+              <Select name="tag" defaultValue={filters.tag} aria-label="Filter by tag" className="h-9 w-auto min-w-[8.5rem] flex-1 basis-36 bg-muted/30 text-[13px] lg:flex-none">
                 <option value="all">Any tag</option>
                 {tagRows.map((t) => <option key={t.id} value={t.name}>{t.name}</option>)}
               </Select>
-              <Select name="sort" defaultValue={filters.sort} aria-label="Sort tickets" className="h-9 w-auto bg-muted/30 text-[13px]">
+              <Select name="sort" defaultValue={filters.sort} aria-label="Sort tickets" className="h-9 w-auto min-w-[8.5rem] flex-1 basis-36 bg-muted/30 text-[13px] lg:flex-none">
                 <option value="updated">Recently updated</option>
                 <option value="newest">Newest</option>
                 <option value="oldest">Oldest</option>
