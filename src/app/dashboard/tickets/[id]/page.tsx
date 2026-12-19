@@ -101,12 +101,17 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <Link href="/dashboard/tickets" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" /> Back to tickets
+      <nav className="flex items-center justify-between">
+        <Link
+          href="/dashboard/tickets"
+          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> Tickets
         </Link>
-        <span className="text-sm font-medium text-muted-foreground">{ticketNumber(data.ticket.number)}</span>
-      </div>
+        <span className="rounded-full border border-border/70 bg-card px-3 py-1 text-xs font-medium tabular-nums text-muted-foreground shadow-xs">
+          {ticketNumber(data.ticket.number)}
+        </span>
+      </nav>
       <TicketDetail
         ticket={data.ticket}
         customer={data.customer}
