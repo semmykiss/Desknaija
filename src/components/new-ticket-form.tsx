@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Loader2, ArrowLeft, Zap } from "lucide-react";
+import { Loader2, ArrowLeft, Zap, Sparkles, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 
 type TicketTypeOption = { slug: string; name: string; color: string };
@@ -161,71 +162,84 @@ export function NewTicketForm({
     }
   }
 
-  const fieldClass = "flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
   return (
-    <div className="mx-auto max-w-2xl">
-      <Link href="/dashboard/tickets" className="mb-6 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="h-4 w-4" /> Back to tickets
-      </Link>
-      <Card>
-        <CardHeader>
-          <CardTitle>Create a ticket</CardTitle>
-          <CardDescription>Automation rules (auto-assignment, tagging, acknowledgement) run as soon as the ticket is created.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="space-y-2">
-              <Label htmlFor="subject">Subject</Label>
-              <Input id="subject" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Brief summary of the issue" required />
+    <div className="mx-auto max-w-3xl space-y-5">
+      <nav>
+        <Link
+          href="/dashboard/tickets"
+          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> Tickets
+        </Link>
+      </nav>
+      <Card className="overflow-hidden shadow-sm">
+        <CardHeader className="border-b border-border/60 bg-muted/20">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Sparkles className="h-5 w-5" />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <CardTitle>Create a ticket</CardTitle>
+              <CardDescription className="mt-1">Automation rules (auto-assignment, tagging, acknowledgement) run as soon as the ticket is created.</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="pt-6">
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <section className="space-y-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Request details</p>
+              <div className="space-y-2">
+                <Label htmlFor="subject">Subject</Label>
+                <Input id="subject" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Brief summary of the issue" required />
+              </div>
+            </section>
+            <section className="grid gap-4 sm:grid-cols-2">
               {departments.length > 0 && (
                 <div className="space-y-2">
                   <Label htmlFor="department">Department</Label>
-                  <select id="department" value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })} className={fieldClass}>
+                  <Select id="department" value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })} className="h-10">
                     {departments.map((d) => (
                       <option key={d.id} value={d.id}>{d.name}{d.isRestricted ? " (restricted)" : ""}</option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
               )}
               <div className="space-y-2">
                 <Label htmlFor="customer">Customer (requester)</Label>
-                <select id="customer" value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })} className={fieldClass}>
+                <Select id="customer" value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })} className="h-10">
                   <option value="">— No customer (internal) —</option>
                   {customers.map((c) => (
                     <option key={c.id} value={c.id}>{c.name} {c.email ? `(${c.email})` : ""}</option>
                   ))}
-                </select>
+                </Select>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="channel">Channel</Label>
-                <select id="channel" value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })} className={fieldClass}>
+                <Select id="channel" value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })} className="h-10">
                   <option value="portal">Portal</option>
                   <option value="email">Email</option>
                   <option value="chat">Live Chat</option>
                   <option value="call">Call</option>
                   <option value="whatsapp">WhatsApp</option>
                   <option value="api">API</option>
-                </select>
+                </Select>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="priority">Priority</Label>
-                <select id="priority" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className={fieldClass}>
+                <Select id="priority" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="h-10">
                   <option value="low">Low</option>
                   <option value="medium">Medium</option>
                   <option value="high">High</option>
                   <option value="urgent">Urgent</option>
-                </select>
+                </Select>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="type">Type</Label>
-                <select id="type" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className={fieldClass}>
+                <Select id="type" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="h-10">
                   {types.map((t) => (
                     <option key={t.slug} value={t.slug}>{t.name}</option>
                   ))}
-                </select>
+                </Select>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="category">Category</Label>
@@ -253,12 +267,12 @@ export function NewTicketForm({
                   </div>
                 )}
               </div>
-            </div>
+            </section>
 
             {/* Phase 1b: custom fields for the selected department */}
             {fieldsEnabled && fields.length > 0 && (
-              <div className="space-y-4 rounded-lg border bg-muted/40 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Additional details</p>
+              <div className="space-y-4 rounded-xl border border-border/70 bg-muted/30 p-4 sm:p-5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Additional details</p>
                 {fields.map((f) => (
                   <div key={f.id} className="space-y-1.5">
                     <Label htmlFor={`cf-${f.slug}`}>
@@ -278,10 +292,10 @@ export function NewTicketForm({
                       <Input id={`cf-${f.slug}`} type="date" value={String(fieldValues[f.slug] ?? "")} onChange={(e) => setFieldValue(f.slug, e.target.value)} />
                     )}
                     {f.fieldType === "select" && (
-                      <select id={`cf-${f.slug}`} value={String(fieldValues[f.slug] ?? "")} onChange={(e) => setFieldValue(f.slug, e.target.value)} className={fieldClass}>
+                      <Select id={`cf-${f.slug}`} value={String(fieldValues[f.slug] ?? "")} onChange={(e) => setFieldValue(f.slug, e.target.value)}>
                         <option value="">— Choose —</option>
                         {f.options.map((o) => <option key={optionValue(o)} value={optionValue(o)}>{optionLabel(o)}</option>)}
-                      </select>
+                      </Select>
                     )}
                     {f.fieldType === "multiselect" && (
                       <div id={`cf-${f.slug}`} className="flex flex-wrap gap-2">
@@ -315,30 +329,39 @@ export function NewTicketForm({
               </div>
             )}
 
-            <div className="space-y-2">
-              <Label htmlFor="body">Description</Label>
+            <section className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Description</p>
+              <Label htmlFor="body" className="sr-only">Description</Label>
               <Textarea id="body" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} placeholder="Describe the issue in detail…" rows={6} required />
-            </div>
+            </section>
 
             {duplicates.length > 0 && (
-              <div className="rounded-lg border border-warning/20 bg-warning/10 p-4" role="status">
-                <p className="text-sm font-medium text-warning">Possible duplicates — consider replying to an existing ticket instead:</p>
-                <ul className="mt-2 space-y-1">
-                  {duplicates.map((d) => (
-                    <li key={d.id}>
-                      <Link href={`/dashboard/tickets/${d.id}`} className="text-sm text-warning underline hover:no-underline">
-                        #{d.number} — {d.subject}
-                      </Link>{" "}
-                      <span className="text-xs text-warning">({Math.round(d.score * 100)}% match)</span>
-                    </li>
-                  ))}
-                </ul>
+              <div className="flex gap-3 rounded-xl border border-warning/25 bg-warning/10 p-4" role="status">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-warning">Possible duplicates — consider replying to an existing ticket instead:</p>
+                  <ul className="mt-2 space-y-1">
+                    {duplicates.map((d) => (
+                      <li key={d.id}>
+                        <Link href={`/dashboard/tickets/${d.id}`} className="text-sm text-warning underline hover:no-underline">
+                          #{d.number} — {d.subject}
+                        </Link>{" "}
+                        <span className="text-xs text-warning">({Math.round(d.score * 100)}% match)</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
             )}
 
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <div className="flex items-center justify-between gap-2">
-              <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Zap className="h-3.5 w-3.5 text-warning" /> Automation runs on create</p>
+            {error && (
+              <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-5">
+              <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Zap className="h-3.5 w-3.5 text-warning" /> Automation runs on create</p>
               <div className="flex gap-2">
                 <Button type="button" variant="outline" asChild><Link href="/dashboard/tickets">Cancel</Link></Button>
                 <Button type="submit" variant="brand" disabled={loading}>
