@@ -123,39 +123,36 @@ export default async function TicketsPage({
       <div className="grid gap-5 xl:grid-cols-[14rem_minmax(0,1fr)]">
         {/* Queues + saved views */}
         <aside className="order-2 min-w-0 space-y-5 xl:order-1 xl:sticky xl:top-20 xl:self-start">
-          <div className="hidden space-y-5 xl:block">
-            {QUEUE_GROUPS.map((group) => (
-              <div key={group.label}>
-                <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{group.label}</p>
-                <div className="space-y-0.5">
+          <div className="hidden xl:block">
+            {QUEUE_GROUPS.map((group, gi) => (
+              <div key={group.label} className={cn(gi > 0 && "mt-5")}>
+                <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/70">{group.label}</p>
+                <div className="space-y-px">
                   {group.items.map((q) => {
                     const active = queue === q;
+                    const count = queueCount(q);
                     return (
                       <Link
                         key={q}
                         href={q === "all" ? "/dashboard/tickets" : `/dashboard/tickets?queue=${q}`}
                         aria-current={active ? "page" : undefined}
                         className={cn(
-                          "flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-all",
+                          "flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] transition-colors",
                           active
-                            ? "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)]"
+                            ? "bg-primary/10 font-medium text-primary"
                             : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                         )}
                       >
-                        <span className="flex items-center gap-2.5">
-                          {q === "overdue" && <span className="h-1.5 w-1.5 rounded-full bg-destructive" />}
-                          {q === "at_risk" && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
-                          {q === "unassigned" && <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/50" />}
-                          {q === "open" && <span className="h-1.5 w-1.5 rounded-full bg-info" />}
-                          {q === "pending" && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
-                          {q === "resolved" && <span className="h-1.5 w-1.5 rounded-full bg-success" />}
-                          {QUEUE_LABELS[q]}
+                        <span className="w-1.5 shrink-0">
+                          {q === "overdue" && <span className="block h-1.5 w-1.5 rounded-full bg-destructive" />}
+                          {q === "at_risk" && <span className="block h-1.5 w-1.5 rounded-full bg-warning" />}
+                          {q === "unassigned" && <span className="block h-1.5 w-1.5 rounded-full bg-muted-foreground/50" />}
+                          {q === "open" && <span className="block h-1.5 w-1.5 rounded-full bg-info" />}
+                          {q === "pending" && <span className="block h-1.5 w-1.5 rounded-full bg-warning" />}
+                          {q === "resolved" && <span className="block h-1.5 w-1.5 rounded-full bg-success" />}
                         </span>
-                        {queueCount(q) !== undefined && (
-                          <span className={cn("rounded-full px-1.5 py-0.5 text-[11px] tabular-nums", active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>
-                            {queueCount(q)}
-                          </span>
-                        )}
+                        <span className="min-w-0 flex-1 truncate">{QUEUE_LABELS[q]}</span>
+                        {active && count !== undefined && <span className="tabular-nums text-[11px] text-primary/80">{count}</span>}
                       </Link>
                     );
                   })}
@@ -195,11 +192,7 @@ export default async function TicketsPage({
                   )}
                 >
                   {QUEUE_LABELS[q]}
-                  {count !== undefined && (
-                    <span className={cn("rounded-full px-1.5 text-[10px] tabular-nums", active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>
-                      {count}
-                    </span>
-                  )}
+                  {active && count !== undefined && <span className="tabular-nums text-[10px] text-primary/80">{count}</span>}
                 </Link>
               );
             })}

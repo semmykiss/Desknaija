@@ -87,13 +87,13 @@ export function SharedQueues({
 
   return (
     <div>
-      <div className="mb-2 flex items-center justify-between px-3">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Shared queues</p>
+      <div className="mb-1 flex items-center justify-between px-1.5">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/70">Shared queues</p>
         <button
           type="button"
           onClick={() => setShow((s) => !s)}
           className={cn(
-            "inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+            "-mr-0.5 inline-flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground",
             show && "bg-muted text-foreground"
           )}
           title="Save current filters as a shared queue"
@@ -129,8 +129,8 @@ export function SharedQueues({
           </Button>
         </div>
       )}
-      {active.length === 0 && !show && <p className="px-3 py-1 text-xs text-muted-foreground">None yet — use + to share filters.</p>}
-      <div className="space-y-0.5">
+      {active.length === 0 && !show && null}
+      <div className="space-y-px">
         {active.map((q) => {
           const isActive = activeQueueId === q.id;
           return (
@@ -139,14 +139,14 @@ export function SharedQueues({
                 type="button"
                 onClick={() => router.push(`${pathname}?queueId=${q.id}`)}
                 className={cn(
-                  "flex flex-1 items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] transition-all",
+                  "flex flex-1 items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-[13px] transition-colors",
                   isActive
-                    ? "bg-primary/10 font-medium text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.18)]"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    ? "bg-primary/10 font-medium text-primary"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                 )}
                 title={q.description ?? undefined}
               >
-                <Layers className="h-3.5 w-3.5 shrink-0" />
+                <Layers className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
                 <span className="truncate">{q.name}</span>
               </button>
               <button

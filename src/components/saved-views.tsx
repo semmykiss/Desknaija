@@ -51,13 +51,13 @@ export function SavedViews({ views, currentFilters }: { views: SavedView[]; curr
 
   return (
     <div>
-      <div className="mb-2 flex items-center justify-between px-3">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Saved views</p>
+      <div className="mb-1 flex items-center justify-between px-1.5">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/70">Saved views</p>
         <button
           type="button"
           onClick={() => setShow((s) => !s)}
           className={cn(
-            "inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+            "-mr-0.5 inline-flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground",
             show && "bg-muted text-foreground"
           )}
           title="Save current filters as a view"
@@ -81,8 +81,8 @@ export function SavedViews({ views, currentFilters }: { views: SavedView[]; curr
           </Button>
         </div>
       )}
-      {views.length === 0 && !show && <p className="px-3 py-1 text-xs text-muted-foreground">None yet — use + to save filters.</p>}
-      <div className="space-y-0.5">
+      {views.length === 0 && !show && null}
+      <div className="space-y-px">
         {views.map((v) => {
           const qs = toQuery(v.filters);
           return (
@@ -90,9 +90,9 @@ export function SavedViews({ views, currentFilters }: { views: SavedView[]; curr
               <button
                 type="button"
                 onClick={() => router.push(`${pathname}${qs}`)}
-                className={cn("flex flex-1 items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground")}
+                className={cn("flex flex-1 items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground")}
               >
-                <Bookmark className="h-3.5 w-3.5 shrink-0" />
+                <Bookmark className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
                 <span className="truncate">{v.name}</span>
               </button>
               <button
