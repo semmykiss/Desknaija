@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Clock, ChevronRight, Mail, MessageSquare, Phone, Globe, User as UserIcon } from "lucide-react";
 import { cn, formatRelative, ticketNumber } from "@/lib/utils";
 import type { Ticket } from "@/lib/db/schema";
@@ -14,18 +13,18 @@ const statusVariant: Record<string, "default" | "secondary" | "success" | "warni
   closed: "secondary",
 };
 
-const priorityVariant: Record<string, "default" | "secondary" | "success" | "warning" | "destructive" | "outline"> = {
-  low: "secondary",
-  medium: "outline",
-  high: "warning",
-  urgent: "destructive",
-};
-
 const priorityDot: Record<string, string> = {
   low: "bg-muted-foreground/45",
   medium: "bg-info",
   high: "bg-warning",
   urgent: "bg-destructive",
+};
+
+const statusText: Record<string, string> = {
+  open: "text-info",
+  pending: "text-warning",
+  resolved: "text-success",
+  closed: "text-muted-foreground/60",
 };
 
 const channelIcon: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -38,10 +37,6 @@ const channelIcon: Record<string, React.ComponentType<{ className?: string }>> =
 
 export function StatusBadge({ status }: { status: string }) {
   return <Badge variant={statusVariant[status] ?? "secondary"} className="capitalize">{status}</Badge>;
-}
-
-export function PriorityBadge({ priority }: { priority: string }) {
-  return <Badge variant={priorityVariant[priority] ?? "default"} className="capitalize">{priority}</Badge>;
 }
 
 const SLA_STYLE: Record<string, { label: string; className: string }> = {
@@ -101,10 +96,7 @@ export function TicketRow({
 
       {/* Subject + meta */}
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <p className="truncate text-sm font-medium text-foreground transition-colors group-hover:text-primary">{ticket.subject}</p>
-          {(sla === "breached" || sla === "at_risk") && <SlaBadge status={sla} />}
-        </div>
+        <p className="truncate text-sm font-medium text-foreground transition-colors group-hover:text-primary">{ticket.subject}</p>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           <span className="font-mono text-[11px]">#{ticketNumber(ticket.number)}</span>
           <span className="text-muted-foreground/40">·</span>
@@ -122,28 +114,23 @@ export function TicketRow({
         </p>
       </div>
 
-      {/* Priority */}
+      {/* Priority — quiet dot + label */}
       <div className="hidden w-20 shrink-0 items-center gap-1.5 xl:flex" title={`Priority: ${ticket.priority}`}>
         <span className={cn("h-1.5 w-1.5 rounded-full", priorityDot[ticket.priority] ?? "bg-muted-foreground/45")} />
-        <span className="text-xs font-medium capitalize text-muted-foreground">{ticket.priority}</span>
+        <span className="text-xs capitalize text-muted-foreground/80">{ticket.priority}</span>
       </div>
 
-      {/* Status */}
-      <div className="hidden w-24 shrink-0 md:flex">
-        <StatusBadge status={ticket.status} />
+      {/* Status — plain text, no pill */}
+      <div className="hidden w-20 shrink-0 md:block">
+        <span className={cn("text-xs font-medium capitalize", statusText[ticket.status] ?? "text-muted-foreground/80")}>{ticket.status}</span>
       </div>
 
-      {/* Assignee */}
-      <div className="hidden w-32 shrink-0 items-center gap-2 xl:flex">
+      {/* Assignee — plain name, no avatar */}
+      <div className="hidden w-32 shrink-0 xl:block">
         {assigneeName ? (
-          <>
-            <Avatar className="h-6 w-6 shrink-0">
-              <AvatarFallback className="text-[10px]">{assigneeName.charAt(0)}</AvatarFallback>
-            </Avatar>
-            <span className="truncate text-xs text-muted-foreground">{assigneeName}</span>
-          </>
+          <span className="block truncate text-xs text-muted-foreground/80">{assigneeName}</span>
         ) : (
-          <span className="truncate text-xs italic text-muted-foreground/60">Unassigned</span>
+          <span className="block truncate text-xs italic text-muted-foreground/50">Unassigned</span>
         )}
       </div>
 
