@@ -360,6 +360,29 @@ export async function convertChatToTicket(params: {
 
   const { getDefaultDepartment } = await import("./rbac");
   const defaultDept = await getDefaultDepartment(params.tenantId);
+
+  // Skill-based routing hint (Phase 3 vision): pick a department by keywords
+  // in the transcript when no explicit department exists. This is a hint only —
+  // the tenant's real departments are matched by name; otherwise default wins.
+  let routedDeptId = defaultDept?.id ?? null;
+  let routingHint: string | null = null;
+  try {
+    const { inferDepartmentHint, DEFAULT_ROUTING_RULES } = await import("@/lib/chat-routing");
+    const hint = inferDepartmentHint(body, DEFAULT_ROUTING_RULES);
+    if (hint) {
+      routingHint = hint.departmentName ?? hint.departmentId;
+      const { departments } = await import("@/lib/db/schema");
+      const [matched] = await db
+        .select({ id: departments.id })
+        .from(departments)
+        .where(and(eq(departments.tenantId, params.tenantId), eq(departments.name, routingHint)))
+        .limit(1);
+      if (matched) routedDeptId = matched.id;
+    }
+  } catch {
+    /* routing hints are best-effort; never block conversion */
+  }
+
   const [ticket] = await db
     .insert(tickets)
     .values({
@@ -372,9 +395,9 @@ export async function convertChatToTicket(params: {
       channel: "chat",
       customerId: customer.id,
       assigneeId: conv.conversation.assigneeId ?? null,
-      departmentId: defaultDept?.id ?? null,
-      tags: ["chat-converted"],
-      metadata: { source: "chat", conversationId: conv.conversation.id },
+      departmentId: routedDeptId,
+      tags: routingHint ? ["chat-converted", `routed:${routingHint}`] : ["chat-converted"],
+      metadata: { source: "chat", conversationId: conv.conversation.id, routingHint },
     })
     .returning();
 
@@ -444,18 +467,20 @@ export async function setChatCsat(params: {
   return conv;
 }
 
-/** Count staff agents currently marked online — used to decide offline messaging. */
+/** Count staff agents currently available — used to decide offline messaging. */
 export async function countOnlineAgents(tenantId: string): Promise<number> {
-  const [row] = await db
-    .select({ count: sql<number>`count(*)::int` })
+  // Availability is a free-form varchar: online | away | busy | in_meeting | focus
+  // Unset (null) is treated as online by isAvailabilityOnline().
+  const agents = await db
+    .select({ availability: users.availability })
     .from(users)
     .where(
       and(
         eq(users.tenantId, tenantId),
         eq(users.isActive, true),
-        inArray(users.role, ["owner", "admin", "agent"]),
-        eq(users.availability, "online")
+        inArray(users.role, ["owner", "admin", "agent"])
       )
     );
-  return Number(row?.count ?? 0);
+  const { isAvailabilityOnline } = await import("@/lib/chat-engagement");
+  return agents.filter((a) => isAvailabilityOnline(a.availability)).length;
 }

@@ -326,6 +326,25 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
     }
   };
 
+  const handleCsat = async (rating: number) => {
+    setShowCsat(false);
+    try {
+      const res = await fetch(`/api/chat/conversations/${conversation.conversation.id}/csat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rating }),
+      });
+      if (!res.ok) throw new Error("Request failed");
+      setConversation((prev) => ({
+        ...prev,
+        conversation: { ...prev.conversation, csatRating: rating },
+      }));
+      showToast("success", "Thanks for the feedback!");
+    } catch {
+      showToast("error", "Could not save rating.");
+    }
+  };
+
   const handleCopyTranscript = async () => {
     const transcript = messageList
       .filter((m) => m.authorType !== "system")
@@ -639,12 +658,7 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
                   rating <= 3 ? "text-destructive bg-destructive/20" : "text-foreground bg-secondary/20",
                   "hover:bg-secondary"
                 )}
-                onClick={() => {
-                  // TODO: call API to set CSAT rating
-                  setShowCsat(false);
-                  // Close the prompt and mark as done
-                  // In a full impl, would POST to /api/chat/conversations/:id/csat
-                }}
+                onClick={() => handleCsat(rating)}
               >
                 {"★".repeat(rating)} {"★".repeat(5 - rating)}
                 <span className="sr-only">{rating}/5</span>

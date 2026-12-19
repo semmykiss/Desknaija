@@ -542,6 +542,34 @@ export const chatMessages = pgTable("chat_messages", {
   index("chat_messages_tenant_idx").on(t.tenantId),
 ]);
 
+// --------------------------- Live chat vision (Phase 3) -------------------
+export const chatEngagementTriggers = pgTable("chat_engagement_triggers", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  name: varchar("name", { length: 150 }).notNull(),
+  /** time_on_page | scroll_depth | exit_intent | page_views | url_match */
+  kind: varchar("kind", { length: 30 }).notNull(),
+  status: varchar("status", { length: 20 }).default("active").notNull(),
+  config: jsonb("config").$type<Record<string, unknown>>().default({}).notNull(),
+  message: varchar("message", { length: 500 }).notNull().default("Need a hand? We're here to help."),
+  priority: integer("priority").default(100).notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("chat_engagement_triggers_tenant_idx").on(t.tenantId, t.status, t.priority)]);
+
+export const chatEngagementFires = pgTable("chat_engagement_fires", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }).notNull(),
+  triggerId: uuid("trigger_id").references(() => chatEngagementTriggers.id, { onDelete: "cascade" }).notNull(),
+  visitorId: uuid("visitor_id").references(() => chatVisitors.id, { onDelete: "cascade" }).notNull(),
+  pageUrl: varchar("page_url", { length: 1000 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("chat_engagement_fires_visitor_idx").on(t.visitorId, t.createdAt),
+  uniqueIndex("chat_engagement_fires_unique_idx").on(t.triggerId, t.visitorId, t.pageUrl),
+]);
+
 // --------------------------- Saved ticket views --------------------------
 export const savedViews = pgTable("saved_views", {
   id: uuid("id").defaultRandom().primaryKey(),
