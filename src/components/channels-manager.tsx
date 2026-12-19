@@ -11,6 +11,8 @@ import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
 import { AlertTriangle, Inbox, Loader2, Plug, Plus, RefreshCw, Trash2, Zap } from "lucide-react";
 
+export type ChannelType = "email_graph" | "whatsapp" | "teams";
+
 export type ChannelRow = {
   id: string;
   type: string;
@@ -56,12 +58,14 @@ export function ChannelsManager({
   const [notice, setNotice] = useState("");
   const [showForm, setShowForm] = useState(channels.length === 0);
   const [form, setForm] = useState({
-    type: "email_graph" as "email_graph" | "whatsapp",
+    type: "email_graph" as ChannelType,
     name: "",
     address: "",
     tenantId: "",
     clientId: "",
     phoneNumberId: "",
+    teamId: "",
+    channelId: "",
     secret: "",
   });
 
@@ -82,31 +86,39 @@ export function ChannelsManager({
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    const isWhatsapp = form.type === "whatsapp";
+    const type = form.type;
+    let body: Record<string, unknown>;
+    if (type === "email_graph") {
+      body = {
+        type,
+        name: form.name,
+        address: form.address,
+        config: { tenantId: form.tenantId || null, clientId: form.clientId || null },
+        secret: form.secret || undefined,
+      };
+    } else if (type === "whatsapp") {
+      body = {
+        type,
+        name: form.name,
+        address: form.address,
+        config: { phoneNumberId: form.phoneNumberId },
+        secret: form.secret || undefined,
+      };
+    } else {
+      body = {
+        type,
+        name: form.name,
+        address: form.address,
+        config: { teamId: form.teamId, channelId: form.channelId || null },
+        secret: form.secret || undefined,
+      };
+    }
     await run(
       "create",
-      () =>
-        api("/api/manage/channels", {
-          method: "POST",
-          body: isWhatsapp
-            ? {
-                type: "whatsapp",
-                name: form.name,
-                address: form.address,
-                config: { phoneNumberId: form.phoneNumberId },
-                secret: form.secret || undefined,
-              }
-            : {
-                type: "email_graph",
-                name: form.name,
-                address: form.address,
-                config: { tenantId: form.tenantId || null, clientId: form.clientId || null },
-                secret: form.secret || undefined,
-              },
-        }),
+      () => api("/api/manage/channels", { method: "POST", body }),
       "Channel connected. Run a sync to pull the inbox."
     );
-    setForm({ type: "email_graph", name: "", address: "", tenantId: "", clientId: "", phoneNumberId: "", secret: "" });
+    setForm({ type: "email_graph", name: "", address: "", tenantId: "", clientId: "", phoneNumberId: "", teamId: "", channelId: "", secret: "" });
     setShowForm(false);
   }
 
@@ -237,11 +249,12 @@ export function ChannelsManager({
                   <select
                     id="ch-type"
                     value={form.type}
-                    onChange={(e) => setForm({ ...form, type: e.target.value as "email_graph" | "whatsapp" })}
+                    onChange={(e) => setForm({ ...form, type: e.target.value as ChannelType })}
                     className="flex h-10 w-full cursor-pointer appearance-none rounded-[10px] border border-input bg-card px-3.5 py-2 pr-9 text-sm text-foreground shadow-xs"
                   >
                     <option value="email_graph">Microsoft 365 email</option>
                     <option value="whatsapp">WhatsApp Cloud</option>
+                    <option value="teams">Microsoft Teams</option>
                   </select>
                 </div>
                 {form.type === "whatsapp" ? (
@@ -253,6 +266,21 @@ export function ChannelsManager({
                     <div className="space-y-1.5">
                       <Label htmlFor="ch-pnid">Phone number id</Label>
                       <Input id="ch-pnid" required value={form.phoneNumberId} onChange={(e) => setForm({ ...form, phoneNumberId: e.target.value })} placeholder="123456789012345" />
+                    </div>
+                  </>
+                ) : form.type === "teams" ? (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-address">Team id</Label>
+                      <Input id="ch-address" required value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="team:..." />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-teamid">Team id</Label>
+                      <Input id="ch-teamid" required value={form.teamId} onChange={(e) => setForm({ ...form, teamId: e.target.value })} placeholder="team:..." />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-channelid">Channel id (optional)</Label>
+                      <Input id="ch-channelid" value={form.channelId} onChange={(e) => setForm({ ...form, channelId: e.target.value })} placeholder="optional channel inside the team" />
                     </div>
                   </>
                 ) : (
@@ -273,7 +301,7 @@ export function ChannelsManager({
                 )}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ch-secret">{form.type === "whatsapp" ? "Access token" : "Client secret"}</Label>
+                <Label htmlFor="ch-secret">{form.type === "whatsapp" ? "Access token" : form.type === "teams" ? "Teams access token" : "Client secret"}</Label>
                 <Input id="ch-secret" type="password" value={form.secret} onChange={(e) => setForm({ ...form, secret: e.target.value })} placeholder="Stored encrypted; leave blank to use env" autoComplete="off" />
                 <p className="text-xs text-muted-foreground">Secrets are sealed with AES-256-GCM and never returned by the API.</p>
               </div>

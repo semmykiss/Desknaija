@@ -27,19 +27,23 @@ import {
 } from "@/lib/channels/graph";
 import { ingestGraphMessages, type SyncResult, type IngestSummary } from "@/lib/channels/email-ingest";
 import { syncWhatsAppMessages } from "@/lib/channels/whatsapp-ingest";
+import { syncTeamsMessages } from "@/lib/channels/teams-ingest";
 import { ServiceError } from "./errors";
 
 const GRAPH = "email_graph" as const;
 const WHATSAPP = "whatsapp" as const;
+const TEAMS = "teams" as const;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+?[0-9][0-9\s().-]{6,18}$/;
+const TEAMS_ID_RE = /^team:/;
 
-const CHANNEL_TYPES = [GRAPH, WHATSAPP] as const;
+const CHANNEL_TYPES = [GRAPH, WHATSAPP, TEAMS] as const;
 type ChannelType = (typeof CHANNEL_TYPES)[number];
 
 const TYPE_FEATURE_FLAG: Record<ChannelType, FeatureFlag> = {
   email_graph: "emailGraph",
   whatsapp: "whatsapp",
+  teams: "teams",
 };
 
 export type ConnectionView = {
@@ -68,7 +72,7 @@ export function serializeConnection(row: ConnectionRow): ConnectionView {
     process.env.GRAPH_TENANT_ID && process.env.GRAPH_CLIENT_ID && process.env.GRAPH_CLIENT_SECRET
   );
   const connectionConfigured = Boolean(
-    row.secret && ((row.type === GRAPH && config.tenantId && config.clientId) || (row.type === WHATSAPP && typeof config.phoneNumberId === "string"))
+    row.secret && ((row.type === GRAPH && config.tenantId && config.clientId) || (row.type === WHATSAPP && typeof config.phoneNumberId === "string") || (row.type === TEAMS && typeof config.teamId === "string"))
   );
   return {
     id: row.id,
@@ -80,6 +84,8 @@ export function serializeConnection(row: ConnectionRow): ConnectionView {
       tenantId: typeof config.tenantId === "string" ? config.tenantId : null,
       clientId: typeof config.clientId === "string" ? config.clientId : null,
       phoneNumberId: typeof config.phoneNumberId === "string" ? config.phoneNumberId : null,
+      teamId: typeof config.teamId === "string" ? config.teamId : null,
+      channelId: typeof config.channelId === "string" ? config.channelId : null,
     },
     hasSecret: Boolean(row.secret),
     credentialSource: connectionConfigured ? "connection" : envConfigured ? "environment" : "missing",
@@ -152,6 +158,16 @@ const createSchema = z.union([
     }),
     secret: z.string().min(1).max(1000),
   }),
+  z.object({
+    type: z.literal(TEAMS),
+    name: z.string().min(2).max(150),
+    address: z.string().min(1).max(320).regex(TEAMS_ID_RE, "Enter a valid team id (team:...)"),
+    config: z.object({
+      teamId: z.string().min(1).max(200),
+      channelId: z.string().max(200).optional(),
+    }),
+    secret: z.string().max(1000).optional(),
+  }),
 ]);
 
 export async function createChannelConnection(actor: Actor, body: unknown): Promise<ConnectionView> {
@@ -183,7 +199,9 @@ export async function createChannelConnection(actor: Actor, body: unknown): Prom
           tenantId: input.config?.tenantId?.trim() || undefined,
           clientId: input.config?.clientId?.trim() || undefined,
         }
-      : { phoneNumberId: input.config.phoneNumberId.trim() };
+      : type === WHATSAPP
+        ? { phoneNumberId: input.config.phoneNumberId.trim() }
+        : { teamId: input.config.teamId.trim(), channelId: input.config.channelId?.trim() || null };
 
   try {
     const [row] = await db
@@ -243,6 +261,17 @@ const updateSchema = z.union([
     secret: z.string().max(1000).optional(),
     clearSecret: z.boolean().optional(),
   }),
+  z.object({
+    name: z.string().min(2).max(150).optional(),
+    address: z.string().min(1).max(320).regex(TEAMS_ID_RE, "Enter a valid team id (team:...)").optional(),
+    status: z.enum(["active", "disabled"]).optional(),
+    config: z.object({
+      teamId: z.string().min(1).max(200).optional(),
+      channelId: z.string().max(200).optional(),
+    }),
+    secret: z.string().max(1000).optional(),
+    clearSecret: z.boolean().optional(),
+  }),
 ]);
 
 export async function updateChannelConnection(actor: Actor, id: string, body: unknown): Promise<ConnectionView> {
@@ -273,6 +302,10 @@ export async function updateChannelConnection(actor: Actor, id: string, body: un
       const c = input.config as { tenantId?: string | null; clientId?: string | null };
       next.tenantId = c.tenantId?.trim() || (typeof current.tenantId === "string" ? current.tenantId : undefined);
       next.clientId = c.clientId?.trim() || (typeof current.clientId === "string" ? current.clientId : undefined);
+    } else if (existing.type === TEAMS) {
+      const c = input.config as { teamId?: string; channelId?: string };
+      next.teamId = c.teamId?.trim() || (typeof current.teamId === "string" ? current.teamId : undefined);
+      next.channelId = c.channelId?.trim() || null;
     } else {
       const c = input.config as { phoneNumberId?: string };
       next.phoneNumberId = c.phoneNumberId?.trim() || (typeof current.phoneNumberId === "string" ? current.phoneNumberId : undefined);
@@ -372,6 +405,8 @@ export async function syncChannelConnection(actor: Actor, id: string): Promise<S
     let result: IngestSummary & { connectionId: string; pages: number; deltaLink: string | null };
     if (row.type === WHATSAPP) {
       result = await syncWhatsAppMessages(row.id);
+    } else if (row.type === TEAMS) {
+      result = await syncTeamsMessages(row.id);
     } else if (row.type === GRAPH) {
       result = await ingestGraphMessages(row.id);
     } else {

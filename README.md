@@ -32,7 +32,7 @@
 | 1 | Ticketing core | ✅ |
 | 2 | Live chat (widget, realtime inbox, visitor tracking) | ✅ |
 | 1-F | Enterprise foundations uplift (RBAC hardening, SLA monitor, taxonomy, attachments, links, queues, SSO/MFA, catalogue) — [docs/phase-1-foundations.md](docs/phase-1-foundations.md) | ✅ |
-| 2-F | Channels & M365 uplift (2a Graph email + 2b signed webhooks + 2c REST API + 2d WhatsApp done; Teams, SCIM, workflow builder, import/export next) — [docs/phase-2-channels.md](docs/phase-2-channels.md) | In progress |
+| 2-F | Channels & M365 uplift (2a Graph email + 2b signed webhooks + 2c REST API + 2d WhatsApp done; 2e Teams done, SCIM, workflow builder, import/export next) — [docs/phase-2-channels.md](docs/phase-2-channels.md) | In progress |
 | 3 | Call center (Twilio softphone, IVR, recording) | Planned |
 | 4 | WhatsApp, USSD/SMS, AI copilot, payments | Planned |
 | 5 | Hardening, NDPA compliance, pilot | Planned |
