@@ -14,11 +14,18 @@ const statusVariant: Record<string, "default" | "secondary" | "success" | "warni
   closed: "secondary",
 };
 
-const priorityVariant: Record<string, "default" | "secondary" | "success" | "warning" | "destructive"> = {
+const priorityVariant: Record<string, "default" | "secondary" | "success" | "warning" | "destructive" | "outline"> = {
   low: "secondary",
-  medium: "default",
+  medium: "outline",
   high: "warning",
   urgent: "destructive",
+};
+
+const priorityDot: Record<string, string> = {
+  low: "bg-muted-foreground/45",
+  medium: "bg-info",
+  high: "bg-warning",
+  urgent: "bg-destructive",
 };
 
 const channelIcon: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -94,9 +101,9 @@ export function TicketRow({
 
       {/* Subject + meta */}
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <p className="truncate text-sm font-medium text-foreground transition-colors group-hover:text-primary">{ticket.subject}</p>
-          <SlaBadge status={sla} />
+          {(sla === "breached" || sla === "at_risk") && <SlaBadge status={sla} />}
         </div>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           <span className="font-mono text-[11px]">#{ticketNumber(ticket.number)}</span>
@@ -115,27 +122,28 @@ export function TicketRow({
         </p>
       </div>
 
-      {/* Status / priority */}
-      <div className="hidden items-center gap-1.5 md:flex">
-        <Badge variant={priorityVariant[ticket.priority] ?? "default"} className="text-[10px] capitalize">
-          {ticket.priority}
-        </Badge>
-        <Badge variant={statusVariant[ticket.status] ?? "secondary"} className="text-[10px] capitalize">
-          {ticket.status}
-        </Badge>
+      {/* Priority */}
+      <div className="hidden w-20 shrink-0 items-center gap-1.5 xl:flex" title={`Priority: ${ticket.priority}`}>
+        <span className={cn("h-1.5 w-1.5 rounded-full", priorityDot[ticket.priority] ?? "bg-muted-foreground/45")} />
+        <span className="text-xs font-medium capitalize text-muted-foreground">{ticket.priority}</span>
+      </div>
+
+      {/* Status */}
+      <div className="hidden w-24 shrink-0 md:flex">
+        <StatusBadge status={ticket.status} />
       </div>
 
       {/* Assignee */}
-      <div className="hidden w-28 items-center gap-2 lg:flex">
+      <div className="hidden w-32 shrink-0 items-center gap-2 xl:flex">
         {assigneeName ? (
           <>
-            <Avatar className="h-6 w-6">
+            <Avatar className="h-6 w-6 shrink-0">
               <AvatarFallback className="text-[10px]">{assigneeName.charAt(0)}</AvatarFallback>
             </Avatar>
             <span className="truncate text-xs text-muted-foreground">{assigneeName}</span>
           </>
         ) : (
-          <span className="text-xs italic text-muted-foreground/60">Unassigned</span>
+          <span className="truncate text-xs italic text-muted-foreground/60">Unassigned</span>
         )}
       </div>
 

@@ -120,10 +120,10 @@ export default async function TicketsPage({
         }
       />
 
-      <div className="grid gap-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
+      <div className="grid gap-5 xl:grid-cols-[14rem_minmax(0,1fr)]">
         {/* Queues + saved views */}
-        <aside className="order-2 min-w-0 space-y-5 lg:order-1 lg:sticky lg:top-20 lg:self-start">
-          <div className="hidden space-y-5 lg:block">
+        <aside className="order-2 min-w-0 space-y-5 xl:order-1 xl:sticky xl:top-20 xl:self-start">
+          <div className="hidden space-y-5 xl:block">
             {QUEUE_GROUPS.map((group) => (
               <div key={group.label}>
                 <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{group.label}</p>
@@ -176,9 +176,9 @@ export default async function TicketsPage({
         </aside>
 
         {/* Filters + list */}
-        <div className="order-1 min-w-0 space-y-4 lg:order-2">
-          {/* Mobile: compact horizontal queue switcher */}
-          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:hidden">
+        <div className="order-1 min-w-0 space-y-4 xl:order-2">
+          {/* Compact horizontal queue switcher below xl */}
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 xl:hidden">
             {QUEUE_GROUPS.flatMap((g) => g.items).map((q) => {
               const active = queue === q;
               const count = queueCount(q);
@@ -205,53 +205,57 @@ export default async function TicketsPage({
             })}
           </div>
           <Card className="shadow-sm">
-            <form method="GET" action="/dashboard/tickets" className="flex flex-wrap items-center gap-2 p-3.5">
+            <form method="GET" action="/dashboard/tickets" className="space-y-3 p-3.5">
               <input type="hidden" name="queue" value={queue} />
               {queueId && <input type="hidden" name="queueId" value={queueId} />}
-              <div className="relative min-w-[13rem] flex-1 basis-56">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  name="search"
-                  defaultValue={filters.search}
-                  placeholder="Search subject, #number or customer…"
-                  aria-label="Search tickets"
-                  className="h-9 bg-muted/30 pl-9"
-                />
+              <div className="flex items-center gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    name="search"
+                    defaultValue={filters.search}
+                    placeholder="Search subject, #number or customer…"
+                    aria-label="Search tickets"
+                    className="bg-muted/30 pl-9"
+                  />
+                </div>
+                <Button type="submit" className="h-10 shrink-0 px-5">Apply</Button>
+                {hasActiveFilters && (
+                  <Link href="/dashboard/tickets" className="inline-flex h-10 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                    <X className="h-3.5 w-3.5" /> Reset
+                  </Link>
+                )}
               </div>
-              <Select name="priority" defaultValue={filters.priority} aria-label="Filter by priority" className="h-9 w-auto min-w-[8.5rem] flex-1 basis-36 bg-muted/30 text-[13px] lg:flex-none">
-                <option value="all">Any priority</option>
-                {Object.entries(PRIORITY_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </Select>
-              <Select name="channel" defaultValue={filters.channel} aria-label="Filter by channel" className="h-9 w-auto min-w-[8.5rem] flex-1 basis-36 bg-muted/30 text-[13px] lg:flex-none">
-                <option value="all">Any channel</option>
-                {Object.entries(CHANNEL_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </Select>
-              <Select name="type" defaultValue={filters.type} aria-label="Filter by type" className="h-9 w-auto min-w-[8.5rem] flex-1 basis-36 bg-muted/30 text-[13px] lg:flex-none">
-                <option value="all">Any type</option>
-                {Object.entries(TICKET_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </Select>
-              <Select name="assigneeId" defaultValue={filters.assigneeId} aria-label="Filter by assignee" className="h-9 w-auto min-w-[8.5rem] flex-1 basis-36 bg-muted/30 text-[13px] lg:flex-none">
-                <option value="all">Any assignee</option>
-                <option value="unassigned">Unassigned</option>
-                {agentRows.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </Select>
-              <Select name="tag" defaultValue={filters.tag} aria-label="Filter by tag" className="h-9 w-auto min-w-[8.5rem] flex-1 basis-36 bg-muted/30 text-[13px] lg:flex-none">
-                <option value="all">Any tag</option>
-                {tagRows.map((t) => <option key={t.id} value={t.name}>{t.name}</option>)}
-              </Select>
-              <Select name="sort" defaultValue={filters.sort} aria-label="Sort tickets" className="h-9 w-auto min-w-[8.5rem] flex-1 basis-36 bg-muted/30 text-[13px] lg:flex-none">
-                <option value="updated">Recently updated</option>
-                <option value="newest">Newest</option>
-                <option value="oldest">Oldest</option>
-                <option value="priority">Priority</option>
-                <option value="due">Due date</option>
-              </Select>
-              <Button type="submit" size="sm" className="h-9 px-4">Apply</Button>
-              {hasActiveFilters && (
-                <Link href="/dashboard/tickets" className="inline-flex h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                  <X className="h-3.5 w-3.5" /> Reset
-                </Link>
-              )}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 min-[1400px]:grid-cols-6">
+                <Select name="priority" defaultValue={filters.priority} aria-label="Filter by priority" className="h-9 w-full bg-muted/30 text-[13px]">
+                  <option value="all">Any priority</option>
+                  {Object.entries(PRIORITY_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </Select>
+                <Select name="channel" defaultValue={filters.channel} aria-label="Filter by channel" className="h-9 w-full bg-muted/30 text-[13px]">
+                  <option value="all">Any channel</option>
+                  {Object.entries(CHANNEL_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </Select>
+                <Select name="type" defaultValue={filters.type} aria-label="Filter by type" className="h-9 w-full bg-muted/30 text-[13px]">
+                  <option value="all">Any type</option>
+                  {Object.entries(TICKET_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </Select>
+                <Select name="assigneeId" defaultValue={filters.assigneeId} aria-label="Filter by assignee" className="h-9 w-full bg-muted/30 text-[13px]">
+                  <option value="all">Anyone</option>
+                  <option value="unassigned">Unassigned</option>
+                  {agentRows.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </Select>
+                <Select name="tag" defaultValue={filters.tag} aria-label="Filter by tag" className="h-9 w-full bg-muted/30 text-[13px]">
+                  <option value="all">Any tag</option>
+                  {tagRows.map((t) => <option key={t.id} value={t.name}>{t.name}</option>)}
+                </Select>
+                <Select name="sort" defaultValue={filters.sort} aria-label="Sort tickets" className="h-9 w-full bg-muted/30 text-[13px]">
+                  <option value="updated">Updated</option>
+                  <option value="newest">Newest</option>
+                  <option value="oldest">Oldest</option>
+                  <option value="priority">Priority</option>
+                  <option value="due">Due date</option>
+                </Select>
+              </div>
             </form>
           </Card>
 
