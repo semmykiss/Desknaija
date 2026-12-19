@@ -265,7 +265,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
       {/* Main conversation */}
       <div className="min-w-0 space-y-4 lg:col-span-2">
         <Card className="overflow-hidden shadow-sm">
-          <CardContent className="p-6 pt-7">
+          <CardContent className="p-6 !pt-7 sm:p-7 sm:!pt-7">
             <div className="flex flex-wrap items-center gap-2.5">
               <StatusBadge status={ticket.status} />
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -488,7 +488,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
       {/* Sidebar */}
       <div className="min-w-0 space-y-4">
         <Card className="shadow-sm">
-          <CardContent className="space-y-3.5 p-5 pt-6">
+          <CardContent className="space-y-3.5 p-5 !pt-6 sm:p-6 sm:!pt-6">
             <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               <History className="h-3.5 w-3.5" /> Properties {updating && <Loader2 className="h-3 w-3 animate-spin" />}
             </p>
@@ -582,7 +582,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
         {/* Department transfer */}
         {canTransfer && departments.length > 0 && (
           <Card className="shadow-sm">
-            <CardContent className="space-y-3 p-5">
+            <CardContent className="space-y-3 p-5 !pt-6 sm:p-6 sm:!pt-6">
               <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 <ArrowRightLeft className="h-3.5 w-3.5" /> Transfer ticket
               </p>
@@ -634,7 +634,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
         {/* Phase 1d: related tickets + merge */}
         {linksEnabled && (parentTicket || childTickets.length > 0 || canMerge) && (
           <Card className="shadow-sm">
-            <CardContent className="space-y-3 p-5">
+            <CardContent className="space-y-3 p-5 !pt-6 sm:p-6 sm:!pt-6">
               <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 <GitMerge className="h-3.5 w-3.5" /> Related tickets
               </p>
@@ -691,7 +691,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
 
         {/* SLA */}
         <Card className="shadow-sm">
-          <CardContent className="space-y-3 p-5">
+          <CardContent className="space-y-3 p-5 !pt-6 sm:p-6 sm:!pt-6">
             <p className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               <span className="flex items-center gap-2"><Clock className="h-3.5 w-3.5" /> SLA</span>
               <SlaBadge status={slaState} />
@@ -729,7 +729,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
         {/* CSAT */}
         {ticket.satisfactionScore != null && (
           <Card className="border-warning/25 bg-warning/[0.06] shadow-sm">
-            <CardContent className="p-5">
+            <CardContent className="p-5 !pt-6 sm:p-6 sm:!pt-6">
               <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-warning"><Star className="h-3.5 w-3.5" /> Customer satisfaction</p>
               <div className="mt-2.5 flex items-center gap-2">
                 <div className="flex text-lg leading-none">
@@ -745,7 +745,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
         )}
 
         <Card className="shadow-sm">
-          <CardContent className="space-y-3 p-5">
+          <CardContent className="space-y-3 p-5 !pt-6 sm:p-6 sm:!pt-6">
             <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"><UserCircle2 className="h-3.5 w-3.5" /> Requester</p>
             {customer ? (
               <div className="flex items-start gap-3">
@@ -767,7 +767,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
 
         {/* Followers */}
         <Card className="shadow-sm">
-          <CardContent className="space-y-3 p-5">
+          <CardContent className="space-y-3 p-5 !pt-6 sm:p-6 sm:!pt-6">
             <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"><Users className="h-3.5 w-3.5" /> Followers</p>
             <p className="text-xs leading-relaxed text-muted-foreground">Followers get notified about new replies and SLA breaches.</p>
             <div className="space-y-0.5">
@@ -855,7 +855,7 @@ function AttachmentPanel({ ticketId, initial, canUpload }: { ticketId: string; i
 
   return (
     <Card className="shadow-sm">
-      <CardContent className="space-y-3 p-5">
+      <CardContent className="space-y-3 p-5 !pt-6 sm:p-6 sm:!pt-6">
         <div className="flex items-center justify-between gap-3 border-b border-border/60 pb-3">
           <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             <Paperclip className="h-3.5 w-3.5" /> Attachments ({items.length})
