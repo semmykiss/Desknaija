@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { channelConnections, tenants } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit";
 import { hasPermission, hasTenantScope, type Actor } from "@/lib/authz/policy";
-import { isFeatureEnabled } from "@/lib/features";
+import { isFeatureEnabled, type FeatureFlag } from "@/lib/features";
 import {
   decryptSecret,
   encryptSecret,
@@ -25,11 +25,22 @@ import {
   resolveGraphConfig,
   renewGraphSubscription,
 } from "@/lib/channels/graph";
-import { ingestGraphMessages, type SyncResult } from "@/lib/channels/email-ingest";
+import { ingestGraphMessages, type SyncResult, type IngestSummary } from "@/lib/channels/email-ingest";
+import { syncWhatsAppMessages } from "@/lib/channels/whatsapp-ingest";
 import { ServiceError } from "./errors";
 
 const GRAPH = "email_graph" as const;
+const WHATSAPP = "whatsapp" as const;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_RE = /^\+?[0-9][0-9\s().-]{6,18}$/;
+
+const CHANNEL_TYPES = [GRAPH, WHATSAPP] as const;
+type ChannelType = (typeof CHANNEL_TYPES)[number];
+
+const TYPE_FEATURE_FLAG: Record<ChannelType, FeatureFlag> = {
+  email_graph: "emailGraph",
+  whatsapp: "whatsapp",
+};
 
 export type ConnectionView = {
   id: string;
@@ -56,7 +67,9 @@ export function serializeConnection(row: ConnectionRow): ConnectionView {
   const envConfigured = Boolean(
     process.env.GRAPH_TENANT_ID && process.env.GRAPH_CLIENT_ID && process.env.GRAPH_CLIENT_SECRET
   );
-  const connectionConfigured = Boolean(row.secret && config.tenantId && config.clientId);
+  const connectionConfigured = Boolean(
+    row.secret && ((row.type === GRAPH && config.tenantId && config.clientId) || (row.type === WHATSAPP && typeof config.phoneNumberId === "string"))
+  );
   return {
     id: row.id,
     type: row.type,
@@ -66,6 +79,7 @@ export function serializeConnection(row: ConnectionRow): ConnectionView {
     config: {
       tenantId: typeof config.tenantId === "string" ? config.tenantId : null,
       clientId: typeof config.clientId === "string" ? config.clientId : null,
+      phoneNumberId: typeof config.phoneNumberId === "string" ? config.phoneNumberId : null,
     },
     hasSecret: Boolean(row.secret),
     credentialSource: connectionConfigured ? "connection" : envConfigured ? "environment" : "missing",
@@ -85,11 +99,13 @@ function requireChannelPermission(actor: Actor, permission: "channel.view" | "ch
   }
 }
 
-async function requireEmailGraphEnabled(tenantId: string) {
+async function requireChannelFeatureEnabled(tenantId: string, type: ChannelType) {
+  const flag = TYPE_FEATURE_FLAG[type];
+  if (!flag) throw new ServiceError(400, `Unsupported channel type: ${type}`);
   const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
   if (!tenant) throw new ServiceError(404, "Workspace not found");
-  if (!isFeatureEnabled("emailGraph", tenant.settings)) {
-    throw new ServiceError(403, "Email channels are not enabled for this workspace");
+  if (!isFeatureEnabled(flag, tenant.settings)) {
+    throw new ServiceError(403, `${flag} flag is off`);
   }
 }
 
@@ -114,18 +130,29 @@ export async function getChannelConnection(actor: Actor, id: string): Promise<Co
   return serializeConnection(row);
 }
 
-const createSchema = z.object({
-  type: z.literal(GRAPH).default(GRAPH),
-  name: z.string().min(2).max(150),
-  address: z.string().min(3).max(320).regex(EMAIL_RE, "Enter a valid mailbox address"),
-  config: z
-    .object({
-      tenantId: z.string().max(200).optional().nullable(),
-      clientId: z.string().max(200).optional().nullable(),
-    })
-    .optional(),
-  secret: z.string().max(1000).optional(),
-});
+const createSchema = z.union([
+  z.object({
+    type: z.literal(GRAPH),
+    name: z.string().min(2).max(150),
+    address: z.string().min(3).max(320).regex(EMAIL_RE, "Enter a valid mailbox address"),
+    config: z
+      .object({
+        tenantId: z.string().max(200).optional().nullable(),
+        clientId: z.string().max(200).optional().nullable(),
+      })
+      .optional(),
+    secret: z.string().max(1000).optional(),
+  }),
+  z.object({
+    type: z.literal(WHATSAPP),
+    name: z.string().min(2).max(150),
+    address: z.string().min(3).max(320).regex(PHONE_RE, "Enter a valid phone number"),
+    config: z.object({
+      phoneNumberId: z.string().min(1).max(200),
+    }),
+    secret: z.string().min(1).max(1000),
+  }),
+]);
 
 export async function createChannelConnection(actor: Actor, body: unknown): Promise<ConnectionView> {
   requireChannelPermission(actor, "channel.manage");
@@ -135,7 +162,8 @@ export async function createChannelConnection(actor: Actor, body: unknown): Prom
   const parsed = createSchema.safeParse(body);
   if (!parsed.success) throw new ServiceError(400, parsed.error.issues[0]?.message ?? "Invalid channel");
   const input = parsed.data;
-  await requireEmailGraphEnabled(actor.tenantId);
+  const type = input.type;
+  await requireChannelFeatureEnabled(actor.tenantId, type);
 
   let secret: string | null = null;
   if (input.secret?.trim()) {
@@ -149,17 +177,20 @@ export async function createChannelConnection(actor: Actor, body: unknown): Prom
   }
 
   const address = input.address.trim().toLowerCase();
-  const config = {
-    tenantId: input.config?.tenantId?.trim() || undefined,
-    clientId: input.config?.clientId?.trim() || undefined,
-  };
+  const config =
+    type === GRAPH
+      ? {
+          tenantId: input.config?.tenantId?.trim() || undefined,
+          clientId: input.config?.clientId?.trim() || undefined,
+        }
+      : { phoneNumberId: input.config.phoneNumberId.trim() };
 
   try {
     const [row] = await db
       .insert(channelConnections)
       .values({
         tenantId: actor.tenantId,
-        type: GRAPH,
+        type,
         name: input.name.trim(),
         address,
         status: "active",
@@ -177,7 +208,7 @@ export async function createChannelConnection(actor: Actor, body: unknown): Prom
       action: "channel.created",
       entityType: "channel_connection",
       entityId: row.id,
-      details: { type: GRAPH, address },
+      details: { type: input.type, address },
     });
     return serializeConnection(row);
   } catch (error) {
@@ -188,19 +219,31 @@ export async function createChannelConnection(actor: Actor, body: unknown): Prom
   }
 }
 
-const updateSchema = z.object({
-  name: z.string().min(2).max(150).optional(),
-  address: z.string().min(3).max(320).regex(EMAIL_RE, "Enter a valid mailbox address").optional(),
-  status: z.enum(["active", "disabled"]).optional(),
-  config: z
-    .object({
-      tenantId: z.string().max(200).optional().nullable(),
-      clientId: z.string().max(200).optional().nullable(),
-    })
-    .optional(),
-  secret: z.string().max(1000).optional(),
-  clearSecret: z.boolean().optional(),
-});
+const updateSchema = z.union([
+  z.object({
+    name: z.string().min(2).max(150).optional(),
+    address: z.string().min(3).max(320).regex(EMAIL_RE, "Enter a valid mailbox address").optional(),
+    status: z.enum(["active", "disabled"]).optional(),
+    config: z
+      .object({
+        tenantId: z.string().max(200).optional().nullable(),
+        clientId: z.string().max(200).optional().nullable(),
+      })
+      .optional(),
+    secret: z.string().max(1000).optional(),
+    clearSecret: z.boolean().optional(),
+  }),
+  z.object({
+    name: z.string().min(2).max(150).optional(),
+    address: z.string().min(3).max(320).regex(PHONE_RE, "Enter a valid phone number").optional(),
+    status: z.enum(["active", "disabled"]).optional(),
+    config: z.object({
+      phoneNumberId: z.string().min(1).max(200).optional(),
+    }),
+    secret: z.string().max(1000).optional(),
+    clearSecret: z.boolean().optional(),
+  }),
+]);
 
 export async function updateChannelConnection(actor: Actor, id: string, body: unknown): Promise<ConnectionView> {
   requireChannelPermission(actor, "channel.manage");
@@ -217,7 +260,7 @@ export async function updateChannelConnection(actor: Actor, id: string, body: un
     .where(and(eq(channelConnections.id, id), eq(channelConnections.tenantId, actor.tenantId)))
     .limit(1);
   if (!existing) throw new ServiceError(404, "Channel not found");
-  await requireEmailGraphEnabled(actor.tenantId);
+  await requireChannelFeatureEnabled(actor.tenantId, existing.type as ChannelType);
 
   const patch: Partial<typeof channelConnections.$inferInsert> = { updatedAt: new Date() };
   if (input.name) patch.name = input.name.trim();
@@ -225,10 +268,16 @@ export async function updateChannelConnection(actor: Actor, id: string, body: un
   if (input.status) patch.status = input.status;
   if (input.config) {
     const current = (existing.config ?? {}) as Record<string, unknown>;
-    patch.config = {
-      tenantId: input.config.tenantId?.trim() || (typeof current.tenantId === "string" ? current.tenantId : undefined),
-      clientId: input.config.clientId?.trim() || (typeof current.clientId === "string" ? current.clientId : undefined),
-    };
+    const next: Record<string, unknown> = { ...current };
+    if (existing.type === GRAPH) {
+      const c = input.config as { tenantId?: string | null; clientId?: string | null };
+      next.tenantId = c.tenantId?.trim() || (typeof current.tenantId === "string" ? current.tenantId : undefined);
+      next.clientId = c.clientId?.trim() || (typeof current.clientId === "string" ? current.clientId : undefined);
+    } else {
+      const c = input.config as { phoneNumberId?: string };
+      next.phoneNumberId = c.phoneNumberId?.trim() || (typeof current.phoneNumberId === "string" ? current.phoneNumberId : undefined);
+    }
+    patch.config = next;
   }
   if (input.clearSecret) {
     patch.secret = null;
@@ -320,7 +369,14 @@ export async function syncChannelConnection(actor: Actor, id: string): Promise<S
   if (row.status === "disabled") throw new ServiceError(400, "Channel is disabled");
 
   try {
-    const result = await ingestGraphMessages(row.id);
+    let result: IngestSummary & { connectionId: string; pages: number; deltaLink: string | null };
+    if (row.type === WHATSAPP) {
+      result = await syncWhatsAppMessages(row.id);
+    } else if (row.type === GRAPH) {
+      result = await ingestGraphMessages(row.id);
+    } else {
+      throw new ServiceError(400, `Unsupported channel type: ${row.type}`);
+    }
     await writeAudit({
       tenantId: actor.tenantId,
       actorId: actor.userId,
@@ -328,11 +384,11 @@ export async function syncChannelConnection(actor: Actor, id: string): Promise<S
       action: "channel.synced",
       entityType: "channel_connection",
       entityId: id,
-      details: { fetched: result.fetched, created: result.created, replies: result.replies },
+      details: { type: row.type, fetched: result.fetched, created: result.created, replies: result.replies },
     });
     return result;
   } catch (error) {
-    throw new ServiceError(502, error instanceof Error ? error.message : "Graph sync failed");
+    throw new ServiceError(502, error instanceof Error ? error.message : "Channel sync failed");
   }
 }
 

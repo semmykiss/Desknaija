@@ -10,7 +10,7 @@ feature flag, with additive reversible migrations, tests, and rollback notes.
 | 2a | Microsoft Graph email channel — encrypted credentials, inbound delta sync + threading, outbound delivery, webhook validation, subscriptions + cron | ✅ done |
 | 2b | Signed outbound webhooks + delivery ledger | ✅ done |
 | 2c | Public REST API (scoped API keys, idempotency, rate limits) | ✅ done |
-| 2d | WhatsApp Cloud API channel | planned |
+| 2d | WhatsApp Cloud API channel | ✅ done (inbound sync + client; outbound delivery, webhook signature validation and live Meta E2E still open) |
 | 2e | Microsoft Teams (bot / message extension) | planned |
 | 2f | SCIM 2.0 user/group provisioning | planned |
 | 2g | Workflow builder + approvals | planned |
@@ -604,3 +604,78 @@ curl -s -X POST http://localhost:3000/api/v1/tickets \
   password-style stretching); this is appropriate for high-entropy keys but
   would not protect low-entropy keys.
 
+
+## 2d — WhatsApp Cloud API channel
+
+### What changed
+
+- **No new migration** (reuses the Phase 2a tables):
+  - `channel_connections` — a `whatsapp` connection stores the phone number
+    in `address`, the Meta `phoneNumberId` in `config.phoneNumberId`, and
+    the `WAAccessToken` in the encrypted `secret`.
+  - `channel_messages` — idempotency + threading ledger for inbound
+    WhatsApp messages.
+- **Feature flag `whatsapp`** (`FEATURE_WHATSAPP`, per-tenant
+  `settings.features.whatsapp`): default off; enabled for new signups and
+  the demo seed.
+- **WhatsApp client** (`src/lib/channels/whatsapp.ts`, official Graph API,
+  plain `fetch`, injectable `fetchImpl`):
+  - `resolveWhatsAppConfig` — per-connection values win over
+    `WHATSAPP_PHONE_NUMBER_ID` / `WHATSAPP_ACCESS_TOKEN` env vars.
+  - `listWhatsAppMessages` — paginated `GET /{phoneNumberId}/messages`
+    (cursor via `paging.next`).
+  - `sendWhatsAppMessage` — outbound `POST /{phoneNumberId}/messages`
+    with `messaging_product: whatsapp`; supports text and media payloads.
+  - `normalizeWhatsAppMessage` — pure mapping to the GraphMessage shape
+    consumed by the shared ingest pipeline; skips own messages
+    (`isFromMe` or sender matching the connection address).
+- **Inbound ingestion** (`src/lib/channels/whatsapp-ingest.ts`):
+  - `whatsappMessagesToGraphMessages` converts raw WhatsApp messages to
+    GraphMessages (dropping skipped ones).
+  - `syncWhatsAppMessages` pulls all pages via the client, ingests via the
+    shared `ingestMessages` pipeline (thread matching, idempotency,
+    ticket creation/replies all reused from Phase 2a), and persists
+    `last_sync_at` / `last_error`.
+  - `syncAllWhatsAppConnections` cron entry point.
+- **Channel service** (`src/lib/services/channels.ts`):
+  - create/update schemas now accept `type: "whatsapp"` (address = phone
+    number, `config.phoneNumberId` required, secret = access token).
+  - create/update/sync enforce the `whatsapp` feature flag per tenant.
+  - `syncChannelConnection` dispatches by connection type
+    (email_graph → Graph ingest, whatsapp → WhatsApp ingest).
+  - `serializeConnection` exposes `config.phoneNumberId`.
+- **UI**: Settings → Channels form gains a channel-type selector
+  (Microsoft 365 email / WhatsApp Cloud) and WhatsApp-specific fields
+  (phone number, phone number id, access token).
+
+### Configuration
+
+```dotenv
+FEATURE_WHATSAPP="1"   # env force-enable for every tenant (overrides settings.features.whatsapp)
+WHATSAPP_PHONE_NUMBER_ID=""
+WHATSAPP_ACCESS_TOKEN=""
+```
+
+### Tests
+
+- `tests/whatsapp.test.ts` (12 unit): config resolution (connection/env
+  precedence), normalize/skip rules, message↔GraphMessage conversion,
+  paginated listing with cursor, send payload and validation errors.
+
+### Migration & rollback
+
+- No migration (reuses Phase 2a tables). Roll back the flag
+  (`PATCH /api/settings { features: { whatsapp: false } }` or
+  `FEATURE_WHATSAPP=0`); existing connection/message rows stay readable
+  and disableable.
+
+### Not done yet (Phase 2d)
+
+- No live Meta end-to-end test (requires a real phone number id + token).
+- No outbound delivery wiring: public replies on tickets are not sent
+  through WhatsApp yet (only the send-message client exists).
+- No webhook signature validation for WhatsApp (inbound messages arrive
+  via polling sync, not webhook push).
+- No per-connection rate limiting on the Graph API calls.
+
+---

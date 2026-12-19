@@ -55,7 +55,15 @@ export function ChannelsManager({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [showForm, setShowForm] = useState(channels.length === 0);
-  const [form, setForm] = useState({ name: "", address: "", tenantId: "", clientId: "", secret: "" });
+  const [form, setForm] = useState({
+    type: "email_graph" as "email_graph" | "whatsapp",
+    name: "",
+    address: "",
+    tenantId: "",
+    clientId: "",
+    phoneNumberId: "",
+    secret: "",
+  });
 
   async function run(key: string, fn: () => Promise<unknown>, success?: string) {
     setBusy(key);
@@ -74,22 +82,31 @@ export function ChannelsManager({
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
+    const isWhatsapp = form.type === "whatsapp";
     await run(
       "create",
       () =>
         api("/api/manage/channels", {
           method: "POST",
-          body: {
-            type: "email_graph",
-            name: form.name,
-            address: form.address,
-            config: { tenantId: form.tenantId || null, clientId: form.clientId || null },
-            secret: form.secret || undefined,
-          },
+          body: isWhatsapp
+            ? {
+                type: "whatsapp",
+                name: form.name,
+                address: form.address,
+                config: { phoneNumberId: form.phoneNumberId },
+                secret: form.secret || undefined,
+              }
+            : {
+                type: "email_graph",
+                name: form.name,
+                address: form.address,
+                config: { tenantId: form.tenantId || null, clientId: form.clientId || null },
+                secret: form.secret || undefined,
+              },
         }),
       "Channel connected. Run a sync to pull the inbox."
     );
-    setForm({ name: "", address: "", tenantId: "", clientId: "", secret: "" });
+    setForm({ type: "email_graph", name: "", address: "", tenantId: "", clientId: "", phoneNumberId: "", secret: "" });
     setShowForm(false);
   }
 
@@ -216,21 +233,48 @@ export function ChannelsManager({
                   <Input id="ch-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Support mailbox" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="ch-address">Mailbox address</Label>
-                  <Input id="ch-address" type="email" required value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="support@yourcompany.ng" />
+                  <Label htmlFor="ch-type">Channel type</Label>
+                  <select
+                    id="ch-type"
+                    value={form.type}
+                    onChange={(e) => setForm({ ...form, type: e.target.value as "email_graph" | "whatsapp" })}
+                    className="flex h-10 w-full cursor-pointer appearance-none rounded-[10px] border border-input bg-card px-3.5 py-2 pr-9 text-sm text-foreground shadow-xs"
+                  >
+                    <option value="email_graph">Microsoft 365 email</option>
+                    <option value="whatsapp">WhatsApp Cloud</option>
+                  </select>
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="ch-tenant">Entra tenant id</Label>
-                  <Input id="ch-tenant" value={form.tenantId} onChange={(e) => setForm({ ...form, tenantId: e.target.value })} placeholder="Optional if GRAPH_TENANT_ID is set" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="ch-client">Application (client) id</Label>
-                  <Input id="ch-client" value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} placeholder="Optional if GRAPH_CLIENT_ID is set" />
-                </div>
+                {form.type === "whatsapp" ? (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-address">Phone number</Label>
+                      <Input id="ch-address" required value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="+2348012345678" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-pnid">Phone number id</Label>
+                      <Input id="ch-pnid" required value={form.phoneNumberId} onChange={(e) => setForm({ ...form, phoneNumberId: e.target.value })} placeholder="123456789012345" />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-address">Mailbox address</Label>
+                      <Input id="ch-address" type="email" required value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="support@yourcompany.ng" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-tenant">Entra tenant id</Label>
+                      <Input id="ch-tenant" value={form.tenantId} onChange={(e) => setForm({ ...form, tenantId: e.target.value })} placeholder="Optional if GRAPH_TENANT_ID is set" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-client">Application (client) id</Label>
+                      <Input id="ch-client" value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} placeholder="Optional if GRAPH_CLIENT_ID is set" />
+                    </div>
+                  </>
+                )}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ch-secret">Client secret</Label>
-                <Input id="ch-secret" type="password" value={form.secret} onChange={(e) => setForm({ ...form, secret: e.target.value })} placeholder="Stored encrypted; leave blank to use GRAPH_CLIENT_SECRET" autoComplete="off" />
+                <Label htmlFor="ch-secret">{form.type === "whatsapp" ? "Access token" : "Client secret"}</Label>
+                <Input id="ch-secret" type="password" value={form.secret} onChange={(e) => setForm({ ...form, secret: e.target.value })} placeholder="Stored encrypted; leave blank to use env" autoComplete="off" />
                 <p className="text-xs text-muted-foreground">Secrets are sealed with AES-256-GCM and never returned by the API.</p>
               </div>
               <div className="flex justify-end gap-2">

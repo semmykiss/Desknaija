@@ -37,7 +37,7 @@ export async function POST(req: Request) {
       .values({
         name: company,
         slug,
-        settings: { features: { rbacV2: true, slaMonitor: true, customFields: true, attachments: true, ticketLinks: true, emailGraph: true, webhooks: true, restApi: true } },
+        settings: { features: { rbacV2: true, slaMonitor: true, customFields: true, attachments: true, ticketLinks: true, emailGraph: true, whatsapp: true, webhooks: true, restApi: true } },
       })
       .returning();
 

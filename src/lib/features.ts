@@ -17,6 +17,7 @@ export type FeatureFlag =
   | "attachments"
   | "ticketLinks"
   | "emailGraph"
+  | "whatsapp"
   | "webhooks"
   | "restApi";
 
@@ -44,6 +45,10 @@ export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: stri
   emailGraph: {
     env: "FEATURE_EMAIL_GRAPH",
     description: "Microsoft Graph email channel — inbound ticket ingestion and outbound delivery (Phase 2a)",
+  },
+  whatsapp: {
+    env: "FEATURE_WHATSAPP",
+    description: "WhatsApp Cloud API channel — inbound ticket ingestion and outbound delivery (Phase 2d)",
   },
   webhooks: {
     env: "FEATURE_WEBHOOKS",
