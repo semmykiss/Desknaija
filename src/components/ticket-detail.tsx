@@ -265,7 +265,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
       {/* Main conversation */}
       <div className="min-w-0 space-y-4 lg:col-span-2">
         <Card className="overflow-hidden shadow-sm">
-          <CardContent className="p-6">
+          <CardContent className="p-6 pt-7">
             <div className="flex flex-wrap items-center gap-2.5">
               <StatusBadge status={ticket.status} />
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -275,8 +275,8 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
               {(slaState === "breached" || slaState === "at_risk") && <SlaBadge status={slaState} />}
               {(ticket.reopenedCount ?? 0) > 0 && <Badge variant="warning">Reopened {ticket.reopenedCount}×</Badge>}
             </div>
-            <h1 className="mt-4 text-2xl font-semibold leading-snug tracking-tight text-foreground">{ticket.subject}</h1>
-            <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-muted-foreground">
+            <h1 className="mt-5 text-2xl font-semibold leading-snug tracking-tight text-foreground">{ticket.subject}</h1>
+            <div className="mt-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-muted-foreground">
               <span className="rounded-md bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground/80">
                 {ticketNumber(ticket.number)}
               </span>
@@ -488,7 +488,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
       {/* Sidebar */}
       <div className="min-w-0 space-y-4">
         <Card className="shadow-sm">
-          <CardContent className="space-y-3.5 p-5">
+          <CardContent className="space-y-3.5 p-5 pt-6">
             <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               <History className="h-3.5 w-3.5" /> Properties {updating && <Loader2 className="h-3 w-3 animate-spin" />}
             </p>
