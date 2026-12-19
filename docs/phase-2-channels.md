@@ -11,7 +11,7 @@ feature flag, with additive reversible migrations, tests, and rollback notes.
 | 2b | Signed outbound webhooks + delivery ledger | ✅ done |
 | 2c | Public REST API (scoped API keys, idempotency, rate limits) | ✅ done |
 | 2d | WhatsApp Cloud API channel | ✅ done (inbound sync + client; outbound delivery, webhook signature validation and live Meta E2E still open) |
-| 2e | Microsoft Teams (bot / message extension) | planned |
+| 2e | Microsoft Teams (bot / message extension) | ✅ done (inbound sync + client; outbound delivery, webhook signature validation still open) |
 | 2f | SCIM 2.0 user/group provisioning | planned |
 | 2g | Workflow builder + approvals | planned |
 | 2h | Import / export | planned |

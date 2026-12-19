@@ -35,7 +35,7 @@ export async function getOrCreateVisitor(params: {
   userAgent?: string | null;
   metadata?: Record<string, unknown>;
 }) {
-  const { tenantId, sessionId, ...rest } = params;
+  const { tenantId, sessionId, name, email, phone, company, country, city, device, browser, ipAddress, userAgent, metadata: incomingMeta } = params;
 
   let [visitor] = await db
     .select()
@@ -45,26 +45,29 @@ export async function getOrCreateVisitor(params: {
 
   if (visitor) {
     const updates: Record<string, unknown> = { lastSeenAt: new Date() };
-    if (rest.name && !visitor.name) updates.name = rest.name;
-    if (rest.email && !visitor.email) updates.email = rest.email;
-    if (rest.phone && !visitor.phone) updates.phone = rest.phone;
-    if (rest.company && !visitor.company) updates.company = rest.company;
-    if (rest.country && !visitor.country) updates.country = rest.country;
-    if (rest.city && !visitor.city) updates.city = rest.city;
-    if (rest.device && !visitor.device) updates.device = rest.device;
-    if (rest.browser && !visitor.browser) updates.browser = rest.browser;
-    if (rest.ipAddress && !visitor.ipAddress) updates.ipAddress = rest.ipAddress;
-    if (rest.userAgent && !visitor.userAgent) updates.userAgent = rest.userAgent;
-    // Merge visitor-context metadata (currentUrl, referrer, pageViews, etc.).
-    // The `context` object is deep-merged so a partial update (e.g. a page
-    // navigation that only changes currentUrl/pageViews) doesn't wipe fields.
-    if (rest.metadata && Object.keys(rest.metadata).length > 0) {
+    // Progressive profiling: only set if not already set
+    if (name && !visitor.name) updates.name = name;
+    if (email && !visitor.email) updates.email = email;
+    if (phone && !visitor.phone) updates.phone = phone;
+    if (company && !visitor.company) updates.company = company;
+    if (country && !visitor.country) updates.country = country;
+    if (city && !visitor.city) updates.city = city;
+    if (device && !visitor.device) updates.device = device;
+    if (browser && !visitor.browser) updates.browser = browser;
+    if (ipAddress && !visitor.ipAddress) updates.ipAddress = ipAddress;
+    if (userAgent && !visitor.userAgent) updates.userAgent = userAgent;
+    // Merge visitor-context metadata (currentUrl, referrer, pageViews, planTier, leadScore, customVariables).
+    // The `context` object is deep-merged so a partial update (e.g. a page navigation that only changes currentUrl/pageViews) doesn't wipe fields.
+    if (incomingMeta && Object.keys(incomingMeta).length > 0) {
       const existing = (visitor.metadata ?? {}) as Record<string, unknown>;
-      const incoming = rest.metadata as Record<string, unknown>;
+      const incoming = incomingMeta as Record<string, unknown>;
       const merged: Record<string, unknown> = { ...existing, ...incoming };
       if (incoming.context && typeof incoming.context === "object") {
         merged.context = { ...((existing.context as object) ?? {}), ...(incoming.context as object) };
       }
+      // Preserve planTier and leadScore from being overwritten by generic context nav updates
+      if (incoming.planTier !== undefined) merged.planTier = incoming.planTier;
+      if (incoming.leadScore !== undefined) merged.leadScore = incoming.leadScore;
       updates.metadata = merged;
     }
     if (Object.keys(updates).length > 1) {
@@ -77,7 +80,7 @@ export async function getOrCreateVisitor(params: {
 
   [visitor] = await db
     .insert(chatVisitors)
-    .values({ tenantId, sessionId, ...rest })
+    .values({ tenantId, sessionId, name, email, phone, company, country, city, device, browser, ipAddress, userAgent, metadata: incomingMeta ?? {} })
     .returning();
   // New visitor → auto-save as a contact immediately
   void syncVisitorContact({ tenantId, visitorId: visitor.id });

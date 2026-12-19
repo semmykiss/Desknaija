@@ -20,7 +20,8 @@ export type FeatureFlag =
   | "whatsapp"
   | "teams"
   | "webhooks"
-  | "restApi";
+  | "restApi"
+  | "liveChat";
 
 export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: string }> = {
   rbacV2: {
@@ -62,6 +63,10 @@ export const FEATURE_FLAGS: Record<FeatureFlag, { env: string; description: stri
   restApi: {
     env: "FEATURE_REST_API",
     description: "Public REST API with scoped API keys, idempotency and rate limits (Phase 2c)",
+  },
+  liveChat: {
+    env: "FEATURE_LIVE_CHAT",
+    description: "Live chat widget with proactive engagement, visitor intelligence, and CSAT (Phase 3)",
   },
 };
 

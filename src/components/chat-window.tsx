@@ -163,6 +163,19 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
     if (el) el.scrollTop = el.scrollHeight;
   }, [messageList]);
 
+  // CSAT prompt state
+  const [showCsat, setShowCsat] = useState(false);
+
+  // When conversation status changes to resolved, prompt for CSAT after a short delay
+  useEffect(() => {
+    if (showCsat) return;
+    const currentStatus = conversation.conversation.status;
+    if (currentStatus === "resolved" || currentStatus === "closed") {
+      const timeout = setTimeout(() => setShowCsat(true), 800);
+      return () => clearTimeout(timeout);
+    }
+  }, [conversation.conversation.id, showCsat]);
+
   // Real-time updates via Server-Sent Events. Falls back to slow polling if SSE drops.
   useEffect(() => {
     const convId = conversation.conversation.id;
@@ -201,6 +214,10 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
             prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]
           );
           lastMessageIdRef.current = msg.id;
+          // If the new message resolves the conversation, trigger CSAT after delay
+          if (msg.isInternal && msg.body?.includes(" resolved ")) {
+            setShowCsat(true);
+          }
         } catch {
           refreshMessages();
         }
@@ -252,6 +269,8 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
     };
   }, [conversation.conversation.id]);
+
+  // ... rest of the component
 
   const patchConversation = async (body: Record<string, unknown>, successText: string) => {
     setBusy(true);
@@ -606,6 +625,41 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
           </form>
         </Card>
       </div>
+
+      {showCsat && (
+        <div className="fixed bottom-6 right-6 z-50 rounded-lg bg-secondary/80 p-4 text-sm max-w-xs">
+          <p className="font-medium text-foreground mb-2">How would you rate your experience?</p>
+          <div className="flex gap-1">
+            {[1, 2, 3, 4, 5].map((rating) => (
+              <button
+                key={rating}
+                type="button"
+                className={cn(
+                  "rounded-full px-3 py-1.5 text-[10px] font-medium",
+                  rating <= 3 ? "text-destructive bg-destructive/20" : "text-foreground bg-secondary/20",
+                  "hover:bg-secondary"
+                )}
+                onClick={() => {
+                  // TODO: call API to set CSAT rating
+                  setShowCsat(false);
+                  // Close the prompt and mark as done
+                  // In a full impl, would POST to /api/chat/conversations/:id/csat
+                }}
+              >
+                {"★".repeat(rating)} {"★".repeat(5 - rating)}
+                <span className="sr-only">{rating}/5</span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="mt-2 rounded-md px-3 py-1.5 text-[10px] font-medium text-secondary hover:bg-secondary"
+            onClick={() => setShowCsat(false)}
+          >
+            Skip
+          </button>
+        </div>
+      )}
     </div>
   );
 }
