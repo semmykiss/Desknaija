@@ -12,13 +12,13 @@ import { Select } from "@/components/ui/select";
 import {
   cn, formatRelative, formatDateTime, ticketNumber, STATUS_LABELS, PRIORITY_LABELS, TICKET_TYPE_LABELS, CHANNEL_LABELS,
 } from "@/lib/utils";
-import { StatusBadge, PriorityBadge, SlaBadge } from "@/components/ticket-row";
+import { StatusBadge, SlaBadge } from "@/components/ticket-row";
 import { minutesUntil, formatCountdown } from "@/lib/services/sla";
 import { api } from "@/lib/api-client";
 import {
   Send, Lock, CheckCircle2, UserCircle2, Loader2, MessageSquare, Tag as TagIcon, Zap, Sparkles, RefreshCw,
   AlertTriangle, Star, Pencil, Clock, Users, X, Plus, PlayCircle, History, ArrowRightLeft, Paperclip, Trash2,
-  ArrowUpRight, GitMerge, LifeBuoy, Download,
+  ArrowUpRight, GitMerge, LifeBuoy, Download, Mail, Phone, Globe,
 } from "lucide-react";
 import type { Ticket, Message, TicketEvent, Customer, Macro, CannedReply } from "@/lib/db/schema";
 
@@ -65,6 +65,21 @@ type Props = {
 type TimelineItem =
   | { kind: "message"; at: Date; message: Message }
   | { kind: "event"; at: Date; event: TicketEvent };
+
+const PRIORITY_DOT: Record<string, string> = {
+  low: "bg-muted-foreground/45",
+  medium: "bg-info",
+  high: "bg-warning",
+  urgent: "bg-destructive",
+};
+
+const CHANNEL_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
+  email: Mail,
+  chat: MessageSquare,
+  phone: Phone,
+  web: Globe,
+  portal: UserCircle2,
+};
 
 const EVENT_ICON: Record<string, { icon: any; className: string }> = {
   created: { icon: Sparkles, className: "text-muted-foreground/70" },
@@ -173,6 +188,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
   }
 
   const slaState = ticket.status === "pending" ? "paused" : liveSla;
+  const ChannelIcon = CHANNEL_ICON[ticket.channel] ?? Globe;
   const followerIds = useMemo(() => new Set(ticket.followers ?? []), [ticket.followers]);
 
   const timeline = useMemo<TimelineItem[]>(() => {
@@ -250,32 +266,45 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
       <div className="min-w-0 space-y-4 lg:col-span-2">
         <Card className="overflow-hidden shadow-sm">
           <CardContent className="p-6">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <StatusBadge status={ticket.status} />
-              <PriorityBadge priority={ticket.priority} />
-              <SlaBadge status={slaState} />
-              <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                {TICKET_TYPE_LABELS[ticket.type] ?? ticket.type}
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <span className={cn("h-1.5 w-1.5 rounded-full", PRIORITY_DOT[ticket.priority] ?? "bg-muted-foreground/45")} />
+                {PRIORITY_LABELS[ticket.priority] ?? ticket.priority} priority
               </span>
-              <Badge variant="outline" className="capitalize">{CHANNEL_LABELS[ticket.channel] ?? ticket.channel}</Badge>
-              {serviceName && <Badge variant="info" className="gap-1"><LifeBuoy className="h-3 w-3" /> {serviceName}</Badge>}
+              {(slaState === "breached" || slaState === "at_risk") && <SlaBadge status={slaState} />}
               {(ticket.reopenedCount ?? 0) > 0 && <Badge variant="warning">Reopened {ticket.reopenedCount}×</Badge>}
             </div>
             <h1 className="mt-4 text-2xl font-semibold leading-snug tracking-tight text-foreground">{ticket.subject}</h1>
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-muted-foreground">
+            <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-muted-foreground">
               <span className="rounded-md bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground/80">
                 {ticketNumber(ticket.number)}
               </span>
               <span>Created {formatRelative(ticket.createdAt)} by {customer?.name ?? "agent"}</span>
+              <span aria-hidden className="h-1 w-1 rounded-full bg-muted-foreground/40" />
+              <span className="inline-flex items-center gap-1">
+                <ChannelIcon className="h-3.5 w-3.5" />
+                {CHANNEL_LABELS[ticket.channel] ?? ticket.channel}
+              </span>
+              <span aria-hidden className="h-1 w-1 rounded-full bg-muted-foreground/40" />
+              <span>{TICKET_TYPE_LABELS[ticket.type] ?? ticket.type}</span>
               {departmentName && (
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-1 w-1 rounded-full bg-muted-foreground/40" /> {departmentName}
-                </span>
+                <>
+                  <span aria-hidden className="h-1 w-1 rounded-full bg-muted-foreground/40" />
+                  <span>{departmentName}</span>
+                </>
               )}
               {ticket.category && (
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-1 w-1 rounded-full bg-muted-foreground/40" /> {ticket.category}
-                </span>
+                <>
+                  <span aria-hidden className="h-1 w-1 rounded-full bg-muted-foreground/40" />
+                  <span>{ticket.category}</span>
+                </>
+              )}
+              {serviceName && (
+                <>
+                  <span aria-hidden className="h-1 w-1 rounded-full bg-muted-foreground/40" />
+                  <span className="inline-flex items-center gap-1"><LifeBuoy className="h-3.5 w-3.5" /> {serviceName}</span>
+                </>
               )}
             </div>
             {linksEnabled && parentTicket && (
@@ -457,10 +486,10 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
       </div>
 
       {/* Sidebar */}
-      <div className="space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pb-1 lg:pr-0.5">
+      <div className="min-w-0 space-y-4">
         <Card className="shadow-sm">
-          <CardContent className="space-y-4 p-5">
-            <p className="flex items-center gap-2 border-b border-border/60 pb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <CardContent className="space-y-3.5 p-5">
+            <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               <History className="h-3.5 w-3.5" /> Properties {updating && <Loader2 className="h-3 w-3 animate-spin" />}
             </p>
             <div>
@@ -475,20 +504,18 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
                 {Object.entries(PRIORITY_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </Select>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label htmlFor="ticket-type" className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Type</label>
-                <Select id="ticket-type" value={ticket.type} onChange={(e) => patch({ type: e.target.value })} disabled={updating} className="mt-1 h-9">
-                  {Object.entries(TICKET_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </Select>
-              </div>
-              <div>
-                <label htmlFor="ticket-group" className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Group</label>
-                <Select id="ticket-group" value={ticket.groupId ?? ""} onChange={(e) => patch({ teamId: e.target.value || null })} disabled={updating} className="mt-1 h-9">
-                  <option value="">No group</option>
-                  {departmentGroups.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </Select>
-              </div>
+            <div>
+              <label htmlFor="ticket-type" className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Type</label>
+              <Select id="ticket-type" value={ticket.type} onChange={(e) => patch({ type: e.target.value })} disabled={updating} className="mt-1 h-9">
+                {Object.entries(TICKET_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </Select>
+            </div>
+            <div>
+              <label htmlFor="ticket-group" className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Group</label>
+              <Select id="ticket-group" value={ticket.groupId ?? ""} onChange={(e) => patch({ teamId: e.target.value || null })} disabled={updating} className="mt-1 h-9">
+                <option value="">No group</option>
+                {departmentGroups.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </Select>
             </div>
             <div>
               <label htmlFor="ticket-assignee" className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Assignee</label>
@@ -556,7 +583,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
         {canTransfer && departments.length > 0 && (
           <Card className="shadow-sm">
             <CardContent className="space-y-3 p-5">
-              <p className="flex items-center gap-2 border-b border-border/60 pb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 <ArrowRightLeft className="h-3.5 w-3.5" /> Transfer ticket
               </p>
               <p className="rounded-lg bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
@@ -608,7 +635,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
         {linksEnabled && (parentTicket || childTickets.length > 0 || canMerge) && (
           <Card className="shadow-sm">
             <CardContent className="space-y-3 p-5">
-              <p className="flex items-center gap-2 border-b border-border/60 pb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 <GitMerge className="h-3.5 w-3.5" /> Related tickets
               </p>
               {parentTicket && (
@@ -665,7 +692,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
         {/* SLA */}
         <Card className="shadow-sm">
           <CardContent className="space-y-3 p-5">
-            <p className="flex items-center justify-between gap-2 border-b border-border/60 pb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               <span className="flex items-center gap-2"><Clock className="h-3.5 w-3.5" /> SLA</span>
               <SlaBadge status={slaState} />
             </p>
@@ -719,7 +746,7 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
 
         <Card className="shadow-sm">
           <CardContent className="space-y-3 p-5">
-            <p className="flex items-center gap-2 border-b border-border/60 pb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"><UserCircle2 className="h-3.5 w-3.5" /> Requester</p>
+            <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"><UserCircle2 className="h-3.5 w-3.5" /> Requester</p>
             {customer ? (
               <div className="flex items-start gap-3">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
@@ -740,10 +767,10 @@ export function TicketDetail({ ticket, customer, messages, events, followers, ag
 
         {/* Followers */}
         <Card className="shadow-sm">
-          <CardContent className="p-5">
-            <p className="mb-2.5 flex items-center gap-2 border-b border-border/60 pb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"><Users className="h-3.5 w-3.5" /> Followers</p>
-            <p className="mb-3 text-xs leading-relaxed text-muted-foreground">Followers get notified about new replies and SLA breaches.</p>
-            <div className="max-h-44 space-y-0.5 overflow-y-auto pr-1">
+          <CardContent className="space-y-3 p-5">
+            <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"><Users className="h-3.5 w-3.5" /> Followers</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">Followers get notified about new replies and SLA breaches.</p>
+            <div className="space-y-0.5">
               {agents.filter((a) => a.id !== currentUser.id).map((a) => (
                 <label key={a.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-muted/50">
                   <input type="checkbox" checked={followerIds.has(a.id)} onChange={() => toggleFollower(a.id)} className="h-3.5 w-3.5 accent-primary" />
