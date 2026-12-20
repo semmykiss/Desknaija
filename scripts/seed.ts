@@ -54,6 +54,15 @@ async function main() {
           supportEmail: "support@desknaija.demo",
         },
         features: { rbacV2: true, slaMonitor: true, customFields: true, attachments: true, ticketLinks: true, emailGraph: true, whatsapp: true, teams: true, webhooks: true, restApi: true, liveChat: true, callCenter: true },
+        widget: {
+          title: "DeskNaija Support",
+          greeting: "Hi there! 👋 How can we help you today?",
+          offlineMessage: "We're offline right now. Leave a message and we'll get back to you.",
+          accentColor: "#14b8a6",
+          theme: "auto",
+          position: "bottom-right",
+          proactiveEnabled: true,
+        },
       },
     })
     .returning();
@@ -278,6 +287,15 @@ async function main() {
     { tenantId: tenant.id, title: "Setting up WhatsApp notifications", slug: "whatsapp-notifications", category: "Getting Started", published: true, authorId: ngozi.id, viewCount: 154, body: "You can receive ticket updates on WhatsApp so you never miss a reply.\n\n1. Go to Settings → Notifications\n2. Toggle on WhatsApp updates\n3. Verify the phone number linked to your account\n4. Reply YES to the confirmation message from DeskNaija\n\nStandard WhatsApp messaging rates from your network may apply." },
     { tenantId: tenant.id, title: "Adding a second admin to your workspace", slug: "add-second-admin", category: "Account", published: true, authorId: ada.id, viewCount: 96, body: "Workspace owners can invite additional admins at any time.\n\n1. Open Agents & Teams\n2. In the Invite an agent card, choose the Admin role\n3. Enter the person's name and work email and send the invitation\n\nThey'll receive a link to set a password. Once accepted, they can manage automations, SLA policies and billing." },
     { tenantId: tenant.id, title: "What to do when a card payment fails (internal draft)", slug: "failed-card-payments-draft", category: "Billing", published: false, authorId: tunde.id, viewCount: 0, body: "Draft playbook for the billing team: ask the customer for the transaction reference, check the Paystack dashboard, confirm whether the debit was reversed automatically within 24 hours, and escalate to the finance lead if not." },
+  ]);
+
+  // ----------------------------- Live chat engagement triggers ------------
+  await db.insert(schema.chatEngagementTriggers).values([
+    { tenantId: tenant.id, name: "Pricing page helper", kind: "url_match", config: { pattern: "*pricing*" }, message: "Looking at plans? I can help you pick the right one.", priority: 10, createdBy: ada.id },
+    { tenantId: tenant.id, name: "Exit intent check-in", kind: "exit_intent", config: {}, message: "Before you go - can we answer anything for you?", priority: 40, createdBy: ada.id },
+    { tenantId: tenant.id, name: "30 seconds on page", kind: "time_on_page", config: { seconds: 30 }, message: "Need a hand? We're here to help.", priority: 50, createdBy: ada.id },
+    { tenantId: tenant.id, name: "Deep scroll", kind: "scroll_depth", config: { percent: 70 }, message: "Have a question about what you're reading? Chat with us.", priority: 60, createdBy: ada.id },
+    { tenantId: tenant.id, name: "Returning visitor", kind: "page_views", config: { count: 3 }, message: "Welcome back! Need help finding something?", priority: 70, createdBy: ada.id },
   ]);
 
   // ----------------------------- Saved view ---------------------------------

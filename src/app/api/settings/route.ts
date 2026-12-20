@@ -31,6 +31,22 @@ const schema = z.object({
     .optional(),
   /** Per-tenant feature flags (kill switches). */
   features: z.record(z.boolean()).optional(),
+  /** Phase 3: live chat widget appearance/behaviour. */
+  widget: z
+    .object({
+      title: z.string().max(80).optional(),
+      greeting: z.string().max(300).optional(),
+      offlineMessage: z.string().max(300).optional(),
+      accentColor: z
+        .string()
+        .regex(/^#[0-9a-fA-F]{6}$/, "Use a hex colour such as #14b8a6")
+        .or(z.literal(""))
+        .optional(),
+      theme: z.enum(["light", "dark", "auto"]).optional(),
+      position: z.enum(["bottom-right", "bottom-left", "top-right"]).optional(),
+      proactiveEnabled: z.boolean().optional(),
+    })
+    .optional(),
 });
 
 export async function PATCH(req: Request) {
@@ -45,7 +61,7 @@ export async function PATCH(req: Request) {
   if (!tenant) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
 
   const current = getSettings(tenant.settings);
-  const { name, businessHours, holidays, portal, sla, features } = parsed.data;
+  const { name, businessHours, holidays, portal, sla, features, widget } = parsed.data;
 
   let nextFeatures = { ...((tenant.settings as any)?.features ?? {}) };
   if (features) {
@@ -55,6 +71,15 @@ export async function PATCH(req: Request) {
     }
   }
 
+  const currentWidget = (tenant.settings as { widget?: Record<string, unknown> } | null)?.widget ?? {};
+  const nextWidget = widget
+    ? {
+        ...currentWidget,
+        ...widget,
+        accentColor: widget.accentColor === "" ? null : widget.accentColor ?? currentWidget.accentColor ?? null,
+      }
+    : null;
+
   const nextSettings = {
     ...((tenant.settings as Record<string, unknown>) ?? {}),
     ...(businessHours ? { businessHours } : {}),
@@ -62,6 +87,7 @@ export async function PATCH(req: Request) {
     ...(portal ? { portal: { ...current.portal, ...portal } } : {}),
     ...(sla ? { sla: { ...current.sla, ...sla } } : {}),
     ...(features ? { features: nextFeatures } : {}),
+    ...(nextWidget ? { widget: nextWidget } : {}),
   };
 
   await db
@@ -73,10 +99,10 @@ export async function PATCH(req: Request) {
     tenantId: actor.tenantId,
     actorId: actor.userId,
     actorName: actor.name,
-    action: features ? "settings.features.updated" : "settings.updated",
+    action: features ? "settings.features.updated" : widget ? "settings.widget.updated" : "settings.updated",
     entityType: "tenant",
     entityId: tenant.id,
-    details: { name: name ?? undefined, features: features ?? undefined, businessHoursChanged: Boolean(businessHours), holidaysChanged: Boolean(holidays), portalChanged: Boolean(portal), slaChanged: Boolean(sla) },
+    details: { name: name ?? undefined, features: features ?? undefined, widget: widget ?? undefined, businessHoursChanged: Boolean(businessHours), holidaysChanged: Boolean(holidays), portalChanged: Boolean(portal), slaChanged: Boolean(sla) },
   });
 
   return NextResponse.json({ ok: true, features: nextFeatures });

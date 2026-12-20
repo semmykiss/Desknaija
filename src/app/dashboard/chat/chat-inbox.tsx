@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Search, MessageSquare, Ticket } from "lucide-react";
+import { Search, MessageSquare, Ticket, Zap } from "lucide-react";
+import { AvailabilityMenu } from "@/components/availability-menu";
 
 type Conversation = {
   conversation: { id: string; status: string; ticketId: string | null; visitorId: string; assigneeId: string | null; subject: string | null };
@@ -72,6 +73,12 @@ export function ChatInbox() {
         }
         action={
           <div className="flex items-center gap-2">
+            <AvailabilityMenu />
+            <Button variant="outline" size="sm" className="h-9 gap-1.5 px-3 text-xs" asChild>
+              <Link href="/dashboard/chat/triggers">
+                <Zap className="h-3.5 w-3.5" /> Triggers
+              </Link>
+            </Button>
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <input

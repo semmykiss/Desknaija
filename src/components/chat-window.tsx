@@ -4,11 +4,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn, formatRelative } from "@/lib/utils";
-import { Mail, Clock, Send, Check, Copy, ArrowLeftRight, Ticket, Globe, CornerDownLeft, Flag, Eye, Smartphone, MapPin, Monitor, Languages, TrendingUp, Target, ChevronDown, ChevronRight, UserRound, MousePointerClick, ShieldCheck, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { Mail, Clock, Send, Check, Copy, ArrowLeftRight, Ticket, Globe, CornerDownLeft, Flag, Eye, Smartphone, MapPin, Monitor, Languages, TrendingUp, Target, ChevronDown, ChevronRight, UserRound, MousePointerClick, ShieldCheck, PanelRightClose, PanelRightOpen, Sparkles, X, Route, Loader2, BookOpen } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/page-header";
+import { AvailabilityMenu } from "@/components/availability-menu";
+import { inferDepartmentHint, DEFAULT_ROUTING_RULES } from "@/lib/chat-routing";
+
+type CopilotSuggestion = {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  body?: string;
+  score: number;
+};
 
 type Message = {
   id: string;
@@ -203,6 +214,47 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
   // CSAT prompt state
   const [showCsat, setShowCsat] = useState(false);
 
+  // KB co-pilot suggestions for the agent's in-progress reply (never auto-sent)
+  const [copilotSuggestions, setCopilotSuggestions] = useState<CopilotSuggestion[]>([]);
+  const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotDismissed, setCopilotDismissed] = useState(false);
+
+  useEffect(() => {
+    const draft = inputValue.trim();
+    if (draft.length < 3) {
+      setCopilotSuggestions([]);
+      setCopilotLoading(false);
+      setCopilotDismissed(false);
+      return;
+    }
+    if (copilotDismissed) return;
+    let cancelled = false;
+    setCopilotLoading(true);
+    const timer = setTimeout(() => {
+      fetch(`/api/manage/chat/copilot?draft=${encodeURIComponent(draft)}`)
+        .then((r) => (r.ok ? r.json() : { suggestions: [] }))
+        .then((d: { suggestions?: CopilotSuggestion[] }) => {
+          if (!cancelled) setCopilotSuggestions(d?.suggestions ?? []);
+        })
+        .catch(() => {
+          if (!cancelled) setCopilotSuggestions([]);
+        })
+        .finally(() => {
+          if (!cancelled) setCopilotLoading(false);
+        });
+    }, 450);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [inputValue, copilotDismissed]);
+
+  function useSuggestion(s: CopilotSuggestion) {
+    setInputValue((s.body ?? s.excerpt ?? s.title).trim());
+    setCopilotSuggestions([]);
+    setCopilotDismissed(true);
+  }
+
   // When conversation status changes to resolved, prompt for CSAT after a short delay
   useEffect(() => {
     if (showCsat) return;
@@ -355,7 +407,8 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
         conversation: { ...prev.conversation, ticketId: data.ticket.id },
         ticket: { number: data.ticket.number, id: data.ticket.id },
       }));
-      showToast("success", `Converted to ticket #${data.ticket.number}.`);
+      const hint = (data.ticket.metadata as { routingHint?: string | null } | null)?.routingHint;
+      showToast("success", `Converted to ticket #${data.ticket.number}${hint ? ` · routing hint: ${hint}` : ""}.`);
     } catch (e: any) {
       showToast("error", e.message ?? "Conversion failed.");
     } finally {
@@ -448,6 +501,14 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
   const isClosed = conversation.conversation.status === "resolved" || conversation.conversation.status === "closed";
   const isAssignedToMe = conversation.conversation.assigneeId === currentUser.id;
 
+  // Skill-based routing hint preview (same pure rules the conversion service uses).
+  const transcript = messageList
+    .filter((m) => m.authorType !== "system")
+    .map((m) => `${m.authorName}: ${m.body}`)
+    .join("\n");
+  const routingHint = conversation.ticket ? null : inferDepartmentHint(transcript, DEFAULT_ROUTING_RULES);
+  const showCopilot = !isClosed && !copilotDismissed && (copilotLoading || copilotSuggestions.length > 0);
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -464,6 +525,7 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
         subtitle={visitorEmail}
         action={
           <div className="flex items-center gap-2">
+            <AvailabilityMenu compact />
             <Badge variant={STATUS_VARIANT[conversation.conversation.status] ?? "outline"} className="h-8 text-[10px]">
               {STATUS_LABEL[conversation.conversation.status]}
             </Badge>
@@ -622,6 +684,20 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
 
             <div className="space-y-2 p-4">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Actions</p>
+              {routingHint && (
+                <div className="rounded-lg border border-primary/20 bg-primary/5 p-2.5">
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold text-primary">
+                    <Route className="h-3.5 w-3.5" /> Suggested routing
+                  </p>
+                  <p className="mt-1 text-[11px] text-foreground">
+                    {routingHint.departmentName ?? routingHint.departmentId}
+                  </p>
+                  <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
+                    Matched on transcript keywords. Converting tags the ticket and pre-selects a matching department
+                    when it exists.
+                  </p>
+                </div>
+              )}
               <div className="flex flex-col gap-2">
                 <Button variant="outline" size="sm" className="w-full justify-start text-left" onClick={handleCopyTranscript}>
                   <Copy className="h-4 w-4 mr-2" /> Copy transcript
@@ -731,7 +807,54 @@ export function ChatWindow({ conversation: initialConversation, messages: initia
             )}
           </div>
 
-          <form onSubmit={handleSend} className="border-t border-border bg-card p-4">
+          {showCopilot && (
+            <div className="border-t border-border bg-secondary/30 px-4 py-2.5">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <Sparkles className="h-3 w-3 text-primary" /> KB co-pilot
+                  {copilotLoading && <Loader2 className="h-3 w-3 animate-spin" />}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCopilotDismissed(true);
+                    setCopilotSuggestions([]);
+                  }}
+                  className="rounded p-0.5 text-muted-foreground hover:bg-muted"
+                  aria-label="Dismiss suggestions"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {copilotSuggestions.length === 0 ? (
+                <p className="text-[11px] text-muted-foreground">Searching the knowledge base for your draft...</p>
+              ) : (
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {copilotSuggestions.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => useSuggestion(s)}
+                      className="w-64 shrink-0 rounded-lg border border-border bg-card p-2.5 text-left shadow-xs transition-colors hover:border-primary/40 hover:bg-primary/5"
+                    >
+                      <p className="flex items-center gap-1.5 truncate text-[11px] font-semibold text-foreground">
+                        <BookOpen className="h-3 w-3 shrink-0 text-primary" /> {s.title}
+                      </p>
+                      <p className="mt-1 max-h-[2.7em] overflow-hidden text-[10px] leading-relaxed text-muted-foreground">
+                        {s.excerpt}
+                      </p>
+                      <p className="mt-1.5 text-[10px] font-medium text-primary">Use article</p>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <form
+            onSubmit={handleSend}
+            className={cn("bg-card p-4", showCopilot ? "" : "border-t border-border")}
+          >
             <div className="flex items-center gap-2">
               <input
                 type="text"

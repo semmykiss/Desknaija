@@ -17,11 +17,22 @@ export type SlaMonitorSettings = {
   escalateToManagers?: boolean;
 };
 
+export type WidgetSettings = {
+  title?: string;
+  greeting?: string;
+  offlineMessage?: string;
+  accentColor?: string | null;
+  theme?: "light" | "dark" | "auto";
+  position?: "bottom-right" | "bottom-left" | "top-right";
+  proactiveEnabled?: boolean;
+};
+
 export type TenantSettings = {
   businessHours?: BusinessHours;
   holidays?: Holiday[];
   portal?: { welcome?: string; supportEmail?: string };
   sla?: SlaMonitorSettings;
+  widget?: WidgetSettings;
 };
 
 export const DEFAULT_SLA_MONITOR: Required<SlaMonitorSettings> = {

@@ -97,6 +97,9 @@ export default async function SettingsPage() {
       apiKeys={apiKeys}
       canManageApiKeys={canManageApiKeys}
       modules={modules}
+      liveChatEnabled={isFeatureEnabled("liveChat", tenant?.settings)}
+      widget={settings.widget ?? {}}
+      widgetScriptUrl={`${(process.env.NEXTAUTH_URL ?? "http://localhost:3000").replace(/\/$/, "")}/widget.js`}
     />
   );
 }

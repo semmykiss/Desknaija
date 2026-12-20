@@ -22,5 +22,9 @@ export async function GET(req: Request) {
     .where(and(eq(kbArticles.tenantId, guard.actor.tenantId), eq(kbArticles.published, true)))
     .limit(200);
 
-  return NextResponse.json({ suggestions: suggestArticles(draft, articles, 3) });
+  const suggestions = suggestArticles(draft, articles, 3).map((s) => ({
+    ...s,
+    body: articles.find((a) => a.id === s.id)?.body ?? "",
+  }));
+  return NextResponse.json({ suggestions });
 }

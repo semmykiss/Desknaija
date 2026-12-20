@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Select } from "@/components/ui/select";
 import { PageHeader } from "@/components/page-header";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
@@ -15,7 +16,7 @@ import { MfaSecurityCard } from "@/components/mfa-security-card";
 import { ChannelsManager, type ChannelRow } from "@/components/channels-manager";
 import { WebhooksManager, type WebhookRow } from "@/components/webhooks-manager";
 import { ApiKeysManager, type ApiKeyRow } from "@/components/api-keys-manager";
-import { Building2, UserCircle2, Tags, Mail, Inbox, Plus, Trash2, Loader2, Save, Timer, ChevronRight, Webhook, KeyRound, Settings, Puzzle } from "lucide-react";
+import { Building2, UserCircle2, Tags, Mail, Inbox, Plus, Trash2, Loader2, Save, Timer, ChevronRight, Webhook, KeyRound, Settings, Puzzle, MessageCircle } from "lucide-react";
 
 type Tag = { id: string; name: string; color: string };
 type LogItem = { id: string; to: string; subject: string; body: string; kind: string; status: string; error: string | null; createdAt: string };
@@ -32,6 +33,7 @@ const TABS = [
   { id: "profile", label: "My profile", icon: UserCircle2 },
   { id: "workspace", label: "Workspace", icon: Building2, admin: true },
   { id: "modules", label: "Modules", icon: Puzzle, admin: true },
+  { id: "livechat", label: "Live chat", icon: MessageCircle, admin: true },
   { id: "channels", label: "Channels", icon: Inbox, admin: true },
   { id: "webhooks", label: "Webhooks", icon: Webhook, admin: true },
   { id: "api-keys", label: "API keys", icon: KeyRound, admin: true },
@@ -56,6 +58,9 @@ export function SettingsManager({
   webhooksEnabled = false, webhooks = [], canManageWebhooks = false,
   restApiEnabled = false, apiKeys = [], canManageApiKeys = false,
   modules = [],
+  liveChatEnabled = false,
+  widget = {},
+  widgetScriptUrl = "",
 }: {
   isAdmin: boolean;
   tenant: { name: string; slug: string; plan: string; portal: { welcome?: string; supportEmail?: string } };
@@ -77,6 +82,17 @@ export function SettingsManager({
   apiKeys?: ApiKeyRow[];
   canManageApiKeys?: boolean;
   modules?: ModuleFlag[];
+  liveChatEnabled?: boolean;
+  widget?: {
+    title?: string;
+    greeting?: string;
+    offlineMessage?: string;
+    accentColor?: string | null;
+    theme?: "light" | "dark" | "auto";
+    position?: "bottom-right" | "bottom-left" | "top-right";
+    proactiveEnabled?: boolean;
+  };
+  widgetScriptUrl?: string;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<string>("profile");
@@ -85,11 +101,22 @@ export function SettingsManager({
       (!("admin" in t && t.admin) || isAdmin) &&
       (t.id !== "channels" || channelsEnabled) &&
       (t.id !== "webhooks" || webhooksEnabled) &&
-      (t.id !== "api-keys" || restApiEnabled)
+      (t.id !== "api-keys" || restApiEnabled) &&
+      (t.id !== "livechat" || liveChatEnabled)
   );
 
   // Workspace
   const [workspace, setWorkspace] = useState({ name: tenant.name, welcome: tenant.portal.welcome ?? "", supportEmail: tenant.portal.supportEmail ?? "" });
+  // Live chat widget (Phase 3)
+  const [widgetForm, setWidgetForm] = useState({
+    title: widget.title ?? "Chat with us",
+    greeting: widget.greeting ?? "Hi! How can we help?",
+    offlineMessage: widget.offlineMessage ?? "We're offline right now. Leave a message and we'll get back to you.",
+    accentColor: widget.accentColor ?? "#14b8a6",
+    theme: widget.theme ?? "auto",
+    position: widget.position ?? "bottom-right",
+    proactiveEnabled: widget.proactiveEnabled ?? true,
+  });
   // SLA monitor (Phase 1a)
   const [slaForm, setSlaForm] = useState({
     warningsEnabled: sla?.warningsEnabled ?? true,
@@ -122,6 +149,20 @@ export function SettingsManager({
       router.refresh();
     } catch (e: any) {
       notify("workspace", e.message ?? "Save failed", false);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveWidget(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy("widget");
+    try {
+      await api("/api/settings", { method: "PATCH", body: { widget: widgetForm } });
+      notify("livechat", "Live chat widget settings saved.");
+      router.refresh();
+    } catch (e: any) {
+      notify("livechat", e.message ?? "Save failed", false);
     } finally {
       setBusy("");
     }
@@ -450,6 +491,137 @@ export function SettingsManager({
             </ul>
           </CardContent>
         </Card>
+      )}
+
+      {tab === "livechat" && isAdmin && liveChatEnabled && (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><MessageCircle className="h-4 w-4" /> Chat widget</CardTitle>
+              <CardDescription>
+                Appearance and behaviour served to the embeddable widget by <code className="rounded bg-muted px-1">/api/chat/widget/config</code>.
+                Saved values apply the next time the widget loads.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={saveWidget} className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="w-title">Widget title</Label>
+                  <Input
+                    id="w-title"
+                    value={widgetForm.title}
+                    maxLength={80}
+                    onChange={(e) => setWidgetForm({ ...widgetForm, title: e.target.value })}
+                    placeholder="Chat with us"
+                  />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="w-theme">Theme</Label>
+                    <Select
+                      id="w-theme"
+                      value={widgetForm.theme}
+                      onChange={(e) => setWidgetForm({ ...widgetForm, theme: e.target.value as typeof widgetForm.theme })}
+                    >
+                      <option value="auto">Auto</option>
+                      <option value="light">Light</option>
+                      <option value="dark">Dark</option>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="w-pos">Position</Label>
+                    <Select
+                      id="w-pos"
+                      value={widgetForm.position}
+                      onChange={(e) => setWidgetForm({ ...widgetForm, position: e.target.value as typeof widgetForm.position })}
+                    >
+                      <option value="bottom-right">Bottom right</option>
+                      <option value="bottom-left">Bottom left</option>
+                      <option value="top-right">Top right</option>
+                    </Select>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="w-greeting">Greeting / pre-chat message</Label>
+                  <Textarea
+                    id="w-greeting"
+                    rows={2}
+                    maxLength={300}
+                    value={widgetForm.greeting}
+                    onChange={(e) => setWidgetForm({ ...widgetForm, greeting: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="w-offline">Offline message</Label>
+                  <Textarea
+                    id="w-offline"
+                    rows={2}
+                    maxLength={300}
+                    value={widgetForm.offlineMessage}
+                    onChange={(e) => setWidgetForm({ ...widgetForm, offlineMessage: e.target.value })}
+                  />
+                  <p className="text-xs text-muted-foreground">Shown when every agent is away, busy, in a meeting or in focus time.</p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="w-accent">Accent colour</Label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="w-accent"
+                      type="color"
+                      value={/^#[0-9a-fA-F]{6}$/.test(widgetForm.accentColor) ? widgetForm.accentColor : "#14b8a6"}
+                      onChange={(e) => setWidgetForm({ ...widgetForm, accentColor: e.target.value })}
+                      className="h-10 w-14 cursor-pointer rounded-lg border border-input bg-card p-1"
+                      aria-label="Accent colour picker"
+                    />
+                    <Input
+                      value={widgetForm.accentColor}
+                      onChange={(e) => setWidgetForm({ ...widgetForm, accentColor: e.target.value })}
+                      placeholder="#14b8a6"
+                      className="font-mono"
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={widgetForm.proactiveEnabled}
+                    onChange={(e) => setWidgetForm({ ...widgetForm, proactiveEnabled: e.target.checked })}
+                  />
+                  Allow proactive invitations driven by engagement triggers
+                </label>
+                {flashFor("livechat")}
+                <div className="flex justify-end">
+                  <Button type="submit" variant="brand" disabled={busy === "widget"}>
+                    {busy === "widget" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save widget settings
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+          <Card className="h-fit">
+            <CardHeader>
+              <CardTitle className="text-base">Embed the widget</CardTitle>
+              <CardDescription>Paste this before the closing <code className="rounded bg-muted px-1">&lt;/body&gt;</code> tag on your site.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <pre className="overflow-x-auto rounded-lg bg-secondary/60 p-3 text-[11px] leading-relaxed text-foreground">
+                <code>{`<script src="${widgetScriptUrl}"\n        data-tenant="${tenant.slug}"\n        data-primary="${widgetForm.accentColor || "#14b8a6"}"></script>`}</code>
+              </pre>
+              <Button variant="outline" size="sm" className="w-full gap-1.5 text-xs" asChild>
+                <Link href="/widget-demo">
+                  <ChevronRight className="h-3.5 w-3.5" /> Open live widget demo
+                </Link>
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Proactive invitations are managed under{" "}
+                <Link href="/dashboard/chat/triggers" className="font-medium text-primary underline-offset-4 hover:underline">
+                  Live Chat → Triggers
+                </Link>
+                .
+              </p>
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       {tab === "tags" && isAdmin && (

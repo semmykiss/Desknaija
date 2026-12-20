@@ -69,6 +69,39 @@ and audited. No hard deletes.
   (bottom-right/left/bottom-left/top-right), `title`, `greeting`,
   `offlineMessage`, `accentColor`, `proactiveEnabled`, `prechatFields`.
 
+## Frontend surfacing (batch 2)
+
+The backend above is now exposed in the agent console and admin settings:
+
+- **Agent availability menu** (`src/components/availability-menu.tsx`) in the
+  Live Chat inbox and conversation headers. `GET/PATCH /api/chat/availability`
+  lets an agent set their own state (`online | away | busy | in_meeting |
+  focus`); the service audit (`chat.availability.updated`) records every
+  change. Only `online` counts towards the widget's online agents.
+- **Engagement triggers manager** at `/dashboard/chat/triggers`
+  (`src/components/chat-triggers-manager.tsx`, linked from the inbox header):
+  list, create, enable/disable (soft) triggers with per-kind config fields,
+  message and priority. Backed by `/api/manage/chat/triggers`.
+- **KB co-pilot in the chat composer** (`src/components/chat-window.tsx`):
+  typing a draft (3+ chars, debounced) calls
+  `/api/manage/chat/copilot?draft=...` and shows up to 3 suggested KB articles
+  above the input; "Use article" inserts the article body into the draft for
+  the agent to edit and send (never auto-sent). Dismissable per draft.
+  The copilot endpoint now also returns each suggestion's `body`.
+- **Routing hint preview** in the chat right-hand Actions panel: shows the
+  inferred department (same pure rules as conversion), and the conversion
+  toast reports the applied `routingHint` from the ticket metadata.
+- **Widget settings** under Settings → Live chat (gated by `liveChat`):
+  edit title, greeting, offline message, accent colour, theme, position and
+  proactive toggle (`PATCH /api/settings { widget }`, audited as
+  `settings.widget.updated`), plus a ready-to-paste embed snippet and a link
+  to `/widget-demo`.
+- **Demo data**: `scripts/seed.ts` now seeds the default widget settings and
+  five engagement triggers. `scripts/seed-chat-demo.mjs` idempotently applies
+  the same to an existing demo tenant and fills missing visitor-intelligence
+  fields (device, browser, location, IP, plan tier, lead score, opportunity,
+  source, time on page, scroll depth) so the dossier renders populated.
+
 ## Configuration
 
 ```dotenv
