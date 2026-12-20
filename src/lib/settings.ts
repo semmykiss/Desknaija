@@ -1,3 +1,5 @@
+import { DEFAULT_PORTAL_ACCENT, DEFAULT_PORTAL_WELCOME, normalizeAccentColor } from "./portal-shared";
+
 export type BusinessHours = {
   /** 0 = Sunday … 6 = Saturday */
   days: number[];
@@ -46,6 +48,20 @@ export const DEFAULT_EMAIL_NOTIFICATIONS: Required<EmailNotificationSettings> = 
   agentNotifications: false,
 };
 
+export type PortalSettings = {
+  /** Welcome copy shown on the portal home hero. */
+  welcome?: string;
+  /** Public support address shown in the portal and used as Reply-To. */
+  supportEmail?: string;
+  /** Customer-facing brand name (defaults to the workspace name). */
+  brandName?: string;
+  tagline?: string;
+  /** Logo image URL (http/https or a same-origin absolute path). */
+  logoUrl?: string;
+  /** Accent hex colour (#rrggbb); null/empty uses the default teal. */
+  accentColor?: string | null;
+};
+
 export type WidgetSettings = {
   title?: string;
   greeting?: string;
@@ -59,11 +75,22 @@ export type WidgetSettings = {
 export type TenantSettings = {
   businessHours?: BusinessHours;
   holidays?: Holiday[];
-  portal?: { welcome?: string; supportEmail?: string };
+  portal?: PortalSettings;
   sla?: SlaMonitorSettings;
   widget?: WidgetSettings;
   email?: EmailSettings;
 };
+
+export type NormalizedPortalSettings = {
+  welcome: string;
+  supportEmail: string;
+  brandName: string;
+  tagline: string;
+  logoUrl: string;
+  accentColor: string | null;
+};
+
+export { DEFAULT_PORTAL_ACCENT, DEFAULT_PORTAL_WELCOME };
 
 export const DEFAULT_SLA_MONITOR: Required<SlaMonitorSettings> = {
   warningsEnabled: true,
@@ -95,6 +122,7 @@ export function getSettings(raw: unknown): TenantSettings & {
   businessHours: BusinessHours;
   holidays: Holiday[];
   sla: Required<SlaMonitorSettings>;
+  portal: NormalizedPortalSettings;
   email: {
     fromName?: string;
     fromEmail?: string;
@@ -111,6 +139,8 @@ export function getSettings(raw: unknown): TenantSettings & {
     emailRaw.notifications && typeof emailRaw.notifications === "object" ? emailRaw.notifications : {};
   const fromName = typeof emailRaw.fromName === "string" ? emailRaw.fromName.trim() : "";
   const fromEmail = typeof emailRaw.fromEmail === "string" ? emailRaw.fromEmail.trim().toLowerCase() : "";
+  const portalRaw = s.portal && typeof s.portal === "object" ? s.portal : {};
+  const portalText = (value: unknown) => (typeof value === "string" ? value.trim() : "");
   return {
     ...s,
     businessHours: s.businessHours ?? DEFAULT_BUSINESS_HOURS,
@@ -119,6 +149,14 @@ export function getSettings(raw: unknown): TenantSettings & {
       warningsEnabled: slaRaw.warningsEnabled ?? DEFAULT_SLA_MONITOR.warningsEnabled,
       atRiskPercent: pct,
       escalateToManagers: slaRaw.escalateToManagers ?? DEFAULT_SLA_MONITOR.escalateToManagers,
+    },
+    portal: {
+      welcome: portalText(portalRaw.welcome),
+      supportEmail: portalText(portalRaw.supportEmail),
+      brandName: portalText(portalRaw.brandName),
+      tagline: portalText(portalRaw.tagline),
+      logoUrl: portalText(portalRaw.logoUrl),
+      accentColor: normalizeAccentColor(portalRaw.accentColor),
     },
     email: {
       ...(fromName ? { fromName } : {}),

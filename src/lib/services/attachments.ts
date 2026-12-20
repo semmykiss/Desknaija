@@ -182,15 +182,22 @@ export async function listTicketAttachments(tenantId: string, ticketId: string):
     .orderBy(desc(attachments.createdAt));
 }
 
-export async function createAttachment(params: {
-  actor: Actor;
+type PersistAttachmentParams = {
+  tenantId: string;
   ticketId: string;
   messageId?: string | null;
+  uploaderId: string | null;
+  auditActorId: string | null;
+  auditActorName: string;
   fileName: string;
   mimeType: string;
   data: Buffer;
-}): Promise<AttachmentRow> {
-  const { actor, ticketId } = params;
+  auditDetails?: Record<string, unknown>;
+};
+
+/** Shared upload pipeline: policy check -> disk -> pending ledger row -> AV scan -> audit. */
+async function persistScannedAttachment(params: PersistAttachmentParams): Promise<AttachmentRow> {
+  const { tenantId, ticketId } = params;
   const decision = decideUpload({
     fileName: params.fileName,
     sizeBytes: params.data.length,
@@ -199,17 +206,17 @@ export async function createAttachment(params: {
   });
   if (!decision.ok) throw new ServiceError(decision.status, decision.error);
 
-  const storageKey = buildStorageKey(actor.tenantId, ticketId, params.fileName);
+  const storageKey = buildStorageKey(tenantId, ticketId, params.fileName);
   const fullPath = await storeFile(storageKey, params.data);
 
   // Register as pending first, then scan; the row survives quarantine for audit.
   const [row] = await db
     .insert(attachments)
     .values({
-      tenantId: actor.tenantId,
+      tenantId,
       ticketId,
       messageId: params.messageId ?? null,
-      uploaderId: actor.userId,
+      uploaderId: params.uploaderId,
       fileName: params.fileName.slice(0, 255),
       mimeType: params.mimeType || "application/octet-stream",
       sizeBytes: params.data.length,
@@ -231,13 +238,13 @@ export async function createAttachment(params: {
     await removeFile(storageKey);
     await db.update(attachments).set({ isDeleted: true }).where(eq(attachments.id, row.id));
     await writeAudit({
-      tenantId: actor.tenantId,
-      actorId: actor.userId,
-      actorName: actor.name,
+      tenantId,
+      actorId: params.auditActorId,
+      actorName: params.auditActorName,
       action: scan.status === "infected" ? "attachment.infected" : "attachment.scan_failed",
       entityType: "attachment",
       entityId: row.id,
-      details: { ticketId, fileName: params.fileName, detail: scan.detail ?? null },
+      details: { ticketId, fileName: params.fileName, detail: scan.detail ?? null, ...(params.auditDetails ?? {}) },
     });
     throw new ServiceError(
       scan.status === "infected" ? 422 : 503,
@@ -246,15 +253,100 @@ export async function createAttachment(params: {
   }
 
   await writeAudit({
-    tenantId: actor.tenantId,
-    actorId: actor.userId,
-    actorName: actor.name,
+    tenantId,
+    actorId: params.auditActorId,
+    actorName: params.auditActorName,
     action: "attachment.uploaded",
     entityType: "attachment",
     entityId: updated.id,
-    details: { ticketId, fileName: params.fileName, sizeBytes: params.data.length, scanStatus: scan.status },
+    details: {
+      ticketId,
+      fileName: params.fileName,
+      sizeBytes: params.data.length,
+      scanStatus: scan.status,
+      ...(params.auditDetails ?? {}),
+    },
   });
   return updated;
+}
+
+export async function createAttachment(params: {
+  actor: Actor;
+  ticketId: string;
+  messageId?: string | null;
+  fileName: string;
+  mimeType: string;
+  data: Buffer;
+}): Promise<AttachmentRow> {
+  const { actor, ticketId } = params;
+  return persistScannedAttachment({
+    tenantId: actor.tenantId,
+    ticketId,
+    messageId: params.messageId ?? null,
+    uploaderId: actor.userId,
+    auditActorId: actor.userId,
+    auditActorName: actor.name,
+    fileName: params.fileName,
+    mimeType: params.mimeType,
+    data: params.data,
+  });
+}
+
+/**
+ * Attachment uploaded by a customer through the token-gated portal: there is
+ * no staff `users` row, so `uploaderId` stays null (the portal token + ticket
+ * is the authorisation) and the audit entry records the customer name.
+ */
+export async function createPortalAttachment(params: {
+  tenantId: string;
+  ticketId: string;
+  messageId?: string | null;
+  uploaderName?: string;
+  fileName: string;
+  mimeType: string;
+  data: Buffer;
+}): Promise<AttachmentRow> {
+  return persistScannedAttachment({
+    tenantId: params.tenantId,
+    ticketId: params.ticketId,
+    messageId: params.messageId ?? null,
+    uploaderId: null,
+    auditActorId: null,
+    auditActorName: params.uploaderName?.trim() || "Customer",
+    fileName: params.fileName,
+    mimeType: params.mimeType,
+    data: params.data,
+    auditDetails: { portal: true },
+  });
+}
+
+/** Fetch an attachment scoped to one tenant + parent ticket. */
+export async function getTicketAttachment(tenantId: string, ticketId: string, id: string): Promise<AttachmentRow | null> {
+  const [row] = await db
+    .select()
+    .from(attachments)
+    .where(and(eq(attachments.id, id), eq(attachments.tenantId, tenantId), eq(attachments.ticketId, ticketId)))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Customer soft-delete of their own portal upload (token-gated by the caller). */
+export async function softDeletePortalAttachment(params: {
+  tenantId: string;
+  ticketId: string;
+  attachment: AttachmentRow;
+  actorName?: string;
+}): Promise<void> {
+  await db.update(attachments).set({ isDeleted: true }).where(eq(attachments.id, params.attachment.id));
+  await writeAudit({
+    tenantId: params.tenantId,
+    actorId: null,
+    actorName: params.actorName?.trim() || "Customer",
+    action: "attachment.deleted",
+    entityType: "attachment",
+    entityId: params.attachment.id,
+    details: { ticketId: params.ticketId, fileName: params.attachment.fileName, portal: true },
+  });
 }
 
 export async function getAttachment(tenantId: string, id: string): Promise<AttachmentRow | null> {

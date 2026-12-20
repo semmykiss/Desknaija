@@ -6,8 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2, Search } from "lucide-react";
+import { storeRecentTicket } from "@/lib/portal-client";
+import { portalHref } from "@/lib/portal-shared";
 
-export function PortalTrackForm() {
+export function PortalTrackForm({ tenantSlug }: { tenantSlug: string }) {
   const router = useRouter();
   const [form, setForm] = useState({ number: "", email: "" });
   const [error, setError] = useState("");
@@ -21,14 +23,26 @@ export function PortalTrackForm() {
       const res = await fetch("/api/portal/track", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, tenant: tenantSlug }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "We couldn't find that ticket.");
         return;
       }
-      router.push(`/portal/tickets/${data.id}?token=${data.token}`);
+      if (data.id && data.token) {
+        if (typeof data.number === "number" && typeof data.subject === "string") {
+          storeRecentTicket(tenantSlug, {
+            id: data.id,
+            number: data.number,
+            subject: data.subject,
+            token: data.token,
+          });
+        }
+        router.push(portalHref(`/portal/tickets/${data.id}?token=${encodeURIComponent(data.token)}`, tenantSlug));
+      } else {
+        setError("We couldn't find that ticket.");
+      }
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {
@@ -38,19 +52,44 @@ export function PortalTrackForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="t-number">Ticket number</Label>
-          <Input id="t-number" value={form.number} onChange={(e) => setForm({ ...form, number: e.target.value })} placeholder="e.g. 1042 or #1042" required />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="t-email">Email you used</Label>
-          <Input id="t-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@email.com" required />
-        </div>
+      <div className="space-y-2">
+        <Label htmlFor="t-number">Ticket number</Label>
+        <Input
+          id="t-number"
+          value={form.number}
+          onChange={(e) => setForm({ ...form, number: e.target.value })}
+          placeholder="e.g. 1042 or #01042"
+          autoComplete="off"
+          required
+        />
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      <div className="space-y-2">
+        <Label htmlFor="t-email">Email you used</Label>
+        <Input
+          id="t-email"
+          type="email"
+          value={form.email}
+          onChange={(e) => setForm({ ...form, email: e.target.value })}
+          placeholder="you@email.com"
+          autoComplete="email"
+          required
+        />
+      </div>
+      {error && (
+        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <Button type="submit" variant="outline" className="w-full" disabled={loading}>
-        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Track my request
+        {loading ? (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin" /> Looking up…
+          </>
+        ) : (
+          <>
+            <Search className="h-4 w-4" /> Track my request
+          </>
+        )}
       </Button>
     </form>
   );

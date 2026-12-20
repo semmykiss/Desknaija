@@ -4,8 +4,9 @@
  * Opt-in: requires a running dev server and local database. Run with
  * `RBAC_E2E=1 npx vitest run tests/service-catalog-http.test.ts`.
  *
- * Note: the public portal intake is a single-tenant demo flow (first workspace),
- * so portal service tests here only cover validation + page rendering.
+ * Note: the public portal resolves a tenant per request (explicit tenant first,
+ * then demo/first-workspace fallback), so requests without a tenant reference
+ * still exercise the default workspace's services and validation.
  */
 import { describe, expect, it, beforeAll } from "vitest";
 import { Client } from "./http-client";
@@ -119,11 +120,12 @@ run("Phase 1g service catalogue (live server)", () => {
   });
 
   it("renders the public portal services page and validates portal serviceIds", async () => {
-    const page = await fetch("http://localhost:3000/portal/services");
+    const base = (process.env.RBAC_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+    const page = await fetch(`${base}/portal/services`);
     expect(page.status).toBe(200);
 
-    // The portal intake is single-tenant (first workspace): an unknown service
-    // for that tenant is refused.
+    // Without an explicit tenant the portal falls back to the default
+    // workspace: an unknown service for that tenant is refused.
     const portal = new Client("portal-anon");
     const bad = await portal.post("/api/portal/tickets", {
       name: "Portal User", email: email("portal"), subject: "Hello", body: "World",

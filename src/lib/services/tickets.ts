@@ -24,6 +24,7 @@ import { getDefaultDepartment } from "./rbac";
 import { calculateSla, effectiveSlaStatus } from "./sla";
 import { getSettings } from "@/lib/settings";
 import { addTicketEvent, notifyUsers } from "./events";
+import { writeAudit } from "@/lib/audit";
 import { sendEmail, appUrl } from "./email";
 import { runAutomations } from "./automation";
 import { PRIORITY_LABELS, STATUS_LABELS, CHANNEL_LABELS, TICKET_TYPE_LABELS } from "@/lib/utils";
@@ -380,6 +381,18 @@ export async function addCustomerMessage(params: {
 
   const [updated] = await db.select().from(tickets).where(eq(tickets.id, ticket.id)).limit(1);
   await refreshStoredSla(updated);
+
+  // Portal customer replies are public mutations: record them in the audit trail
+  // with a null actorId (customers are not staff users).
+  await writeAudit({
+    tenantId: params.tenantId,
+    actorId: null,
+    actorName: authorName,
+    action: wasResolved ? "ticket.reopened" : "ticket.customer_reply",
+    entityType: "ticket",
+    entityId: ticket.id,
+    details: { portal: true, reopened: wasResolved },
+  });
 
   return message;
 }

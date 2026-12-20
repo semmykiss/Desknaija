@@ -17,6 +17,7 @@ feature flag, with additive reversible migrations, tests, and rollback notes.
 | 2h | Import / export | planned |
 | 2i | Inbound email channel - provider-agnostic forwarding webhook + built-in test sender | ✅ done (webhook + test sender; live provider delivery not tested) |
 | 2j | Workspace email settings - sender identity, support email / Reply-To, notification switches, test email, outbox | ✅ done (unit + live-server tests; live provider delivery not tested) |
+| 2k | Customer support portal - multi-tenant branding, ticket intake, tracking, replies/reopen, attachments, CSAT, KB & services | ✅ done (unit + live-server tests) |
 
 ---
 
@@ -996,3 +997,150 @@ notification emails are captured in the outbox as `stub`.
   provider credentials.
 
 ---
+
+## 2k - Customer support portal (branded, multi-tenant ticketing)
+
+A complete public support portal where a customer can submit a ticket, browse
+the workspace's services and knowledge base, track a request with their ticket
+number + email, reply, share files and rate the support - all without a staff
+account. Every page and API is resolved to exactly one workspace.
+
+### What changed
+
+- **No new migration**. Branding lives in `tenants.settings.portal` JSONB
+  (`brandName`, `tagline`, `logoUrl`, `accentColor`, `welcome`,
+  `supportEmail`) next to the existing portal welcome/support address. Portal
+  attachments reuse the Phase 1c `attachments` table; customer uploads keep
+  `uploader_id = null` because the token-gated ticket is the credential.
+  Existing tenants need no backfill and all new keys are optional.
+- **Tenant resolution** (`src/lib/portal.ts`), in precedence order:
+  1. explicit `x-desknija-tenant` / `x-desknaija-tenant` header, request body
+     `tenant` or page `?tenant=` (slug or UUID);
+  2. `desknaija_portal_tenant` cookie;
+  3. `tenants.domain` or `<slug>.<host>` subdomain (never localhost/IP);
+  4. `desknaija-demo`, then the first workspace.
+  An explicit reference that does not resolve returns `null`: pages call
+  `notFound()` and APIs return 404, so a typo or probe never falls back to
+  another workspace.
+- **Branding helpers** (`src/lib/portal-shared.ts`, pure/unit tested):
+  accent normalisation (`#rrggbb`), safe logo URL validation (http(s) or a
+  same-origin `/path`, never `javascript:`/`data:`/`//host`), HSL theme tokens
+  that re-map the design-system primary/ring/foreground colours for the portal
+  subtree, tenant-aware link building (`portalHref`), customer attachment
+  visibility and file-size formatting.
+- **Pages** (all `force-dynamic`, branded by `PortalShell`):
+  - `/portal` - hero, ticket intake, track form, recent requests, service
+    preview, KB search/categories and featured articles.
+  - `/portal/kb` - searchable article index with category filter/sidebar.
+  - `/portal/kb/[slug]` - published article, view counter, related articles,
+    support CTA.
+  - `/portal/services` - active service catalogue and "how it works" steps.
+  - `/portal/tickets/[id]?token=` - private ticket summary (status, priority,
+    type, service, custom fields, CSAT), conversation timeline (public messages
+    + customer-visible events), shared files, reply form with attachments.
+  - `/portal/survey/[token]` - branded CSAT page; mismatched `?tenant=`
+    returns 404.
+  - Recent tickets are remembered in `localStorage` per workspace
+    (`desknaija.portal.recent.<slug>`, max 6) and shown on the home page.
+- **Public APIs**:
+  - `POST /api/portal/tickets` - JSON or `multipart/form-data` intake. Resolves
+    the tenant, rate limits per client, validates the service against the
+    workspace and routes the ticket to the service's department. When
+    `customFields` is enabled it validates the catalogue type + custom fields
+    (including required fields); otherwise only the four built-in types are
+    accepted and custom-field keys are refused. Files are validated before the
+    ticket is created, then stored through the shared AV pipeline.
+  - `POST /api/portal/track` - tenant-scoped lookup by ticket number + the
+    customer email on the ticket; returns the private token.
+  - `POST /api/portal/tickets/[id]/reply` - JSON or multipart reply; reopens a
+    resolved/closed ticket, notifies the assignee/followers, audits
+    `ticket.customer_reply` or `ticket.reopened` with a null actor and stores
+    reply attachments on the new public message.
+  - `GET|POST /api/portal/tickets/[id]/attachments` - token-gated list/upload
+    (max 5 files per request, flag-gated).
+  - `GET|DELETE /api/portal/tickets/[id]/attachments/[attachmentId]` -
+    token-gated download of customer-visible, clean files; customers may
+    soft-delete only their own uploads (audited `attachment.deleted`).
+  - `POST /api/portal/survey` - CSAT rating/comment; the update is atomic and
+    once-only (409 on a second submission), audited `ticket.csat_received`, and
+    notifies the assignee. A supplied workspace reference must own the survey.
+  - All public POSTs use an in-memory fixed-window limiter
+    (`src/lib/rate-limit.ts`) keyed by client address + scope.
+- **Customer-visible attachments**: a file is shown when it is attached to a
+  non-internal message in the public thread, or when it has no message and was
+  uploaded by the customer (`uploader_id = null`). Staff-only ticket uploads
+  and internal-note files stay hidden and 404 on download.
+- **Admin UI + settings** (`src/components/settings-manager.tsx`,
+  `src/app/dashboard/settings/page.tsx`, `PATCH /api/settings`): the Workspace
+  tab now edits brand name, tagline, logo URL, accent colour (picker + hex),
+  welcome copy and shows a live branded preview plus an "Open customer portal"
+  link. `PATCH` validates/trims every field, lower-cases hex colours, merges
+  partial updates with saved values, audits portal-only changes as
+  `settings.portal.updated`, and returns the normalised portal block. The
+  support email remains on the Email tab (canonical portal address + Reply-To).
+
+### Configuration
+
+```dotenv
+ATTACHMENT_MAX_MB=10                 # per-file portal upload limit
+ATTACHMENT_DIR=./uploads             # shared attachment storage
+PORTAL_RATE_LIMIT_TICKETS=60         # POST /api/portal/tickets per minute/IP
+PORTAL_RATE_LIMIT_TRACK=120          # POST /api/portal/track
+PORTAL_RATE_LIMIT_REPLY=120          # POST /api/portal/tickets/:id/reply
+PORTAL_RATE_LIMIT_SURVEY=120         # POST /api/portal/survey
+PORTAL_RATE_LIMIT_ATTACHMENTS=90     # POST /api/portal/tickets/:id/attachments
+```
+
+No feature flag is required for the portal itself (it is the public entry
+point). Custom fields/types obey the existing `customFields` flag and uploads
+obey the existing `attachments` flag; with either off the portal falls back to
+the built-in ticket types and hides the attachment UI/APIs.
+
+### Tests
+
+- `tests/portal.test.ts` (11 unit tests, no DB/network): accent/logo/link
+  helpers, HSL theme tokens, branding defaults, attachment visibility, file
+  sizes/UUIDs, fixed-window limiter + proxy address parsing, and portal
+  settings normalisation.
+- `tests/portal-http.test.ts` (10 live-server scenarios, opt-in
+  `RBAC_E2E=1 RBAC_BASE_URL=http://localhost:3001`): branded home/pages and
+  unknown-tenant 404, KB/services isolation, portal intake with service
+  routing/type/custom fields, tracking + replies + token-only ticket access,
+  customer attachment upload/list/download/delete, multipart intake + reply
+  attachments, staff-only file hiding, once-only CSAT + cross-tenant survey
+  rejection, branding validation/RBAC, and custom-field/attachment flag
+  gating.
+
+### Migration & rollback
+
+- No migration. Removing the `portal` keys returns the workspace to the
+  default branding (workspace name, teal accent, default welcome); the support
+  email falls back to the email settings/`EMAIL_FROM` behaviour.
+- Turning off `customFields` hides catalogue types/fields from the portal and
+  rejects custom-field intake; turning off `attachments` hides upload UI and
+  returns 404 from portal attachment APIs. Existing ticket history is kept.
+
+### Not done yet (Phase 2k)
+
+- Customers authenticate with the private ticket token only: there are no
+  customer accounts/passwords, email verification, portal SSO or a list of all
+  past tickets across browsers (recent tickets are per-browser localStorage).
+- No CAPTCHA, honeypot, spam scoring or email-domain reputation checks on
+  public intake; protection is validation + in-memory per-IP rate limits
+  (single process, not shared across instances/restarts).
+- No live updates/polling or websocket refresh on the ticket page; customers
+  refresh to see new replies.
+- The portal is text-first: no rich-text editor, article feedback voting,
+  search relevance tuning/analytics, localization or RTL support.
+- Custom domains rely on the existing `tenants.domain` lookup; DNS
+  verification and automatic TLS issuance are not automated here.
+- No portal analytics dashboard (visits, search terms, deflection), no
+  customer satisfaction trend reporting specific to portal intake, and no
+  export of portal conversations beyond the staff ticket/audit views.
+- No attachment upload progress/resume, previews, or per-file descriptions;
+  scans are synchronous and reuse the Phase 1c stub/real scanner.
+- No email to the customer confirming a portal reply/CSAT submission beyond
+  the existing notification/CSAT email paths; no unsubscribe/preference centre.
+
+---
+

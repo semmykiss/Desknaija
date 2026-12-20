@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -16,7 +16,8 @@ import { MfaSecurityCard } from "@/components/mfa-security-card";
 import { ChannelsManager, type ChannelRow } from "@/components/channels-manager";
 import { WebhooksManager, type WebhookRow } from "@/components/webhooks-manager";
 import { ApiKeysManager, type ApiKeyRow } from "@/components/api-keys-manager";
-import { Building2, UserCircle2, Tags, Mail, Inbox, Plus, Trash2, Loader2, Save, Timer, ChevronRight, Webhook, KeyRound, Settings, Puzzle, MessageCircle, Send } from "lucide-react";
+import { Building2, UserCircle2, Tags, Mail, Inbox, Plus, Trash2, Loader2, Save, Timer, ChevronRight, Webhook, KeyRound, Settings, Puzzle, MessageCircle, Send, ExternalLink, Palette } from "lucide-react";
+import { DEFAULT_PORTAL_ACCENT, isSafeLogoUrl, portalAccentStyle } from "@/lib/portal-shared";
 
 type Tag = { id: string; name: string; color: string };
 type LogItem = { id: string; to: string; subject: string; body: string; kind: string; status: string; error: string | null; createdAt: string };
@@ -81,7 +82,19 @@ export function SettingsManager({
   emailConfig,
 }: {
   isAdmin: boolean;
-  tenant: { name: string; slug: string; plan: string; portal: { welcome?: string; supportEmail?: string } };
+  tenant: {
+    name: string;
+    slug: string;
+    plan: string;
+    portal: {
+      welcome?: string;
+      supportEmail?: string;
+      brandName?: string;
+      tagline?: string;
+      logoUrl?: string;
+      accentColor?: string | null;
+    };
+  };
   profile: { name: string; email: string; title: string; role: string };
   tags: Tag[];
   emailLog: LogItem[];
@@ -124,8 +137,21 @@ export function SettingsManager({
       (t.id !== "livechat" || liveChatEnabled)
   );
 
-  // Workspace
-  const [workspace, setWorkspace] = useState({ name: tenant.name, welcome: tenant.portal.welcome ?? "" });
+  // Workspace + customer portal branding
+  const [workspace, setWorkspace] = useState({
+    name: tenant.name,
+    welcome: tenant.portal.welcome ?? "",
+    brandName: tenant.portal.brandName ?? "",
+    tagline: tenant.portal.tagline ?? "",
+    logoUrl: tenant.portal.logoUrl ?? "",
+    accentColor: tenant.portal.accentColor ?? DEFAULT_PORTAL_ACCENT,
+  });
+  const previewName = workspace.brandName.trim() || workspace.name.trim() || tenant.name;
+  const previewAccent = /^#[0-9a-fA-F]{6}$/.test(workspace.accentColor)
+    ? workspace.accentColor
+    : DEFAULT_PORTAL_ACCENT;
+  const previewLogo = isSafeLogoUrl(workspace.logoUrl) ? workspace.logoUrl : null;
+  const portalLink = `/portal?tenant=${encodeURIComponent(tenant.slug)}`;
   // Email delivery, sender, support address and notification switches
   const [emailForm, setEmailForm] = useState({
     fromName: emailConfig?.fromName ?? "",
@@ -173,7 +199,16 @@ export function SettingsManager({
     try {
       await api("/api/settings", {
         method: "PATCH",
-        body: { name: workspace.name, portal: { welcome: workspace.welcome } },
+        body: {
+          name: workspace.name,
+          portal: {
+            welcome: workspace.welcome,
+            brandName: workspace.brandName,
+            tagline: workspace.tagline,
+            logoUrl: workspace.logoUrl,
+            accentColor: workspace.accentColor,
+          },
+        },
       });
       notify("workspace", "Workspace settings saved.");
       router.refresh();
@@ -433,28 +468,170 @@ export function SettingsManager({
       )}
 
       {tab === "workspace" && isAdmin && (
-        <Card className="max-w-2xl">
+        <Card className="max-w-5xl">
           <CardHeader>
-            <CardTitle>Workspace</CardTitle>
-            <CardDescription>Organization details and customer portal text. Slug: <code className="rounded bg-muted px-1">{tenant.slug}</code> · Plan: <span className="capitalize">{tenant.plan}</span></CardDescription>
+            <CardTitle className="flex items-center gap-2">
+              <Palette className="h-4 w-4" /> Workspace &amp; customer portal
+            </CardTitle>
+            <CardDescription>
+              Organization details and the branding customers see on your public support portal. Slug:{" "}
+              <code className="rounded bg-muted px-1">{tenant.slug}</code> · Plan:{" "}
+              <span className="capitalize">{tenant.plan}</span>
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={saveWorkspace} className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="w-name">Workspace name</Label>
-                <Input id="w-name" value={workspace.name} onChange={(e) => setWorkspace({ ...workspace, name: e.target.value })} required />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="w-welcome">Portal welcome message</Label>
-                <Textarea id="w-welcome" value={workspace.welcome} onChange={(e) => setWorkspace({ ...workspace, welcome: e.target.value })} rows={3} placeholder="Welcome! How can we help today?" />
-              </div>
-              {flashFor("workspace")}
-              <div className="flex justify-end">
-                <Button type="submit" variant="brand" disabled={busy === "workspace"}>
-                  {busy === "workspace" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save workspace
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_290px]">
+              <form onSubmit={saveWorkspace} className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="w-name">Workspace name</Label>
+                  <Input
+                    id="w-name"
+                    value={workspace.name}
+                    onChange={(e) => setWorkspace({ ...workspace, name: e.target.value })}
+                    required
+                    maxLength={200}
+                  />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="w-brand">Portal brand name</Label>
+                    <Input
+                      id="w-brand"
+                      value={workspace.brandName}
+                      onChange={(e) => setWorkspace({ ...workspace, brandName: e.target.value })}
+                      placeholder={workspace.name || tenant.name}
+                      maxLength={120}
+                    />
+                    <p className="text-[11px] text-muted-foreground">Defaults to the workspace name.</p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="w-tagline">Tagline</Label>
+                    <Input
+                      id="w-tagline"
+                      value={workspace.tagline}
+                      onChange={(e) => setWorkspace({ ...workspace, tagline: e.target.value })}
+                      placeholder="Customer support portal"
+                      maxLength={200}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="w-logo">Logo URL</Label>
+                  <Input
+                    id="w-logo"
+                    value={workspace.logoUrl}
+                    onChange={(e) => setWorkspace({ ...workspace, logoUrl: e.target.value })}
+                    placeholder="https://cdn.example.com/logo.png or /logo.png"
+                    maxLength={500}
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Use an https image URL or a path on this domain. Leave empty to show the brand initial.
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="w-accent">Accent colour</Label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      id="w-accent"
+                      type="color"
+                      value={previewAccent}
+                      onChange={(e) => setWorkspace({ ...workspace, accentColor: e.target.value })}
+                      aria-label="Portal accent colour picker"
+                      className="h-10 w-14 cursor-pointer rounded-lg border border-input bg-background p-1"
+                    />
+                    <Input
+                      value={workspace.accentColor}
+                      onChange={(e) => setWorkspace({ ...workspace, accentColor: e.target.value })}
+                      placeholder={DEFAULT_PORTAL_ACCENT}
+                      className="w-32 font-mono text-sm"
+                      maxLength={7}
+                      aria-label="Portal accent hex colour"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setWorkspace({ ...workspace, accentColor: DEFAULT_PORTAL_ACCENT })}
+                    >
+                      Reset to default
+                    </Button>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    A six-digit hex colour such as <span className="font-mono">{DEFAULT_PORTAL_ACCENT}</span>. It themes
+                    buttons, links and highlights across the portal.
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="w-welcome">Portal welcome message</Label>
+                  <Textarea
+                    id="w-welcome"
+                    value={workspace.welcome}
+                    onChange={(e) => setWorkspace({ ...workspace, welcome: e.target.value })}
+                    rows={3}
+                    maxLength={500}
+                    placeholder="Welcome! How can we help today?"
+                  />
+                </div>
+                <p className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                  The public support email shown on the portal is managed on the <strong>Email</strong> tab.
+                </p>
+                {flashFor("workspace")}
+                <div className="flex justify-end">
+                  <Button type="submit" variant="brand" disabled={busy === "workspace"}>
+                    {busy === "workspace" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save
+                    workspace
+                  </Button>
+                </div>
+              </form>
+
+              <aside className="space-y-3">
+                <div
+                  className="rounded-2xl border bg-muted/30 p-4"
+                  style={portalAccentStyle(previewAccent) as CSSProperties}
+                >
+                  <div className="rounded-xl border bg-card p-4 shadow-xs">
+                    <div className="flex items-center gap-2.5">
+                      {previewLogo ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={previewLogo}
+                          alt=""
+                          className="h-9 w-9 shrink-0 rounded-[10px] border bg-card object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-sm font-bold text-primary-foreground">
+                          {(previewName.match(/[a-z0-9]/i)?.[0] ?? "D").toUpperCase()}
+                        </span>
+                      )}
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold leading-tight">{previewName}</span>
+                        <span className="block truncate text-[11px] text-muted-foreground">
+                          {workspace.tagline.trim() || "Customer support portal"}
+                        </span>
+                      </span>
+                    </div>
+                    <p className="mt-4 line-clamp-3 text-xs leading-relaxed text-muted-foreground">
+                      {workspace.welcome.trim() ||
+                        "Submit a request, track its progress, and reply to our team - all in one place."}
+                    </p>
+                    <div className="mt-4 grid grid-cols-2 gap-2">
+                      <span className="rounded-lg bg-primary px-2 py-2 text-center text-[11px] font-medium text-primary-foreground">
+                        Submit a ticket
+                      </span>
+                      <span className="rounded-lg border bg-card px-2 py-2 text-center text-[11px] font-medium">
+                        Track a request
+                      </span>
+                    </div>
+                  </div>
+                  <p className="mt-3 text-center text-[11px] text-muted-foreground">Live portal preview</p>
+                </div>
+                <Button asChild variant="outline" size="sm" className="w-full">
+                  <Link href={portalLink} target="_blank" rel="noreferrer">
+                    <ExternalLink className="h-3.5 w-3.5" /> Open customer portal
+                  </Link>
                 </Button>
-              </div>
-            </form>
+              </aside>
+            </div>
           </CardContent>
         </Card>
       )}

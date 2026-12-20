@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { getSettings } from "@/lib/settings";
 import { writeAudit } from "@/lib/audit";
 import { FEATURE_FLAGS, type FeatureFlag } from "@/lib/features";
+import { isSafeLogoUrl } from "@/lib/portal-shared";
 import { z } from "zod";
 
 const trimmedEmail = z.preprocess(
@@ -13,6 +14,19 @@ const trimmedEmail = z.preprocess(
   z.union([z.literal(""), z.string().max(320).email()])
 );
 const trimmedText = z.preprocess((v) => (typeof v === "string" ? v.trim() : v), z.string().max(120));
+const trimmedTextMax = (max: number) =>
+  z.preprocess((v) => (typeof v === "string" ? v.trim() : v), z.string().max(max));
+const optionalLogoUrl = z.preprocess(
+  (v) => (typeof v === "string" ? v.trim() : v),
+  z.union([
+    z.literal(""),
+    z.string().max(500).refine((v) => isSafeLogoUrl(v), "Use an http(s) URL or a path starting with /"),
+  ])
+);
+const optionalAccentColor = z.preprocess(
+  (v) => (typeof v === "string" ? v.trim() : v),
+  z.union([z.literal(""), z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a hex colour such as #0f8a9e")])
+);
 
 const schema = z.object({
   name: z.string().min(2).max(200).optional(),
@@ -25,7 +39,15 @@ const schema = z.object({
     .optional(),
   holidays: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), name: z.string().min(1).max(100) })).optional(),
   portal: z
-    .object({ welcome: z.string().max(500).optional(), supportEmail: trimmedEmail.optional() })
+    .object({
+      welcome: trimmedTextMax(500).optional(),
+      supportEmail: trimmedEmail.optional(),
+      /** Customer portal branding. */
+      brandName: trimmedText.optional(),
+      tagline: trimmedTextMax(200).optional(),
+      logoUrl: optionalLogoUrl.optional(),
+      accentColor: optionalAccentColor.optional(),
+    })
     .optional(),
   /** Phase 1a: SLA monitor behaviour. */
   sla: z
@@ -146,11 +168,23 @@ export async function PATCH(req: Request) {
       }
     : null;
 
+  // Portal branding: merge provided fields with normalised saved values.
+  let nextPortal: Record<string, unknown> | null = null;
+  if (portal) {
+    nextPortal = { ...current.portal };
+    for (const key of ["welcome", "supportEmail", "brandName", "tagline", "logoUrl"] as const) {
+      if (portal[key] !== undefined) nextPortal[key] = portal[key];
+    }
+    if (portal.accentColor !== undefined) {
+      nextPortal.accentColor = portal.accentColor === "" ? null : portal.accentColor.toLowerCase();
+    }
+  }
+
   const nextSettings = {
     ...((tenant.settings as Record<string, unknown>) ?? {}),
     ...(businessHours ? { businessHours } : {}),
     ...(holidays ? { holidays } : {}),
-    ...(portal ? { portal: { ...current.portal, ...portal } } : {}),
+    ...(nextPortal ? { portal: nextPortal } : {}),
     ...(sla ? { sla: { ...current.sla, ...sla } } : {}),
     ...(features ? { features: nextFeatures } : {}),
     ...(nextWidget ? { widget: nextWidget } : {}),
@@ -168,7 +202,9 @@ export async function PATCH(req: Request) {
       ? "settings.widget.updated"
       : email
         ? "settings.email.updated"
-        : "settings.updated";
+        : portal
+          ? "settings.portal.updated"
+          : "settings.updated";
 
   await writeAudit({
     tenantId: actor.tenantId,
@@ -182,6 +218,7 @@ export async function PATCH(req: Request) {
       features: features ?? undefined,
       widget: widget ?? undefined,
       email: nextEmail ?? undefined,
+      portal: portal ?? undefined,
       businessHoursChanged: Boolean(businessHours),
       holidaysChanged: Boolean(holidays),
       portalChanged: Boolean(portal),
@@ -189,5 +226,10 @@ export async function PATCH(req: Request) {
     },
   });
 
-  return NextResponse.json({ ok: true, features: nextFeatures, email: getSettings(nextSettings).email });
+  return NextResponse.json({
+    ok: true,
+    features: nextFeatures,
+    email: getSettings(nextSettings).email,
+    portal: getSettings(nextSettings).portal,
+  });
 }

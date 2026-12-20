@@ -1,17 +1,44 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  FileText,
+  LifeBuoy,
+  Lock,
+  MessageSquare,
+  ShieldCheck,
+  Sparkles,
+  Star,
+} from "lucide-react";
 import { db } from "@/lib/db";
-import { tickets, messages, ticketEvents, customers, tenants } from "@/lib/db/schema";
-import { and, eq, asc, inArray } from "drizzle-orm";
+import { customFields, messages, services, ticketEvents, ticketTypes } from "@/lib/db/schema";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { cn, formatDateTime, formatRelative, ticketNumber, STATUS_LABELS, PRIORITY_LABELS, CHANNEL_LABELS, TICKET_TYPE_LABELS } from "@/lib/utils";
+import { PortalShell } from "@/components/portal-shell";
 import { PortalReplyForm } from "@/components/portal-reply-form";
-import { ArrowLeft, CheckCircle2, Clock, MessageSquare, Star, Lock } from "lucide-react";
+import { PortalAttachmentList, type PortalVisibleAttachment } from "@/components/portal-attachment-list";
+import { RememberRecentTicket } from "@/components/remember-recent-ticket";
+import { findPortalTicketByToken } from "@/lib/portal-access";
+import { getPortalContext, resolvePortalTenant } from "@/lib/portal";
+import { isAttachmentVisibleToCustomer, portalHref } from "@/lib/portal-shared";
+import { listTicketAttachments, maxAttachmentBytes } from "@/lib/services/attachments";
+import {
+  cn,
+  formatDateTime,
+  formatRelative,
+  ticketNumber,
+  STATUS_LABELS,
+  PRIORITY_LABELS,
+  CHANNEL_LABELS,
+  TICKET_TYPE_LABELS,
+} from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-const VISIBLE_EVENTS = new Set(["created", "customer_reply", "reopened", "csat", "reply"]);
+const VISIBLE_EVENTS = ["created", "customer_reply", "reopened", "csat", "reply"] as const;
 
 const STATUS_STYLE: Record<string, string> = {
   open: "bg-info/15 text-info",
@@ -20,134 +47,454 @@ const STATUS_STYLE: Record<string, string> = {
   closed: "bg-muted text-muted-foreground",
 };
 
+function humanizeSlug(slug: string): string {
+  return slug
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatCustomValue(
+  value: unknown,
+  def: typeof customFields.$inferSelect | undefined
+): string {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value)) {
+    const opts = def?.options ?? [];
+    return value
+      .map((item) => {
+        const match = opts.find((o) => (typeof o === "string" ? o : o.value) === item);
+        return typeof match === "string" ? match : match?.label ?? String(item);
+      })
+      .join(", ");
+  }
+  const opts = def?.options ?? [];
+  const match = opts.find((o) => (typeof o === "string" ? o : o.value) === value);
+  if (match) return typeof match === "string" ? match : match.label ?? match.value;
+  return String(value);
+}
+
 export default async function PortalTicketPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ token?: string }>;
+  searchParams: Promise<{ token?: string; tenant?: string }>;
 }) {
   const { id } = await params;
-  const { token } = await searchParams;
+  const { token, tenant: tenantRef } = await searchParams;
   if (!token) notFound();
 
-  const [row] = await db
-    .select({ ticket: tickets, customerName: customers.name, tenantName: tenants.name })
-    .from(tickets)
-    .leftJoin(customers, eq(tickets.customerId, customers.id))
-    .leftJoin(tenants, eq(tickets.tenantId, tenants.id))
-    .where(and(eq(tickets.id, id), eq(tickets.portalToken, token)))
-    .limit(1);
-  if (!row) notFound();
+  const access = await findPortalTicketByToken(id, token);
+  if (!access) notFound();
 
-  const ticket = row.ticket;
-  const [thread, events] = await Promise.all([
-    db.select().from(messages).where(and(eq(messages.ticketId, id), eq(messages.isInternal, false))).orderBy(asc(messages.createdAt)),
-    db.select().from(ticketEvents).where(and(eq(ticketEvents.ticketId, id), inArray(ticketEvents.type, [...VISIBLE_EVENTS]))).orderBy(asc(ticketEvents.createdAt)),
+  if (tenantRef?.trim()) {
+    const requested = await resolvePortalTenant(tenantRef);
+    if (!requested || requested.id !== access.tenant.id) notFound();
+  }
+
+  const { ticket, tenant, attachmentsEnabled } = access;
+  const { settings, branding } = getPortalContext(tenant);
+  const tenantSlug = tenant.slug;
+
+  const customFieldKeys = Object.keys(ticket.customFields ?? {});
+
+  const [thread, events, attachmentRows, serviceRow, typeRows, customFieldDefs] = await Promise.all([
+    db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.tenantId, tenant.id), eq(messages.ticketId, ticket.id), eq(messages.isInternal, false)))
+      .orderBy(asc(messages.createdAt)),
+    db
+      .select()
+      .from(ticketEvents)
+      .where(
+        and(
+          eq(ticketEvents.tenantId, tenant.id),
+          eq(ticketEvents.ticketId, ticket.id),
+          inArray(ticketEvents.type, [...VISIBLE_EVENTS])
+        )
+      )
+      .orderBy(asc(ticketEvents.createdAt)),
+    attachmentsEnabled ? listTicketAttachments(tenant.id, ticket.id) : Promise.resolve([]),
+    ticket.serviceId
+      ? db
+          .select({ id: services.id, name: services.name, description: services.description })
+          .from(services)
+          .where(and(eq(services.id, ticket.serviceId), eq(services.tenantId, tenant.id)))
+          .limit(1)
+      : Promise.resolve([]),
+    db
+      .select({ slug: ticketTypes.slug, name: ticketTypes.name })
+      .from(ticketTypes)
+      .where(and(eq(ticketTypes.tenantId, tenant.id), eq(ticketTypes.slug, ticket.type)))
+      .limit(1),
+    customFieldKeys.length > 0
+      ? db
+          .select()
+          .from(customFields)
+          .where(and(eq(customFields.tenantId, tenant.id), inArray(customFields.slug, customFieldKeys)))
+      : Promise.resolve([]),
   ]);
 
-  type Item = { at: Date; kind: "message" | "event"; body: string; author?: string; authorType?: string; title?: string };
-  const items: Item[] = [
-    ...thread.map((m) => ({ at: new Date(m.createdAt), kind: "message" as const, body: m.body, author: m.authorName, authorType: m.authorType })),
-    ...events.map((e) => ({ at: new Date(e.createdAt), kind: "event" as const, body: e.message, title: e.type })),
+  const service = serviceRow[0];
+  const typeName = typeRows[0]?.name ?? TICKET_TYPE_LABELS[ticket.type] ?? humanizeSlug(ticket.type);
+  const fieldBySlug = new Map(customFieldDefs.map((f) => [f.slug, f]));
+  const customFieldRows = customFieldKeys
+    .map((slug) => {
+      const def = fieldBySlug.get(slug);
+      const value = formatCustomValue(ticket.customFields[slug], def);
+      return value ? { slug, label: def?.name ?? humanizeSlug(slug), value } : null;
+    })
+    .filter((row): row is { slug: string; label: string; value: string } => row !== null);
+
+  const visibleMessageIds = new Set(thread.map((m) => m.id));
+  const visibleAttachments = attachmentRows.filter((row) =>
+    isAttachmentVisibleToCustomer(row, visibleMessageIds)
+  );
+
+  const toPublicAttachment = (row: (typeof attachmentRows)[number]): PortalVisibleAttachment => ({
+    id: row.id,
+    fileName: row.fileName,
+    mimeType: row.mimeType,
+    sizeBytes: row.sizeBytes,
+    createdAt: new Date(row.createdAt).toISOString(),
+    deletable: row.uploaderId === null,
+  });
+
+  const attachmentsByMessage = new Map<string, PortalVisibleAttachment[]>();
+  const ticketUploads: PortalVisibleAttachment[] = [];
+  for (const row of visibleAttachments) {
+    const item = toPublicAttachment(row);
+    if (row.messageId && visibleMessageIds.has(row.messageId)) {
+      const list = attachmentsByMessage.get(row.messageId) ?? [];
+      list.push(item);
+      attachmentsByMessage.set(row.messageId, list);
+    } else if (!row.messageId) {
+      ticketUploads.push(item);
+    }
+  }
+
+  type TimelineItem =
+    | {
+        at: Date;
+        kind: "message";
+        id: string;
+        body: string;
+        author: string;
+        authorType: string;
+        attachments: PortalVisibleAttachment[];
+      }
+    | {
+        at: Date;
+        kind: "event";
+        id: string;
+        title: string;
+        body: string;
+        actorName: string | null;
+      };
+
+  const items: TimelineItem[] = [
+    ...thread.map((m) => ({
+      at: new Date(m.createdAt),
+      kind: "message" as const,
+      id: m.id,
+      body: m.body,
+      author: m.authorName,
+      authorType: m.authorType,
+      attachments: attachmentsByMessage.get(m.id) ?? [],
+    })),
+    ...events.map((e) => ({
+      at: new Date(e.createdAt),
+      kind: "event" as const,
+      id: e.id,
+      title: e.type,
+      body: e.message,
+      actorName: e.actorName,
+    })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
 
   const closed = ticket.status === "resolved" || ticket.status === "closed";
   const canRate = closed && ticket.satisfactionScore == null && !!ticket.csatToken;
+  const maxAttachmentMb = Math.round(maxAttachmentBytes() / (1024 * 1024));
 
   return (
-    <main className="min-h-screen bg-muted/40">
-      <header className="border-b bg-card">
-        <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-6">
-          <Link href="/portal" className="flex items-center gap-2">
-            <div className="gradient-brand flex h-8 w-8 items-center justify-center rounded-lg font-bold text-white">D</div>
-            <span className="font-bold">{row.tenantName ?? "Support"} Help Centre</span>
-          </Link>
-          <Button variant="ghost" size="sm" asChild><Link href="/portal"><ArrowLeft className="h-4 w-4" /> Portal home</Link></Button>
-        </div>
-      </header>
+    <PortalShell tenantSlug={tenantSlug} branding={branding} narrow>
+      <RememberRecentTicket
+        tenantSlug={tenantSlug}
+        ticket={{ id: ticket.id, number: ticket.number, subject: ticket.subject, token }}
+      />
 
-      <section className="mx-auto max-w-3xl space-y-5 px-6 py-8">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", STATUS_STYLE[ticket.status])}>{STATUS_LABELS[ticket.status]}</span>
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs capitalize text-muted-foreground">{PRIORITY_LABELS[ticket.priority]} priority</span>
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">{TICKET_TYPE_LABELS[ticket.type] ?? ticket.type}</span>
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">{CHANNEL_LABELS[ticket.channel]}</span>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <Button asChild variant="ghost" size="sm" className="-ml-2">
+          <Link href={portalHref("/portal", tenantSlug)}>
+            <ArrowLeft className="h-3.5 w-3.5" /> Help centre
+          </Link>
+        </Button>
+        <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <Lock className="h-3 w-3" /> Private request link
+        </span>
+      </div>
+
+      {/* Ticket summary */}
+      <Card className="overflow-hidden">
+        <div className="h-1 w-full bg-primary" aria-hidden />
+        <CardContent className="p-6 sm:p-7">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={cn(
+                "rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                STATUS_STYLE[ticket.status] ?? "bg-muted text-muted-foreground"
+              )}
+            >
+              {STATUS_LABELS[ticket.status] ?? ticket.status}
+            </span>
+            <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">
+              {PRIORITY_LABELS[ticket.priority] ?? ticket.priority} priority
+            </span>
+            <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">{typeName}</span>
+            <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">
+              {CHANNEL_LABELS[ticket.channel] ?? ticket.channel}
+            </span>
+            <span className="ml-auto font-mono text-xs font-medium text-muted-foreground">
+              {ticketNumber(ticket.number)}
+            </span>
+          </div>
+
+          <h1 className="mt-4 text-2xl font-bold leading-tight tracking-tight sm:text-[1.7rem]">{ticket.subject}</h1>
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3 w-3" /> Opened {formatDateTime(ticket.createdAt)}
+            </span>
+            <span aria-hidden>·</span>
+            <span>Updated {formatRelative(ticket.updatedAt)}</span>
+            {ticket.resolvedAt && (
+              <>
+                <span aria-hidden>·</span>
+                <span>Resolved {formatDateTime(ticket.resolvedAt)}</span>
+              </>
+            )}
+          </p>
+
+          {(service || customFieldRows.length > 0) && (
+            <div className="mt-5 grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4 sm:grid-cols-2">
+              {service && (
+                <div className="sm:col-span-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Service</p>
+                  <p className="mt-1 flex items-start gap-1.5 text-sm font-medium">
+                    <LifeBuoy className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                    <span>
+                      {service.name}
+                      {service.description && (
+                        <span className="block text-xs font-normal text-muted-foreground">{service.description}</span>
+                      )}
+                    </span>
+                  </p>
+                </div>
+              )}
+              {customFieldRows.map((row) => (
+                <div key={row.slug}>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{row.label}</p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm text-foreground/90">{row.value}</p>
+                </div>
+              ))}
             </div>
-            <h1 className="mt-3 text-2xl font-bold tracking-tight">{ticket.subject}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {ticketNumber(ticket.number)} · opened {formatDateTime(ticket.createdAt)}
-              {ticket.resolvedAt ? ` · resolved ${formatDateTime(ticket.resolvedAt)}` : ""}
+          )}
+
+          {closed && (
+            <div className="mt-5 flex flex-wrap items-center gap-2 rounded-xl bg-success/10 px-3.5 py-2.5 text-sm text-success">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>
+                This request has been marked as resolved. If it isn&apos;t sorted, reply below and we&apos;ll reopen it.
+              </span>
+            </div>
+          )}
+          {ticket.reopenedCount > 0 && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Reopened {ticket.reopenedCount} time{ticket.reopenedCount === 1 ? "" : "s"} after a customer reply.
             </p>
-            {closed && (
-              <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-sm text-success">
-                <CheckCircle2 className="h-4 w-4" /> This request has been marked as resolved. If it isn't sorted, reply below and we'll reopen it.
+          )}
+        </CardContent>
+      </Card>
+
+      {/* CSAT prompt */}
+      {canRate && (
+        <Card className="mt-5 border-warning/25 bg-warning/[0.07]">
+          <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning">
+                <Star className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="font-semibold">How did we do?</p>
+                <p className="text-sm text-muted-foreground">
+                  Rate the support you received — it takes about 10 seconds.
+                </p>
               </div>
+            </div>
+            <Button asChild variant="brand" size="sm">
+              <Link href={portalHref(`/portal/survey/${ticket.csatToken}`, tenantSlug)}>Rate support</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {ticket.satisfactionScore != null && (
+        <Card className="mt-5">
+          <CardContent className="flex flex-wrap items-center gap-3 p-5">
+            <div className="flex items-center gap-0.5" aria-label={`Rated ${ticket.satisfactionScore} out of 5`}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Star
+                  key={n}
+                  className={cn(
+                    "h-4 w-4",
+                    n <= (ticket.satisfactionScore ?? 0)
+                      ? "fill-warning text-warning"
+                      : "text-muted-foreground/30"
+                  )}
+                />
+              ))}
+            </div>
+            <p className="text-sm text-muted-foreground">
+              You rated this support <span className="font-medium text-foreground">{ticket.satisfactionScore}/5</span>.
+              Thank you for your feedback!
+            </p>
+            {ticket.csatComment && (
+              <p className="w-full text-sm italic text-muted-foreground">“{ticket.csatComment}”</p>
             )}
           </CardContent>
         </Card>
+      )}
 
-        {canRate && (
-          <Card className="border-warning/20 bg-warning/10">
-            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-5">
-              <div>
-                <p className="flex items-center gap-2 font-semibold text-warning"><Star className="h-4 w-4 text-warning" /> How did we do?</p>
-                <p className="text-sm text-warning">Rate the support you received — it takes 10 seconds.</p>
-              </div>
-              <Button asChild variant="brand"><Link href={`/portal/survey/${ticket.csatToken}`}>Rate support</Link></Button>
-            </CardContent>
-          </Card>
-        )}
+      {/* Shared files uploaded directly to the ticket */}
+      {ticketUploads.length > 0 && (
+        <Card className="mt-5">
+          <CardContent className="p-5">
+            <p className="mb-3 flex items-center gap-2 text-sm font-semibold">
+              <FileText className="h-4 w-4 text-primary" /> Shared files
+            </p>
+            <PortalAttachmentList ticketId={ticket.id} token={token} attachments={ticketUploads} />
+          </CardContent>
+        </Card>
+      )}
 
-        {ticket.satisfactionScore != null && (
+      {/* Conversation */}
+      <section aria-label="Conversation" className="mt-6 space-y-3">
+        <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Conversation</h2>
+        {items.length === 0 ? (
           <Card>
-            <CardContent className="flex items-center gap-3 p-5">
-              <div className="flex text-xl">
-                {[1, 2, 3, 4, 5].map((n) => <span key={n} className={n <= (ticket.satisfactionScore ?? 0) ? "text-warning" : "text-muted-foreground/40"}>★</span>)}
-              </div>
-              <p className="text-sm text-muted-foreground">You rated this support {ticket.satisfactionScore}/5. Thank you!</p>
+            <CardContent className="p-6 text-center text-sm text-muted-foreground">
+              No messages yet. Add a reply below and our team will follow up.
             </CardContent>
           </Card>
-        )}
-
-        <div className="space-y-3">
-          {items.map((item, i) => {
+        ) : (
+          items.map((item) => {
             if (item.kind === "event") {
+              const Icon =
+                item.title === "csat" ? Star : item.title === "created" ? Sparkles : item.title === "reopened" ? Clock : MessageSquare;
               return (
-                <div key={i} className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-                  {item.title === "csat" ? <Star className="h-3.5 w-3.5 text-warning" /> : item.title === "reopened" ? <Clock className="h-3.5 w-3.5 text-info" /> : <MessageSquare className="h-3.5 w-3.5" />}
-                  <span className="flex-1">{item.title === "created" ? "Request created" : item.body}</span>
-                  <span>{formatRelative(item.at)}</span>
+                <div key={`event-${item.id}`} className="flex items-center gap-2 px-1 py-0.5 text-xs text-muted-foreground">
+                  <Icon
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0",
+                      item.title === "csat" ? "text-warning" : item.title === "reopened" ? "text-info" : "text-primary/70"
+                    )}
+                  />
+                  <span className="min-w-0 flex-1">
+                    {item.actorName && <span className="font-medium text-foreground/80">{item.actorName} </span>}
+                    {item.body}
+                  </span>
+                  <span className="shrink-0" title={formatDateTime(item.at)}>
+                    {formatRelative(item.at)}
+                  </span>
                 </div>
               );
             }
+
             const mine = item.authorType === "customer";
             return (
-              <div key={i} className={cn("rounded-xl border p-4", mine ? "bg-card" : "bg-primary/10 border-primary/20")}>
-                <div className="mb-2 flex items-center gap-2">
-                  <span className={cn("flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold", mine ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary")}>
-                    {(item.author ?? "?").slice(0, 1).toUpperCase()}
+              <div
+                key={`message-${item.id}`}
+                className={cn(
+                  "rounded-2xl border p-4 shadow-[var(--shadow-xs)] sm:p-5",
+                  mine ? "border-border/70 bg-card" : "border-primary/20 bg-primary/[0.055]"
+                )}
+              >
+                <div className="mb-2.5 flex items-center gap-2.5">
+                  <span
+                    className={cn(
+                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                      mine ? "bg-muted text-muted-foreground" : "bg-primary/15 text-primary"
+                    )}
+                  >
+                    {(item.author || "?").slice(0, 1).toUpperCase()}
                   </span>
-                  <span className="text-sm font-medium">{item.author}{mine ? " (you)" : " · Support team"}</span>
-                  <span className="ml-auto text-xs text-muted-foreground" title={formatDateTime(item.at)}>{formatRelative(item.at)}</span>
+                  <span className="min-w-0 truncate text-sm font-semibold">
+                    {item.author}
+                    <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                      {mine ? "(you)" : "· Support team"}
+                    </span>
+                  </span>
+                  <span
+                    className="ml-auto shrink-0 text-[11px] text-muted-foreground"
+                    title={formatDateTime(item.at)}
+                  >
+                    {formatRelative(item.at)}
+                  </span>
                 </div>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/80">{item.body}</p>
+                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/85">
+                  {item.body}
+                </p>
+                {item.attachments.length > 0 && (
+                  <PortalAttachmentList
+                    ticketId={ticket.id}
+                    token={token}
+                    attachments={item.attachments}
+                    className="mt-3 border-t border-border/60 pt-3"
+                  />
+                )}
               </div>
             );
-          })}
-        </div>
-
-        <Card>
-          <CardContent className="p-5">
-            <p className="mb-3 flex items-center gap-2 text-sm font-semibold"><Lock className="h-3.5 w-3.5 text-muted-foreground" /> Add a reply</p>
-            <PortalReplyForm ticketId={ticket.id} token={token} disabled={closed} />
-          </CardContent>
-        </Card>
-
-        <p className="text-center text-xs text-muted-foreground">Keep this page's link private — it gives direct access to your ticket. Powered by DeskNaija.</p>
+          })
+        )}
       </section>
-    </main>
+
+      {/* Reply */}
+      <Card id="reply" className="mt-6 scroll-mt-24">
+        <CardContent className="p-5 sm:p-6">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-sm font-semibold">
+              <MessageSquare className="h-4 w-4 text-primary" /> Add a reply
+            </p>
+            {attachmentsEnabled && (
+              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                <ShieldCheck className="h-3 w-3" /> Files are scanned before sharing
+              </span>
+            )}
+          </div>
+          <p className="mb-3 text-xs text-muted-foreground">
+            Our support team gets notified by email when you reply.
+          </p>
+          <PortalReplyForm
+            ticketId={ticket.id}
+            token={token}
+            tenantSlug={tenantSlug}
+            attachmentsEnabled={attachmentsEnabled}
+            maxAttachmentMb={maxAttachmentMb}
+            disabled={closed}
+          />
+        </CardContent>
+      </Card>
+
+      <p className="mt-6 text-center text-[11px] leading-relaxed text-muted-foreground">
+        Keep this page&apos;s link private — anyone with it can view your ticket and files.
+        <br />
+        Need to start a new request?{" "}
+        <Link href={portalHref("/portal", tenantSlug)} className="font-medium text-primary hover:underline">
+          Visit the help centre
+        </Link>
+        .
+      </p>
+    </PortalShell>
   );
 }
