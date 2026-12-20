@@ -53,7 +53,7 @@ async function main() {
           welcome: "Welcome to DeskNaija Demo support. Submit a request, track its progress, or browse our help articles below.",
           supportEmail: "support@desknaija.demo",
         },
-        features: { rbacV2: true, slaMonitor: true, customFields: true, attachments: true, ticketLinks: true, emailGraph: true, whatsapp: true, teams: true, webhooks: true, restApi: true, liveChat: true, callCenter: true },
+        features: { rbacV2: true, slaMonitor: true, customFields: true, attachments: true, ticketLinks: true, emailGraph: true, emailInbound: true, whatsapp: true, teams: true, webhooks: true, restApi: true, liveChat: true, callCenter: true },
         widget: {
           title: "DeskNaija Support",
           greeting: "Hi there! 👋 How can we help you today?",

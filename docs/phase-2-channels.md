@@ -15,6 +15,7 @@ feature flag, with additive reversible migrations, tests, and rollback notes.
 | 2f | SCIM 2.0 user/group provisioning | planned |
 | 2g | Workflow builder + approvals | planned |
 | 2h | Import / export | planned |
+| 2i | Inbound email channel — provider-agnostic forwarding webhook + built-in test sender | ✅ done (webhook + test sender; live provider delivery not tested) |
 
 ---
 
@@ -677,5 +678,183 @@ WHATSAPP_ACCESS_TOKEN=""
 - No webhook signature validation for WhatsApp (inbound messages arrive
   via polling sync, not webhook push).
 - No per-connection rate limiting on the Graph API calls.
+
+---
+
+## 2i - Inbound email channel (provider-agnostic forwarding webhook)
+
+An alternative to Microsoft Graph for workspaces that do not have an Entra
+app registration: create an `email_inbound` connection for the address
+customers write to, forward that mailbox (or point an email provider's inbound
+webhook) at the generated webhook URL, and received mail becomes tickets and
+threaded replies through the same pipeline as Graph mail.
+
+### What changed
+
+- **No new migration** (reuses the Phase 2a tables):
+  - `channel_connections` with `type = 'email_inbound'`, `address` = the
+    support mailbox, `config = {}`, and a per-connection webhook secret
+    sealed with AES-256-GCM in `secret`. `client_state` is unused; Graph
+    delta/subscription columns stay null.
+  - `channel_messages` holds the idempotency + threading ledger
+    (`UNIQUE(connection_id, external_id)`); dedupe also works within the
+    shared tenant-scoped ingest query.
+- **Feature flag `emailInbound`** (`FEATURE_EMAIL_INBOUND`, per-tenant
+  `settings.features.emailInbound`): default off; enabled for new signups
+  and the demo seed. When off, inbound webhooks are refused with 403,
+  create/rotate/test-email are refused, while existing connections stay
+  listed/readable and can still be disabled.
+- **Provider-agnostic normaliser** (`src/lib/channels/email-inbound.ts`):
+  - accepts the generic JSON shape `{ from, subject, text|html, messageId,
+    inReplyTo, references, date, headers, emailId }`, Postmark inbound
+    (`From`/`FromFull`/`TextBody`/`HtmlBody`/`Headers`/`MessageID`), Mailgun
+    routes (`body-plain`/`body-html`/`message-headers`), and Resend-style
+    `email.received` events (`{ type, data: { from, subject, text, html,
+    headers, message_id, email_id } }`),
+  - parses `"Name <addr>"`, bare addresses and `{ address, name }` objects,
+    lowercases addresses, and normalises headers from objects, `[name, value]`
+    pairs or `{ Name, Value }[]`,
+  - produces the GraphMessage shape and hands it to the shared
+    `ingestMessages` pipeline, so HTML-to-text, own-address/auto-reply/draft
+    skip rules, customer find-or-create, ticket creation and customer replies
+    are identical to Graph ingestion.
+- **Idempotency keys**: provider email/message id when present, else the RFC
+  `Message-ID` (`msgid:<id>`), else a SHA-256 of
+  `(connectionId, sender, subject, body, receivedAt)` so webhook retries of
+  a keyless payload dedupe to one ticket.
+- **Threading**: `In-Reply-To` first, then `References` newest-to-oldest
+  (`threadCandidateIds`), matched against stored `channel_messages`
+  `internet_message_id`. A reply to a DeskNaija outbound message (which is
+  not stored on this connection) still threads when the client keeps the
+  original Message-ID in `References`. Graph `conversationId` remains a
+  fallback for Graph mail; inbound email has no conversation id.
+- **Secret handling**: create generates `inb_<base64url(24 random bytes)>`
+  when no secret is supplied (or accepts a caller-provided secret of 8-1000
+  chars). The plaintext is returned **once** by create/rotate and never by
+  list/get/audit. Verification is constant-time (`safeEqual`) against the
+  decrypted secret, read from `x-inbound-secret` (also `x-inbound-key`) or
+  `?secret=`, header preferred. Missing/cleared secret fails closed (500);
+  disabled channels return 410; flag off returns 403.
+- **Admin actions** (`src/lib/services/channels.ts`):
+  - `sendTestInboundEmail` builds a sample customer email (unique external
+    id + Message-ID, `test.customer@desknaija.test`) and runs it through the
+    real normalise -> ingest path, creating a customer, ticket, message and
+    audit entry (`channel.test_email`). Returns the ticket ref for the UI.
+  - `rotateInboundChannelSecret` replaces the secret and returns the new
+    plaintext once, audited as `channel.secret_rotated` without material.
+  - Inbound channels are push-only: `POST .../sync` returns 400 (use Send
+    test email) and Graph subscription routes return 400 for non-Graph
+    types. Disabling is a soft `status = disabled`; history is preserved.
+- **Webhook route**: `POST /api/inbound/email/[connectionId]`
+  - unauthenticated/bad secret -> 401; unknown/malformed id -> 404;
+    payload > 1 MiB -> 413; valid secret + malformed JSON or missing sender
+    -> 400; disabled -> 410; flag off -> 403.
+  - Success returns `200 { ok: true, outcome, reason, summary, externalId,
+    internetMessageId, ticket }` where `outcome` is `created` / `reply` /
+    `duplicate` / `skipped` / `failed`; provider retries are safe.
+  - Authentication happens before payload validation so unauthenticated
+    probes always get 401.
+- **Admin API**:
+  - `POST /api/manage/channels` with `{ type: "email_inbound", name,
+    address, secret? }` -> 201 `{ row }` where `row.webhookSecret` is
+    present once and `row.webhookUrl` is always derived.
+  - `POST /api/manage/channels/[id]/test-email` -> `{ ok, result }`.
+  - `POST /api/manage/channels/[id]/rotate-secret` -> `{ row }` with the
+    new `webhookSecret` once.
+  - `GET/PATCH/DELETE /api/manage/channels[/id]` work as before
+    (`PATCH { status }` soft enable/disable; `PATCH { name/address/secret }`
+    supported).
+  - `webhookUrl` is built from `INBOUND_EMAIL_URL` when set (treated as the
+    full base, with `/<id>` appended), else
+    `NEXTAUTH_URL + /api/inbound/email/<id>`.
+- **Legacy endpoint kept for compatibility**: `POST /api/inbound/email`
+  (global `INBOUND_EMAIL_SECRET`, no connection/threading/ledger) is
+  unchanged and still refuses all calls when its env var is unset. New
+  integrations should use the per-connection webhook above; the legacy route
+  can be retired once no external forwarder targets it.
+- **UI** (`src/components/channels-manager.tsx` + settings page): channel
+  type "Inbound email (forwarding webhook)", optional secret field (generated
+  if blank), one-time reveal panel for URL + secret after create/rotate,
+  per-channel webhook URL, Send test email button with a link to the created
+  ticket, Rotate secret button, Enable/Disable. The Channels tab loads when
+  either `emailGraph` or `emailInbound` is on. Card/list metadata shows
+  stored-credential state and last activity; Graph-only Sync/Subscribe
+  controls are hidden for inbound channels.
+
+### Configuration
+
+```dotenv
+APP_ENCRYPTION_KEY="<openssl rand -base64 32>"   # required to store secrets
+NEXTAUTH_URL="https://desk.example.ng"           # base for the shown webhook URL
+# INBOUND_EMAIL_URL="https://hooks.example.ng/api/inbound/email-inbound"
+# FEATURE_EMAIL_INBOUND="1"                       # env force-enable
+# INBOUND_EMAIL_SECRET="..."                      # legacy global endpoint only
+```
+
+Example forwarder call:
+
+```bash
+curl -X POST "https://desk.example.ng/api/inbound/email/<connectionId>" \
+  -H "content-type: application/json" \
+  -H "x-inbound-secret: inb_..." \
+  -d '{"from":"Ada <ada@customer.ng>","subject":"Refund please","text":"I was charged twice","messageId":"<m1@customer.ng>","emailId":"evt-1"}'
+```
+
+### Tests
+
+- `tests/email-inbound.test.ts` (20 unit): address/header parsing; generic,
+  Postmark, Mailgun and Resend `email.received` normalisation; HTML fallback;
+  deterministic hash id; invalid/missing sender; secret extraction from
+  header/query and constant-time comparison; threading by `In-Reply-To` and
+  `References` fallback, duplicate retries, and own-address/auto-reply skips
+  through injected-deps `ingestMessages`.
+- `tests/email-inbound-http.test.ts` (6 live-server scenarios, opt-in
+  `RBAC_E2E=1 RBAC_BASE_URL=http://localhost:3001`): one-time secret reveal
+  and no leak in list/get/audit; validation, duplicate mailbox 409, push-only
+  sync/subscription 400; webhook auth (401/404), malformed payload (400),
+  Postmark-style inbound ticket creation, duplicate retry, `In-Reply-To` and
+  `References` threading, HTML/plain handling, query-secret support; admin
+  test-email + ticket link data and audit; secret rotation invalidating the
+  old secret; skip rules; tenant isolation; flag rollback (403s, data still
+  readable); soft disable/re-enable with history preserved.
+
+### Migration & rollback
+
+- No migration needed (reuses `channel_connections` / `channel_messages`
+  from `0010_phase2_graph_email`).
+- Feature rollback: `FEATURE_EMAIL_INBOUND=0` or
+  `PATCH /api/settings { features: { emailInbound: false } }`; existing
+  connections and tickets stay intact. Disable a channel individually with
+  `DELETE /api/manage/channels/[id]` or `PATCH { status: "disabled" }`.
+- Secret rotation: old webhook secret stops working immediately; update the
+  forwarder/provider after rotating. Clearing `APP_ENCRYPTION_KEY` makes
+  stored secrets undecryptable (fail closed) until it is restored.
+
+### Not done yet (Phase 2i)
+
+- No live E2E against a real email provider/forwarder (Postmark/Mailgun/
+  Resend webhook delivery); provider payload shapes are covered by unit tests
+  and simulated HTTP deliveries only.
+- No provider-specific signature verification (for example Postmark's
+  `X-Postmark-Signature` HMAC or Mailgun's signing); authentication is the
+  per-connection shared secret header/query only. Do not expose the secret in
+  URL query strings in production access logs — prefer `x-inbound-secret`.
+- No attachment ingestion from inbound mail, no quoted-history/HTML
+  sanitisation beyond the shared HTML-to-text helper, and no SPF/DKIM/DMARC
+  validation (the forwarder is trusted once authenticated).
+- No outbound reply delivery through the inbound connection: staff replies
+  continue to use Graph when configured, else Resend/stub. A reply sent by
+  Resend will not have its Message-ID recorded on this connection, so a
+  customer reply threads via `References` (In-Reply-To alone to an unrecorded
+  outbound Message-ID will not match).
+- No per-connection rate limiting, replay timestamp window (the shared
+  secret is the only gate; duplicate deliveries are idempotent), background
+  queue (processing is synchronous inside the request), or webhook health
+  metrics.
+- The webhook URL uses `NEXTAUTH_URL`; in local dev on a non-default port set
+  `INBOUND_EMAIL_URL` so the copied URL points at the running server.
+- The legacy global `/api/inbound/email` endpoint is retained unchanged for
+  compatibility and does not share the new audit/threading/idempotency
+  guarantees.
 
 ---

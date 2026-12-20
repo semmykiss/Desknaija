@@ -228,6 +228,19 @@ export function threadParentId(message: NormalizedInboundMessage): string | null
   return message.inReplyTo ?? message.references[message.references.length - 1] ?? null;
 }
 
+/**
+ * Every Message-ID a reply may thread onto, most specific first: In-Reply-To,
+ * then References from newest to oldest. Used when an intermediate reply was
+ * not recorded (for example an outbound message from another provider), so a
+ * reply that only cites the original message in References still threads.
+ */
+export function threadCandidateIds(message: NormalizedInboundMessage): string[] {
+  const ids = [message.inReplyTo, ...[...message.references].reverse()].filter(
+    (v): v is string => Boolean(v)
+  );
+  return [...new Set(ids)];
+}
+
 // ---------------------------------------------------------------------------
 // Token handling
 // ---------------------------------------------------------------------------

@@ -26,6 +26,11 @@ import {
   renewGraphSubscription,
 } from "@/lib/channels/graph";
 import { ingestGraphMessages, type SyncResult, type IngestSummary } from "@/lib/channels/email-ingest";
+import {
+  EMAIL_INBOUND_TYPE,
+  ingestInboundEmail,
+  type InboundIngestResult,
+} from "@/lib/channels/email-inbound";
 import { syncWhatsAppMessages } from "@/lib/channels/whatsapp-ingest";
 import { syncTeamsMessages } from "@/lib/channels/teams-ingest";
 import { ServiceError } from "./errors";
@@ -33,18 +38,27 @@ import { ServiceError } from "./errors";
 const GRAPH = "email_graph" as const;
 const WHATSAPP = "whatsapp" as const;
 const TEAMS = "teams" as const;
+const EMAIL_INBOUND = EMAIL_INBOUND_TYPE;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+?[0-9][0-9\s().-]{6,18}$/;
 const TEAMS_ID_RE = /^team:/;
 
-const CHANNEL_TYPES = [GRAPH, WHATSAPP, TEAMS] as const;
+const CHANNEL_TYPES = [GRAPH, WHATSAPP, TEAMS, EMAIL_INBOUND] as const;
 type ChannelType = (typeof CHANNEL_TYPES)[number];
 
 const TYPE_FEATURE_FLAG: Record<ChannelType, FeatureFlag> = {
   email_graph: "emailGraph",
   whatsapp: "whatsapp",
   teams: "teams",
+  email_inbound: "emailInbound",
 };
+
+/** Public webhook URL for an inbound-email connection (set INBOUND_EMAIL_URL to override). */
+export function inboundEmailWebhookUrl(connectionId: string, env: Record<string, string | undefined> = process.env): string {
+  const base = env.INBOUND_EMAIL_URL?.trim() || env.NEXTAUTH_URL?.trim() || "http://localhost:3000";
+  const path = env.INBOUND_EMAIL_URL?.trim() ? `/${connectionId}` : `/api/inbound/email/${connectionId}`;
+  return `${base.replace(/\/+$/, "")}${path}`;
+}
 
 export type ConnectionView = {
   id: string;
@@ -58,10 +72,13 @@ export type ConnectionView = {
   clientState: string | null;
   subscriptionId: string | null;
   subscriptionExpiresAt: string | null;
+  webhookUrl: string | null;
   lastSyncAt: string | null;
   lastError: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Plaintext inbound-email webhook secret. Returned only once on create/rotate. */
+  webhookSecret?: string | null;
 };
 
 type ConnectionRow = typeof channelConnections.$inferSelect;
@@ -72,7 +89,11 @@ export function serializeConnection(row: ConnectionRow): ConnectionView {
     process.env.GRAPH_TENANT_ID && process.env.GRAPH_CLIENT_ID && process.env.GRAPH_CLIENT_SECRET
   );
   const connectionConfigured = Boolean(
-    row.secret && ((row.type === GRAPH && config.tenantId && config.clientId) || (row.type === WHATSAPP && typeof config.phoneNumberId === "string") || (row.type === TEAMS && typeof config.teamId === "string"))
+    row.secret &&
+      ((row.type === GRAPH && config.tenantId && config.clientId) ||
+        (row.type === WHATSAPP && typeof config.phoneNumberId === "string") ||
+        (row.type === TEAMS && typeof config.teamId === "string") ||
+        row.type === EMAIL_INBOUND)
   );
   return {
     id: row.id,
@@ -92,6 +113,7 @@ export function serializeConnection(row: ConnectionRow): ConnectionView {
     clientState: row.clientState,
     subscriptionId: row.subscriptionId,
     subscriptionExpiresAt: row.subscriptionExpiresAt ? new Date(row.subscriptionExpiresAt).toISOString() : null,
+    webhookUrl: row.type === EMAIL_INBOUND ? inboundEmailWebhookUrl(row.id) : null,
     lastSyncAt: row.lastSyncAt ? new Date(row.lastSyncAt).toISOString() : null,
     lastError: row.lastError,
     createdAt: new Date(row.createdAt).toISOString(),
@@ -168,6 +190,14 @@ const createSchema = z.union([
     }),
     secret: z.string().max(1000).optional(),
   }),
+  z.object({
+    type: z.literal(EMAIL_INBOUND),
+    name: z.string().min(2).max(150),
+    address: z.string().min(3).max(320).regex(EMAIL_RE, "Enter a valid inbound mailbox address"),
+    config: z.object({}).optional(),
+    /** Optional webhook secret. When omitted a strong secret is generated and shown once. */
+    secret: z.string().min(8).max(1000).optional(),
+  }),
 ]);
 
 export async function createChannelConnection(actor: Actor, body: unknown): Promise<ConnectionView> {
@@ -182,14 +212,18 @@ export async function createChannelConnection(actor: Actor, body: unknown): Prom
   await requireChannelFeatureEnabled(actor.tenantId, type);
 
   let secret: string | null = null;
-  if (input.secret?.trim()) {
+  let plainSecret: string | null = input.secret?.trim() || null;
+  if (type === EMAIL_INBOUND && !plainSecret) {
+    plainSecret = `inb_${randomToken(24)}`;
+  }
+  if (plainSecret) {
     if (!encryptionConfigured()) {
       throw new ServiceError(
         503,
         "APP_ENCRYPTION_KEY is not configured, so channel credentials cannot be stored safely"
       );
     }
-    secret = encryptSecret(input.secret.trim());
+    secret = encryptSecret(plainSecret);
   }
 
   const address = input.address.trim().toLowerCase();
@@ -201,7 +235,9 @@ export async function createChannelConnection(actor: Actor, body: unknown): Prom
         }
       : type === WHATSAPP
         ? { phoneNumberId: input.config.phoneNumberId.trim() }
-        : { teamId: input.config.teamId.trim(), channelId: input.config.channelId?.trim() || null };
+        : type === TEAMS
+          ? { teamId: input.config.teamId.trim(), channelId: input.config.channelId?.trim() || null }
+          : {};
 
   try {
     const [row] = await db
@@ -228,7 +264,12 @@ export async function createChannelConnection(actor: Actor, body: unknown): Prom
       entityId: row.id,
       details: { type: input.type, address },
     });
-    return serializeConnection(row);
+    const view = serializeConnection(row);
+    if (type === EMAIL_INBOUND) {
+      // The webhook secret is shown once at creation, never listed again.
+      return { ...view, webhookSecret: plainSecret };
+    }
+    return view;
   } catch (error) {
     if (error instanceof Error && /duplicate key|unique/i.test(error.message)) {
       throw new ServiceError(409, "A channel for that mailbox already exists");
@@ -272,6 +313,14 @@ const updateSchema = z.union([
     secret: z.string().max(1000).optional(),
     clearSecret: z.boolean().optional(),
   }),
+  z.object({
+    name: z.string().min(2).max(150).optional(),
+    address: z.string().min(3).max(320).regex(EMAIL_RE, "Enter a valid inbound mailbox address").optional(),
+    status: z.enum(["active", "disabled"]).optional(),
+    config: z.object({}).optional(),
+    secret: z.string().min(8).max(1000).optional(),
+    clearSecret: z.boolean().optional(),
+  }),
 ]);
 
 export async function updateChannelConnection(actor: Actor, id: string, body: unknown): Promise<ConnectionView> {
@@ -306,10 +355,11 @@ export async function updateChannelConnection(actor: Actor, id: string, body: un
       const c = input.config as { teamId?: string; channelId?: string };
       next.teamId = c.teamId?.trim() || (typeof current.teamId === "string" ? current.teamId : undefined);
       next.channelId = c.channelId?.trim() || null;
-    } else {
+    } else if (existing.type === WHATSAPP) {
       const c = input.config as { phoneNumberId?: string };
       next.phoneNumberId = c.phoneNumberId?.trim() || (typeof current.phoneNumberId === "string" ? current.phoneNumberId : undefined);
     }
+    // Inbound email has no non-secret config to patch.
     patch.config = next;
   }
   if (input.clearSecret) {
@@ -400,6 +450,9 @@ export async function syncChannelConnection(actor: Actor, id: string): Promise<S
     .limit(1);
   if (!row) throw new ServiceError(404, "Channel not found");
   if (row.status === "disabled") throw new ServiceError(400, "Channel is disabled");
+  if (row.type === EMAIL_INBOUND) {
+    throw new ServiceError(400, "Inbound email channels receive mail through their webhook; use Send test email.");
+  }
 
   try {
     let result: IngestSummary & { connectionId: string; pages: number; deltaLink: string | null };
@@ -423,6 +476,7 @@ export async function syncChannelConnection(actor: Actor, id: string): Promise<S
     });
     return result;
   } catch (error) {
+    if (error instanceof ServiceError) throw error;
     throw new ServiceError(502, error instanceof Error ? error.message : "Channel sync failed");
   }
 }
@@ -448,6 +502,7 @@ export async function subscribeChannelConnection(
     .where(and(eq(channelConnections.id, id), eq(channelConnections.tenantId, actor.tenantId)))
     .limit(1);
   if (!row) throw new ServiceError(404, "Channel not found");
+  if (row.type !== GRAPH) throw new ServiceError(400, "Subscriptions are only supported for Microsoft Graph channels");
 
   const config = resolveGraphConfig({
     address: row.address,
@@ -498,6 +553,7 @@ export async function renewChannelSubscription(actor: Actor, id: string): Promis
     .where(and(eq(channelConnections.id, id), eq(channelConnections.tenantId, actor.tenantId)))
     .limit(1);
   if (!row) throw new ServiceError(404, "Channel not found");
+  if (row.type !== GRAPH) throw new ServiceError(400, "Subscriptions are only supported for Microsoft Graph channels");
   if (!row.subscriptionId) throw new ServiceError(400, "Channel has no active subscription");
   const config = resolveGraphConfig({
     address: row.address,
@@ -530,6 +586,7 @@ export async function unsubscribeChannelConnection(actor: Actor, id: string): Pr
     .where(and(eq(channelConnections.id, id), eq(channelConnections.tenantId, actor.tenantId)))
     .limit(1);
   if (!row) throw new ServiceError(404, "Channel not found");
+  if (row.type !== GRAPH) throw new ServiceError(400, "Subscriptions are only supported for Microsoft Graph channels");
   if (!row.subscriptionId) return serializeConnection(row);
 
   const config = resolveGraphConfig({
@@ -558,6 +615,111 @@ export async function unsubscribeChannelConnection(actor: Actor, id: string): Pr
     entityId: id,
   });
   return serializeConnection(updated);
+}
+
+// ---------------------------------------------------------------------------
+// Inbound email channel (provider-agnostic forwarding webhook)
+// ---------------------------------------------------------------------------
+
+/** Generate and store a fresh webhook secret; returned in plaintext once. */
+export async function rotateInboundChannelSecret(actor: Actor, id: string): Promise<ConnectionView> {
+  requireChannelPermission(actor, "channel.manage");
+  if (!hasTenantScope(actor, "channel.manage")) {
+    throw new ServiceError(403, "Channel configuration requires tenant scope");
+  }
+  const [row] = await db
+    .select()
+    .from(channelConnections)
+    .where(and(eq(channelConnections.id, id), eq(channelConnections.tenantId, actor.tenantId)))
+    .limit(1);
+  if (!row) throw new ServiceError(404, "Channel not found");
+  if (row.type !== EMAIL_INBOUND) {
+    throw new ServiceError(400, "Secret rotation here is only supported for inbound email channels");
+  }
+  await requireChannelFeatureEnabled(actor.tenantId, EMAIL_INBOUND);
+  if (!encryptionConfigured()) {
+    throw new ServiceError(
+      503,
+      "APP_ENCRYPTION_KEY is not configured, so channel credentials cannot be stored safely"
+    );
+  }
+
+  const plainSecret = `inb_${randomToken(24)}`;
+  const [updated] = await db
+    .update(channelConnections)
+    .set({ secret: encryptSecret(plainSecret), updatedAt: new Date() })
+    .where(and(eq(channelConnections.id, row.id), eq(channelConnections.tenantId, actor.tenantId)))
+    .returning();
+  if (!updated) throw new ServiceError(404, "Channel not found");
+
+  await writeAudit({
+    tenantId: actor.tenantId,
+    actorId: actor.userId,
+    actorName: actor.name,
+    action: "channel.secret_rotated",
+    entityType: "channel_connection",
+    entityId: updated.id,
+    details: { type: updated.type, address: updated.address },
+  });
+  return { ...serializeConnection(updated), webhookSecret: plainSecret };
+}
+
+/**
+ * Admin test action for an inbound email channel: build a realistic inbound
+ * email and run it through the exact same normalise -> ingest pipeline as a
+ * public webhook delivery (creates a ticket + customer + audit trail).
+ */
+export async function sendTestInboundEmail(actor: Actor, id: string): Promise<InboundIngestResult> {
+  requireChannelPermission(actor, "channel.manage");
+  if (!hasTenantScope(actor, "channel.manage")) {
+    throw new ServiceError(403, "Channel configuration requires tenant scope");
+  }
+  const [row] = await db
+    .select()
+    .from(channelConnections)
+    .where(and(eq(channelConnections.id, id), eq(channelConnections.tenantId, actor.tenantId)))
+    .limit(1);
+  if (!row) throw new ServiceError(404, "Channel not found");
+  if (row.type !== EMAIL_INBOUND) {
+    throw new ServiceError(400, "Test emails are only available for inbound email channels");
+  }
+  await requireChannelFeatureEnabled(actor.tenantId, EMAIL_INBOUND);
+  if (row.status === "disabled") throw new ServiceError(400, "Channel is disabled");
+
+  const now = new Date();
+  const nonce = randomToken(9);
+  const messageId = `<test-${nonce}@desknaija.local>`;
+  const payload = {
+    from: { address: "test.customer@desknaija.test", name: "DeskNaija Test Customer" },
+    subject: `Test email — ${row.name}`,
+    text: [
+      "This is a test message sent from Settings → Channels.",
+      "It was delivered through the same inbound pipeline as real forwarded mail.",
+      "",
+      `Inbox: ${row.address}`,
+    ].join("\n"),
+    date: now.toISOString(),
+    emailId: `test-${nonce}`,
+    messageId,
+    headers: [{ name: "Message-ID", value: messageId }],
+  };
+
+  const result = await ingestInboundEmail(row.id, payload);
+  await writeAudit({
+    tenantId: actor.tenantId,
+    actorId: actor.userId,
+    actorName: actor.name,
+    action: "channel.test_email",
+    entityType: "channel_connection",
+    entityId: row.id,
+    details: {
+      outcome: result.outcome,
+      externalId: result.externalId,
+      ticketId: result.ticket?.id ?? null,
+      ticketNumber: result.ticket?.number ?? null,
+    },
+  });
+  return result;
 }
 
 // ---------------------------------------------------------------------------

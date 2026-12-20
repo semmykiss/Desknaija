@@ -11,7 +11,7 @@
  *  2. Graph conversationId → the last ticket seen on that conversation
  *  3. otherwise → a new ticket
  */
-import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { channelConnections, channelMessages, customers } from "@/lib/db/schema";
 import { decryptSecret } from "@/lib/crypto/secrets";
@@ -19,6 +19,7 @@ import {
   listGraphDelta,
   normalizeGraphMessage,
   resolveGraphConfig,
+  threadCandidateIds,
   threadParentId,
   type GraphMessage,
   type NormalizedInboundMessage,
@@ -50,6 +51,8 @@ export type IngestDeps = {
     connectionId: string;
     conversationId: string | null;
     parentMessageId: string | null;
+    /** In-Reply-To + References ids, most specific first (older callers may omit). */
+    candidateMessageIds?: string[];
   }) => Promise<string | null>;
   /** Insert a processing row; false means the message was already ingested. */
   claimMessage: (args: {
@@ -130,6 +133,7 @@ export async function ingestMessages(
         connectionId: connection.id,
         conversationId: message.conversationId,
         parentMessageId,
+        candidateMessageIds: threadCandidateIds(message),
       });
 
       if (existingTicketId) {
@@ -192,21 +196,27 @@ export async function ingestMessages(
 // ---------------------------------------------------------------------------
 
 export const dbIngestDeps: IngestDeps = {
-  async findTicketForMessage({ tenantId, connectionId, conversationId, parentMessageId }) {
-    if (parentMessageId) {
-      const [byParent] = await db
-        .select({ ticketId: channelMessages.ticketId })
+  async findTicketForMessage({ tenantId, connectionId, conversationId, parentMessageId, candidateMessageIds }) {
+    const candidates = [
+      ...new Set([parentMessageId, ...(candidateMessageIds ?? [])].filter((v): v is string => Boolean(v))),
+    ];
+    if (candidates.length) {
+      const rows = await db
+        .select({ ticketId: channelMessages.ticketId, internetMessageId: channelMessages.internetMessageId })
         .from(channelMessages)
         .where(
           and(
             eq(channelMessages.tenantId, tenantId),
-            eq(channelMessages.internetMessageId, parentMessageId),
+            inArray(channelMessages.internetMessageId, candidates),
             isNotNull(channelMessages.ticketId)
           )
         )
-        .orderBy(desc(channelMessages.createdAt))
-        .limit(1);
-      if (byParent?.ticketId) return byParent.ticketId;
+        .orderBy(desc(channelMessages.createdAt));
+      // Honour candidate priority (In-Reply-To first, then newest reference).
+      for (const id of candidates) {
+        const match = rows.find((r) => r.internetMessageId === id && r.ticketId);
+        if (match?.ticketId) return match.ticketId;
+      }
     }
     if (conversationId) {
       const [byConversation] = await db

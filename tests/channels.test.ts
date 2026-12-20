@@ -370,8 +370,13 @@ function makeDeps() {
   let created = 0;
 
   const deps: IngestDeps = {
-    async findTicketForMessage({ parentMessageId }) {
-      return parentMessageId ? messageToTicket.get(parentMessageId) ?? null : null;
+    async findTicketForMessage({ parentMessageId, candidateMessageIds }) {
+      const ids = [...new Set([parentMessageId, ...(candidateMessageIds ?? [])].filter((v): v is string => Boolean(v)))];
+      for (const id of ids) {
+        const ticketId = messageToTicket.get(id);
+        if (ticketId) return ticketId;
+      }
+      return null;
     },
     async claimMessage({ message }) {
       if (claimed.has(message.externalId)) return false;

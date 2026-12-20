@@ -32,9 +32,10 @@ export default async function SettingsPage() {
   const me = meRows[0];
   const settings = getSettings(tenant?.settings);
 
-  // Phase 2a: channel connections are only loaded when the flag is on and the
-  // actor may view them; a disabled flag must not break the settings page.
-  const channelsEnabled = isFeatureEnabled("emailGraph", tenant?.settings);
+  // Phase 2a/2i: channel connections are loaded when either channel flag is on
+  // and the actor may view them; a disabled flag must not break the settings page.
+  const channelsEnabled =
+    isFeatureEnabled("emailGraph", tenant?.settings) || isFeatureEnabled("emailInbound", tenant?.settings);
   const channels =
     channelsEnabled && hasPermission(actor, "channel.view")
       ? await listChannelConnections(actor).catch(() => [])

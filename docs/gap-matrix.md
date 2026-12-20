@@ -31,7 +31,7 @@ roadmap phase). See [docs/phase-0-rbac.md](phase-0-rbac.md) and
 | Invites (accept‑by‑token signup, role + scope captured) | ✅ | — | — | — |
 | Customer portal (track by email/number, public replies, reply forms, KB surf, service catalogue) | ✅ (services 1‑F) | Customer portal | Customer portal | Portal |
 | CSAT surveys (rating + comment via token link) | ✅ | CSAT | CSAT | CSAT |
-| Inbound email channel (Microsoft Graph mailbox delta sync → threaded tickets; Resend/stub fallback) | ✅ 2‑F (Graph) | Email channel | Email channel | Email channel |
+| Inbound email channel (Microsoft Graph mailbox delta sync or provider-agnostic forwarding webhook with per-connection secret → threaded tickets; Resend/stub fallback) | ✅ 2‑F (Graph 2a, inbound webhook 2i) | Email channel | Email channel | Email channel |
 | Outbound email via tenant mailbox (Graph sendMail, threaded replies) | ✅ 2‑F | Email channel | Email channel | Email channel |
 | Live chat | ✅ | Live chat | Chat | Chat |
 | Call center / softphone / IVR | ✅ 3-CC (numbers, IVR, consented recording, ticket/chat unified; no softphone) | — | — | — |
@@ -57,7 +57,7 @@ roadmap phase). See [docs/phase-0-rbac.md](phase-0-rbac.md) and
 | 1 — Ticketing core | SLA, automations, canned replies, macros, KB, agents/teams/invites, portal tracking/replies/CSAT, inbound email, settings, analytics | ✅ |
 | 2 — Live chat (widget, realtime inbox, visitor tracking) | Live chat, visitor tracking, chat inbox | ✅ |
 | 1‑F — Enterprise foundations uplift | SLA monitor (warnings/escalation), ticket types + custom fields, attachments + AV, merge/parent‑child/duplicates, shared queues, Entra SSO + TOTP MFA, service catalogue + KB categories, login auditing, isolation matrix | ✅ (see [docs/phase-1-foundations.md](phase-1-foundations.md)) |
-| 2‑F — Channels & M365 uplift | Microsoft Graph email channel (encrypted credentials, inbound delta sync, threaded outbound), signed webhooks, REST API, WhatsApp Cloud API, Teams, SCIM, workflow builder, import/export | In progress (2a ✅, 2b ✅, 2c ✅, 2d ✅, 2e ✅) |
+| 2‑F — Channels & M365 uplift | Microsoft Graph email channel (encrypted credentials, inbound delta sync, threaded outbound), provider-agnostic inbound email webhook, signed webhooks, REST API, WhatsApp Cloud API, Teams, SCIM, workflow builder, import/export | In progress (2a ✅, 2b ✅, 2c ✅, 2d ✅, 2e ✅, 2i ✅) |
 | 3 — Call center (Twilio softphone, IVR, recording) | Call center, softphone, IVR, call recording | In progress (3-CC: Twilio Voice, IVR, consented recording done; softphone planned) |
 | 4 — WhatsApp, USSD/SMS, AI copilot, payments | WhatsApp/USSD/SMS channels, AI copilot, payment methods | Planned |
 | 5 — Hardening, NDPA compliance, pilot | Signed webhooks, time tracking, rate limiting, SAML, compliance | Planned |
@@ -67,7 +67,7 @@ roadmap phase). See [docs/phase-0-rbac.md](phase-0-rbac.md) and
 Still intentionally out of scope and tracked in the roadmap:
 
 - **Agent time tracking**.
-- **Real inbound email provider** — superseded by the Microsoft Graph mailbox channel (2a); non-Microsoft inbound providers remain roadmap.
+- **Native inbound email provider webhooks** - delivery via Microsoft Graph (2a) and a provider-agnostic forwarding webhook (2i) shipped; direct Postmark/Mailgun/Resend signature verification and inbound attachments remain roadmap.
 - **Call center** (Phase 3) and **WhatsApp / USSD / SMS** (Phase 4).
 - **Webhook marketplace / app directory** (outbound webhooks shipped in 2b; no third-party app marketplace).
 - **SAML** (Entra OIDC shipped in 1‑F; SAML stays a later identity item).
