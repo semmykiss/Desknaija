@@ -16,7 +16,7 @@ import { MfaSecurityCard } from "@/components/mfa-security-card";
 import { ChannelsManager, type ChannelRow } from "@/components/channels-manager";
 import { WebhooksManager, type WebhookRow } from "@/components/webhooks-manager";
 import { ApiKeysManager, type ApiKeyRow } from "@/components/api-keys-manager";
-import { Building2, UserCircle2, Tags, Mail, Inbox, Plus, Trash2, Loader2, Save, Timer, ChevronRight, Webhook, KeyRound, Settings, Puzzle, MessageCircle } from "lucide-react";
+import { Building2, UserCircle2, Tags, Mail, Inbox, Plus, Trash2, Loader2, Save, Timer, ChevronRight, Webhook, KeyRound, Settings, Puzzle, MessageCircle, Send } from "lucide-react";
 
 type Tag = { id: string; name: string; color: string };
 type LogItem = { id: string; to: string; subject: string; body: string; kind: string; status: string; error: string | null; createdAt: string };
@@ -38,18 +38,35 @@ const TABS = [
   { id: "webhooks", label: "Webhooks", icon: Webhook, admin: true },
   { id: "api-keys", label: "API keys", icon: KeyRound, admin: true },
   { id: "tags", label: "Tags", icon: Tags, admin: true },
-  { id: "email", label: "Email outbox", icon: Mail, admin: true },
+  { id: "email", label: "Email", icon: Mail, admin: true },
 ] as const;
 
 const STATUS_STYLE: Record<string, string> = {
   sent: "bg-success/15 text-success",
   stub: "bg-warning/15 text-warning",
   failed: "bg-destructive/10 text-destructive",
+  skipped: "bg-muted text-muted-foreground",
 };
 
 const KIND_LABELS: Record<string, string> = {
   notification: "Notification", reply: "Reply", acknowledgement: "Auto-ack", csat: "CSAT survey",
-  invite: "Invite", password_reset: "Password reset",
+  invite: "Invite", password_reset: "Password reset", agent_notification: "Agent alert", test: "Test email",
+};
+
+export type EmailConfig = {
+  fromName: string;
+  fromEmail: string;
+  supportEmail: string;
+  notifications: {
+    enabled: boolean;
+    replies: boolean;
+    acknowledgements: boolean;
+    csat: boolean;
+    agentNotifications: boolean;
+  };
+  envFrom: string;
+  graphConnected: boolean;
+  resendConfigured: boolean;
 };
 
 export function SettingsManager({
@@ -61,12 +78,14 @@ export function SettingsManager({
   liveChatEnabled = false,
   widget = {},
   widgetScriptUrl = "",
+  emailConfig,
 }: {
   isAdmin: boolean;
   tenant: { name: string; slug: string; plan: string; portal: { welcome?: string; supportEmail?: string } };
   profile: { name: string; email: string; title: string; role: string };
   tags: Tag[];
   emailLog: LogItem[];
+  emailConfig?: EmailConfig;
   sla?: { warningsEnabled: boolean; atRiskPercent: number; escalateToManagers: boolean };
   slaMonitorEnabled?: boolean;
   mfaFeatureEnabled?: boolean;
@@ -106,7 +125,18 @@ export function SettingsManager({
   );
 
   // Workspace
-  const [workspace, setWorkspace] = useState({ name: tenant.name, welcome: tenant.portal.welcome ?? "", supportEmail: tenant.portal.supportEmail ?? "" });
+  const [workspace, setWorkspace] = useState({ name: tenant.name, welcome: tenant.portal.welcome ?? "" });
+  // Email delivery, sender, support address and notification switches
+  const [emailForm, setEmailForm] = useState({
+    fromName: emailConfig?.fromName ?? "",
+    fromEmail: emailConfig?.fromEmail ?? "",
+    supportEmail: emailConfig?.supportEmail ?? "",
+    enabled: emailConfig?.notifications.enabled ?? true,
+    replies: emailConfig?.notifications.replies ?? true,
+    acknowledgements: emailConfig?.notifications.acknowledgements ?? true,
+    csat: emailConfig?.notifications.csat ?? true,
+    agentNotifications: emailConfig?.notifications.agentNotifications ?? false,
+  });
   // Live chat widget (Phase 3)
   const [widgetForm, setWidgetForm] = useState({
     title: widget.title ?? "Chat with us",
@@ -143,12 +173,64 @@ export function SettingsManager({
     try {
       await api("/api/settings", {
         method: "PATCH",
-        body: { name: workspace.name, portal: { welcome: workspace.welcome, supportEmail: workspace.supportEmail } },
+        body: { name: workspace.name, portal: { welcome: workspace.welcome } },
       });
       notify("workspace", "Workspace settings saved.");
       router.refresh();
     } catch (e: any) {
       notify("workspace", e.message ?? "Save failed", false);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveEmail(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy("email");
+    try {
+      await api("/api/settings", {
+        method: "PATCH",
+        body: {
+          email: {
+            fromName: emailForm.fromName.trim(),
+            fromEmail: emailForm.fromEmail.trim(),
+            notifications: {
+              enabled: emailForm.enabled,
+              replies: emailForm.replies,
+              acknowledgements: emailForm.acknowledgements,
+              csat: emailForm.csat,
+              agentNotifications: emailForm.agentNotifications,
+            },
+          },
+          portal: { supportEmail: emailForm.supportEmail.trim() },
+        },
+      });
+      notify("email", "Email settings saved.");
+      router.refresh();
+    } catch (e: any) {
+      notify("email", e.message ?? "Save failed", false);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function sendTestEmail() {
+    setBusy("email-test");
+    try {
+      const res = await api<{ ok: boolean; to: string; status: string; provider: string | null; error: string | null }>(
+        "/api/settings/test-email",
+        { method: "POST" }
+      );
+      if (res.status === "sent") {
+        notify("email", `Test email sent to ${res.to}${res.provider ? ` via ${res.provider}` : ""}.`);
+      } else if (res.status === "stub") {
+        notify("email", `Test email captured as a stub for ${res.to}. Add Resend or a Graph mailbox to deliver for real.`);
+      } else {
+        notify("email", `Test email failed${res.error ? `: ${res.error}` : ""}.`, false);
+      }
+      router.refresh();
+    } catch (e: any) {
+      notify("email", e.message ?? "Could not send test email", false);
     } finally {
       setBusy("");
     }
@@ -361,10 +443,6 @@ export function SettingsManager({
               <div className="space-y-1.5">
                 <Label htmlFor="w-name">Workspace name</Label>
                 <Input id="w-name" value={workspace.name} onChange={(e) => setWorkspace({ ...workspace, name: e.target.value })} required />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="w-email">Support email shown in portal</Label>
-                <Input id="w-email" type="email" value={workspace.supportEmail} onChange={(e) => setWorkspace({ ...workspace, supportEmail: e.target.value })} placeholder="support@yourcompany.ng" />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="w-welcome">Portal welcome message</Label>
@@ -682,17 +760,164 @@ export function SettingsManager({
       )}
 
       {tab === "email" && isAdmin && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Email outbox</CardTitle>
-            <CardDescription>
-              Every outbound email is logged here. With a placeholder Resend key, messages are captured as <span className="font-medium">stub</span> instead of being delivered. Add a real <code className="rounded bg-muted px-1">RESEND_API_KEY</code> to send for real.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="p-0">
-            {emailLog.length === 0 ? (
-              <p className="p-8 text-center text-sm text-muted-foreground">No emails yet. Reply to a ticket or resolve one to see messages here.</p>
-            ) : (
+        <div className="space-y-6">
+          <Card className="max-w-3xl">
+            <CardHeader>
+              <CardTitle>Email settings</CardTitle>
+              <CardDescription>
+                Set the sender identity, the customer support address, and which operational emails this workspace sends.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div
+                className={cn(
+                  "mb-5 rounded-lg border px-3 py-2 text-xs",
+                  emailConfig?.graphConnected || emailConfig?.resendConfigured
+                    ? "bg-success/5 text-foreground"
+                    : "bg-warning/10 text-foreground"
+                )}
+              >
+                {emailConfig?.graphConnected
+                  ? "Delivery: Microsoft Graph mailbox connected. Outbound email sends from that mailbox; the sender fields below apply to Resend/stub delivery."
+                  : emailConfig?.resendConfigured
+                    ? "Delivery: Resend is configured. The sender identity below overrides the server default."
+                    : "Delivery: no provider configured yet — messages are captured in the outbox as stubs. Add RESEND_API_KEY or connect a Microsoft Graph mailbox to send for real."}
+              </div>
+              <form onSubmit={saveEmail} className="space-y-6">
+                <div className="space-y-3">
+                  <h3 className="text-sm font-semibold">Sender</h3>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="e-from-name">Sender name</Label>
+                      <Input
+                        id="e-from-name"
+                        value={emailForm.fromName}
+                        onChange={(e) => setEmailForm({ ...emailForm, fromName: e.target.value })}
+                        placeholder="Acme Support"
+                        maxLength={120}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="e-from-email">Sender email</Label>
+                      <Input
+                        id="e-from-email"
+                        type="email"
+                        value={emailForm.fromEmail}
+                        onChange={(e) => setEmailForm({ ...emailForm, fromEmail: e.target.value })}
+                        placeholder="support@yourcompany.ng"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Leave blank to use the server default <code className="rounded bg-muted px-1">{emailConfig?.envFrom ?? "EMAIL_FROM"}</code>.
+                    Use an address your provider has verified (for Resend, verify the sending domain).
+                  </p>
+                </div>
+
+                <div className="space-y-1.5 border-t pt-5">
+                  <Label htmlFor="e-support">Support email</Label>
+                  <Input
+                    id="e-support"
+                    type="email"
+                    value={emailForm.supportEmail}
+                    onChange={(e) => setEmailForm({ ...emailForm, supportEmail: e.target.value })}
+                    placeholder="support@yourcompany.ng"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Shown in the customer portal and used as the Reply-To address on outgoing customer email.
+                  </p>
+                </div>
+
+                <div className="space-y-3 border-t pt-5">
+                  <h3 className="text-sm font-semibold">Email notifications</h3>
+                  <label className="flex items-center gap-2 text-sm font-medium">
+                    <input
+                      type="checkbox"
+                      checked={emailForm.enabled}
+                      onChange={(e) => setEmailForm({ ...emailForm, enabled: e.target.checked })}
+                    />
+                    Send email notifications
+                  </label>
+                  <div className={cn("space-y-3 pl-6", !emailForm.enabled && "opacity-50")}>
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Customers</p>
+                      <label className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          disabled={!emailForm.enabled}
+                          checked={emailForm.replies}
+                          onChange={(e) => setEmailForm({ ...emailForm, replies: e.target.checked })}
+                        />
+                        Email customers when an agent replies
+                      </label>
+                      <label className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          disabled={!emailForm.enabled}
+                          checked={emailForm.acknowledgements}
+                          onChange={(e) => setEmailForm({ ...emailForm, acknowledgements: e.target.checked })}
+                        />
+                        Send auto-acknowledgements when a request is created
+                      </label>
+                      <label className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          disabled={!emailForm.enabled}
+                          checked={emailForm.csat}
+                          onChange={(e) => setEmailForm({ ...emailForm, csat: e.target.checked })}
+                        />
+                        Send the CSAT survey when a request is resolved
+                      </label>
+                    </div>
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Team</p>
+                      <label className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          disabled={!emailForm.enabled}
+                          checked={emailForm.agentNotifications}
+                          onChange={(e) => setEmailForm({ ...emailForm, agentNotifications: e.target.checked })}
+                        />
+                        Email agents when they receive an in-app notification
+                      </label>
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Invites, password resets and test emails always send. Suppressed notifications are logged as
+                    <span className="mx-1 rounded-full bg-muted px-1.5 py-0.5 text-[11px]">skipped</span> in the outbox below.
+                  </p>
+                </div>
+
+                {flashFor("email")}
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={sendTestEmail}
+                    disabled={busy === "email-test"}
+                  >
+                    {busy === "email-test" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                    Send test email
+                  </Button>
+                  <Button type="submit" variant="brand" disabled={busy === "email"}>
+                    {busy === "email" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save email settings
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Email outbox</CardTitle>
+              <CardDescription>
+                Every outbound email (including suppressed ones, shown as <span className="font-medium">skipped</span>) is logged here. With a placeholder Resend key and no Graph mailbox, messages are captured as <span className="font-medium">stub</span> instead of being delivered.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-0">
+              {emailLog.length === 0 ? (
+                <p className="p-8 text-center text-sm text-muted-foreground">No emails yet. Use Send test email above, reply to a ticket or resolve one to see messages here.</p>
+              ) : (
               <div className="divide-y">
                 {emailLog.map((l) => (
                   <div key={l.id}>
@@ -719,6 +944,7 @@ export function SettingsManager({
             )}
           </CardContent>
         </Card>
+        </div>
       )}
     </div>
   );

@@ -17,6 +17,35 @@ export type SlaMonitorSettings = {
   escalateToManagers?: boolean;
 };
 
+export type EmailNotificationSettings = {
+  /** Master switch for notification email. Invites, password resets and test sends always go out. */
+  enabled?: boolean;
+  /** Email customers when an agent replies to their request. */
+  replies?: boolean;
+  /** Email customers an automation's auto-acknowledgement. */
+  acknowledgements?: boolean;
+  /** Email customers the CSAT survey when a request is resolved. */
+  csat?: boolean;
+  /** Also email agents/admins when they receive an in-app notification. */
+  agentNotifications?: boolean;
+};
+
+export type EmailSettings = {
+  /** Display name for the From header, e.g. "Acme Support". */
+  fromName?: string;
+  /** Sender address for outbound email (Resend/stub; Graph uses its mailbox). */
+  fromEmail?: string;
+  notifications?: EmailNotificationSettings;
+};
+
+export const DEFAULT_EMAIL_NOTIFICATIONS: Required<EmailNotificationSettings> = {
+  enabled: true,
+  replies: true,
+  acknowledgements: true,
+  csat: true,
+  agentNotifications: false,
+};
+
 export type WidgetSettings = {
   title?: string;
   greeting?: string;
@@ -33,6 +62,7 @@ export type TenantSettings = {
   portal?: { welcome?: string; supportEmail?: string };
   sla?: SlaMonitorSettings;
   widget?: WidgetSettings;
+  email?: EmailSettings;
 };
 
 export const DEFAULT_SLA_MONITOR: Required<SlaMonitorSettings> = {
@@ -65,12 +95,22 @@ export function getSettings(raw: unknown): TenantSettings & {
   businessHours: BusinessHours;
   holidays: Holiday[];
   sla: Required<SlaMonitorSettings>;
+  email: {
+    fromName?: string;
+    fromEmail?: string;
+    notifications: Required<EmailNotificationSettings>;
+  };
 } {
   const s = (raw ?? {}) as TenantSettings;
   const slaRaw = s.sla ?? {};
   const pct = typeof slaRaw.atRiskPercent === "number" && slaRaw.atRiskPercent > 0 && slaRaw.atRiskPercent <= 1
     ? slaRaw.atRiskPercent
     : DEFAULT_SLA_MONITOR.atRiskPercent;
+  const emailRaw = s.email && typeof s.email === "object" ? s.email : {};
+  const notifRaw =
+    emailRaw.notifications && typeof emailRaw.notifications === "object" ? emailRaw.notifications : {};
+  const fromName = typeof emailRaw.fromName === "string" ? emailRaw.fromName.trim() : "";
+  const fromEmail = typeof emailRaw.fromEmail === "string" ? emailRaw.fromEmail.trim().toLowerCase() : "";
   return {
     ...s,
     businessHours: s.businessHours ?? DEFAULT_BUSINESS_HOURS,
@@ -79,6 +119,17 @@ export function getSettings(raw: unknown): TenantSettings & {
       warningsEnabled: slaRaw.warningsEnabled ?? DEFAULT_SLA_MONITOR.warningsEnabled,
       atRiskPercent: pct,
       escalateToManagers: slaRaw.escalateToManagers ?? DEFAULT_SLA_MONITOR.escalateToManagers,
+    },
+    email: {
+      ...(fromName ? { fromName } : {}),
+      ...(fromEmail ? { fromEmail } : {}),
+      notifications: {
+        enabled: notifRaw.enabled ?? DEFAULT_EMAIL_NOTIFICATIONS.enabled,
+        replies: notifRaw.replies ?? DEFAULT_EMAIL_NOTIFICATIONS.replies,
+        acknowledgements: notifRaw.acknowledgements ?? DEFAULT_EMAIL_NOTIFICATIONS.acknowledgements,
+        csat: notifRaw.csat ?? DEFAULT_EMAIL_NOTIFICATIONS.csat,
+        agentNotifications: notifRaw.agentNotifications ?? DEFAULT_EMAIL_NOTIFICATIONS.agentNotifications,
+      },
     },
   };
 }

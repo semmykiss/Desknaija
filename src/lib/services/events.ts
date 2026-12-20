@@ -1,7 +1,9 @@
 import { db } from "@/lib/db";
-import { ticketEvents, notifications, users } from "@/lib/db/schema";
+import { ticketEvents, notifications, users, tenants } from "@/lib/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { enqueueTicketEventWebhooks } from "./webhooks";
+import { getSettings } from "@/lib/settings";
+import { appUrl, sendEmail } from "./email";
 
 /**
  * Appends a ticket timeline event and, when outbound webhooks are configured
@@ -64,6 +66,62 @@ export async function notifyUsers(
       link: payload.link ?? null,
     }))
   );
+  await emailAgentNotifications(tenantId, unique, payload);
+}
+
+/**
+ * Optional email copy of in-app notifications for agents/admins, controlled by
+ * Settings -> Email -> "Email agents when they receive a notification" (off by
+ * default). Best-effort: a mail failure must never break the action that
+ * triggered the notification.
+ */
+async function emailAgentNotifications(
+  tenantId: string,
+  userIds: string[],
+  payload: { title: string; body?: string; type?: string; link?: string }
+) {
+  try {
+    const [tenant] = await db
+      .select({ name: tenants.name, settings: tenants.settings })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId))
+      .limit(1);
+    const prefs = getSettings(tenant?.settings).email.notifications;
+    if (!prefs.enabled || !prefs.agentNotifications) return;
+
+    const recipients = await db
+      .select({ id: users.id, name: users.name, email: users.email })
+      .from(users)
+      .where(and(eq(users.tenantId, tenantId), inArray(users.id, userIds), eq(users.isActive, true)));
+
+    const rawLink = payload.link ?? "/dashboard";
+    const link = /^https?:\/\//i.test(rawLink)
+      ? rawLink
+      : `${appUrl()}${rawLink.startsWith("/") ? "" : "/"}${rawLink}`;
+    const workspace = tenant?.name ?? "DeskNaija";
+
+    for (const recipient of recipients) {
+      if (!recipient.email) continue;
+      const subject = `[${workspace}] ${payload.title}`.slice(0, 400);
+      const body = [
+        `Hi ${recipient.name || "there"},`,
+        "",
+        payload.title,
+        ...(payload.body ? ["", payload.body] : []),
+        "",
+        `Open in DeskNaija: ${link}`,
+      ].join("\n");
+      await sendEmail({
+        tenantId,
+        to: recipient.email,
+        subject,
+        body,
+        kind: "agent_notification",
+      });
+    }
+  } catch (e) {
+    console.error("Failed to email agent notifications", e);
+  }
 }
 
 export async function getAgentIds(tenantId: string): Promise<string[]> {

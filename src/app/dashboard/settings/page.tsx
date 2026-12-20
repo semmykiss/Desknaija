@@ -58,6 +58,15 @@ export default async function SettingsPage() {
       : [];
   const canManageApiKeys = hasPermission(actor, "apikey.manage") && hasTenantScope(actor, "apikey.manage");
 
+  // Outbound email: delivery mode hint for the Email tab. Graph takes priority
+  // over Resend when an active Graph mailbox is connected and the flag is on.
+  const graphConnected =
+    isFeatureEnabled("emailGraph", tenant?.settings) &&
+    channels.some((c) => c.type === "email_graph" && c.status === "active");
+  const resendConfigured = Boolean(
+    process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.startsWith("re_placeholder")
+  );
+
   // Per-tenant kill switches. Tenant settings hold the intended value; an env
   // override (FEATURE_*) wins at runtime and is surfaced as envForced.
   const tenantFeatures = ((tenant?.settings as { features?: Record<string, unknown> } | null)?.features ?? {});
@@ -87,6 +96,15 @@ export default async function SettingsPage() {
         id: l.id, to: l.to, subject: l.subject, body: l.body, kind: l.kind, status: l.status,
         error: l.error, createdAt: new Date(l.createdAt).toISOString(),
       }))}
+      emailConfig={{
+        fromName: settings.email.fromName ?? "",
+        fromEmail: settings.email.fromEmail ?? "",
+        supportEmail: settings.portal?.supportEmail ?? "",
+        notifications: settings.email.notifications,
+        envFrom: process.env.EMAIL_FROM ?? "DeskNaija Support <support@desknaija.demo>",
+        graphConnected,
+        resendConfigured,
+      }}
       channelsEnabled={channelsEnabled}
       channels={channels}
       canManageChannels={canManageChannels}

@@ -5,16 +5,45 @@ import { channelConnections, channelMessages, emailLog, tenants } from "@/lib/db
 import { isFeatureEnabled } from "@/lib/features";
 import { decryptSecret } from "@/lib/crypto/secrets";
 import { resolveGraphConfig, sendGraphMail } from "@/lib/channels/graph";
+import {
+  getSettings,
+  type EmailNotificationSettings,
+  type EmailSettings,
+  type TenantSettings,
+} from "@/lib/settings";
+
+export type EmailKind =
+  | "notification"
+  | "reply"
+  | "acknowledgement"
+  | "csat"
+  | "invite"
+  | "password_reset"
+  | "agent_notification"
+  | "test";
 
 export type SendEmailInput = {
   tenantId: string;
   to: string;
   subject: string;
   body: string;
-  kind?: "notification" | "reply" | "acknowledgement" | "csat" | "invite" | "password_reset";
+  kind?: EmailKind;
   ticketId?: string | null;
   replyTo?: string;
 };
+
+export type SendEmailResult = {
+  status: "sent" | "stub" | "failed" | "skipped";
+  provider?: string;
+  error?: string;
+};
+
+/** Kinds that are transactional and always send, regardless of notification switches. */
+const ALWAYS_SEND_KINDS: ReadonlySet<EmailKind> = new Set(["invite", "password_reset", "test"]);
+
+const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+const FALLBACK_FROM_NAME = "DeskNaija Support";
+const FALLBACK_FROM_EMAIL = "support@desknaija.demo";
 
 export function appUrl(): string {
   return process.env.NEXTAUTH_URL ?? "http://localhost:3000";
@@ -28,6 +57,103 @@ function toHtml(text: string): string {
     .join("")}<hr style="border:none;border-top:1px solid #e2e8f0;margin:18px 0"/><p style="color:#64748b;font-size:12px">Sent via DeskNaija</p></div>`;
 }
 
+// ---------------------------------------------------------------------------
+// Sender + notification settings (pure)
+// ---------------------------------------------------------------------------
+
+/** Parse `"Name <addr>"`, `"addr"` or a bare address; returns null parts when invalid. */
+export function parseFromHeader(raw: string | null | undefined): { name: string | null; email: string | null } {
+  if (typeof raw !== "string") return { name: null, email: null };
+  const text = raw.trim();
+  if (!text) return { name: null, email: null };
+  const angle = text.match(/^(.*?)<([^<>]+)>\s*$/);
+  if (angle) {
+    const name = angle[1].trim().replace(/^["']|["']$/g, "").trim() || null;
+    const email = angle[2].trim().toLowerCase();
+    return { name, email: EMAIL_RE.test(email) ? email : null };
+  }
+  const email = text.toLowerCase();
+  return { name: null, email: EMAIL_RE.test(email) ? email : null };
+}
+
+/** Escape a display name for the From header (also strips CR/LF). */
+export function escapeDisplayName(name: string): string {
+  return name.replace(/[\r\n]+/g, " ").replace(/["\\]/g, "\\$&").trim();
+}
+
+export function formatFromAddress(name: string | null | undefined, email: string): string {
+  const clean = typeof name === "string" ? escapeDisplayName(name) : "";
+  return clean ? `${clean} <${email}>` : email;
+}
+
+/**
+ * Resolve the From header for outbound email: workspace `email.fromName` /
+ * `email.fromEmail` override the server default (`EMAIL_FROM`). A workspace
+ * that sets only a sender address sends as that bare address; setting a name
+ * keeps the server email until a sender address is also set.
+ */
+export function resolveEmailSender(
+  emailSettings: Pick<EmailSettings, "fromName" | "fromEmail"> | null | undefined,
+  env: Record<string, string | undefined> = process.env
+): { name: string | null; email: string; from: string } {
+  const envParsed = parseFromHeader(env.EMAIL_FROM);
+  const envName = envParsed.name ?? FALLBACK_FROM_NAME;
+  const envEmail = envParsed.email ?? FALLBACK_FROM_EMAIL;
+
+  const customName = typeof emailSettings?.fromName === "string" ? emailSettings.fromName.trim() : "";
+  const rawCustomEmail = typeof emailSettings?.fromEmail === "string" ? emailSettings.fromEmail.trim().toLowerCase() : "";
+  const customEmail = rawCustomEmail && EMAIL_RE.test(rawCustomEmail) ? rawCustomEmail : null;
+
+  if (!customEmail && !customName) {
+    return { name: envName, email: envEmail, from: formatFromAddress(envName, envEmail) };
+  }
+  const email = customEmail ?? envEmail;
+  const name = customName || (customEmail ? null : envName);
+  return { name, email, from: formatFromAddress(name, email) };
+}
+
+/** Support email (`portal.supportEmail`) doubles as the Reply-To when valid. */
+export function resolveReplyTo(
+  settings: Pick<TenantSettings, "portal"> | null | undefined
+): string | undefined {
+  const raw = settings?.portal?.supportEmail;
+  if (typeof raw !== "string") return undefined;
+  const email = raw.trim().toLowerCase();
+  return email && EMAIL_RE.test(email) ? email : undefined;
+}
+
+/**
+ * Whether an email of this kind may send under the workspace's notification
+ * switches. Transactional kinds always send; notification kinds obey the
+ * master switch and their per-event toggle.
+ */
+export function isEmailNotificationEnabled(
+  kind: EmailKind | undefined,
+  notifications: Required<EmailNotificationSettings>
+): boolean {
+  const k = kind ?? "notification";
+  if (ALWAYS_SEND_KINDS.has(k)) return true;
+  if (!notifications.enabled) return false;
+  switch (k) {
+    case "reply":
+      return notifications.replies;
+    case "acknowledgement":
+      return notifications.acknowledgements;
+    case "csat":
+      return notifications.csat;
+    case "agent_notification":
+      return notifications.agentNotifications;
+    default:
+      return true;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Delivery
+// ---------------------------------------------------------------------------
+
+type TenantRow = typeof tenants.$inferSelect;
+
 type GraphAttempt = {
   status: "sent" | "failed";
   provider: "graph";
@@ -37,9 +163,14 @@ type GraphAttempt = {
 /**
  * Deliver through the tenant's Microsoft Graph channel when one is connected
  * and the feature is enabled. Returns null when Graph is not applicable.
+ * Graph always sends from the connected mailbox; the support email is used as
+ * Reply-To when the caller did not pass one.
  */
-async function tryGraphDelivery(input: SendEmailInput): Promise<GraphAttempt | null> {
-  const [tenant] = await db.select().from(tenants).where(eq(tenants.id, input.tenantId)).limit(1);
+async function tryGraphDelivery(
+  input: SendEmailInput,
+  tenant: TenantRow | undefined,
+  replyTo: string | undefined
+): Promise<GraphAttempt | null> {
   if (!tenant || !isFeatureEnabled("emailGraph", tenant.settings)) return null;
 
   const [connection] = await db
@@ -112,7 +243,7 @@ async function tryGraphDelivery(input: SendEmailInput): Promise<GraphAttempt | n
       subject: input.subject,
       body: input.body,
       html: toHtml(input.body),
-      replyTo: input.replyTo,
+      replyTo,
       inReplyTo,
       references: inReplyTo ? [inReplyTo] : [],
     });
@@ -145,18 +276,49 @@ async function tryGraphDelivery(input: SendEmailInput): Promise<GraphAttempt | n
   }
 }
 
+async function recordEmailLog(input: SendEmailInput, kind: EmailKind, status: string, provider: string, error?: string) {
+  try {
+    await db.insert(emailLog).values({
+      tenantId: input.tenantId,
+      to: input.to,
+      subject: input.subject,
+      body: input.body,
+      kind,
+      status,
+      provider,
+      error: error ?? null,
+      ticketId: input.ticketId ?? null,
+    });
+  } catch (e) {
+    console.error("Failed to record email log", e);
+  }
+}
+
 /**
  * Sends an email through the tenant's Graph channel when connected, otherwise
- * via Resend when a real API key is configured. Every attempt is recorded in
- * the outbox; with no provider it is logged as `stub` so nothing is lost in
- * demo/dev mode.
+ * via Resend (using the workspace sender + support Reply-To) when a real API
+ * key is configured. Notification emails respect the workspace notification
+ * switches from Settings -> Email. Every attempt, including suppressed ones,
+ * is recorded in the outbox; with no provider it is logged as `stub` so
+ * nothing is lost in demo/dev mode.
  */
-export async function sendEmail(input: SendEmailInput): Promise<{ status: "sent" | "stub" | "failed"; error?: string }> {
-  let status: "sent" | "stub" | "failed" = "stub";
+export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
+  const [tenant] = await db.select().from(tenants).where(eq(tenants.id, input.tenantId)).limit(1);
+  const settings = getSettings(tenant?.settings);
+  const kind = input.kind ?? "notification";
+
+  if (!isEmailNotificationEnabled(kind, settings.email.notifications)) {
+    const error = "Email notifications are disabled in workspace settings";
+    await recordEmailLog(input, kind, "skipped", "disabled", error);
+    return { status: "skipped", provider: "disabled", error };
+  }
+
+  const replyTo = input.replyTo ?? resolveReplyTo(settings);
+  let status: SendEmailResult["status"] = "stub";
   let provider = "stub";
   let error: string | undefined;
 
-  const graph = await tryGraphDelivery(input).catch((e) => ({
+  const graph = await tryGraphDelivery(input, tenant, replyTo).catch((e) => ({
     status: "failed" as const,
     provider: "graph" as const,
     error: e instanceof Error ? e.message : "Graph delivery failed",
@@ -168,17 +330,17 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: "sent"
     error = graph.error;
   } else {
     const apiKey = process.env.RESEND_API_KEY;
-    const from = process.env.EMAIL_FROM ?? "DeskNaija Support <support@desknaija.demo>";
     provider = "resend";
     if (apiKey && !apiKey.startsWith("re_placeholder")) {
       try {
         const resend = new Resend(apiKey);
+        const sender = resolveEmailSender(settings.email);
         const result = await resend.emails.send({
-          from,
+          from: sender.from,
           to: input.to,
           subject: input.subject,
           html: toHtml(input.body),
-          replyTo: input.replyTo,
+          ...(replyTo ? { replyTo } : {}),
         });
         if (result.error) {
           status = "failed";
@@ -196,21 +358,6 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: "sent"
     }
   }
 
-  try {
-    await db.insert(emailLog).values({
-      tenantId: input.tenantId,
-      to: input.to,
-      subject: input.subject,
-      body: input.body,
-      kind: input.kind ?? "notification",
-      status,
-      provider,
-      error,
-      ticketId: input.ticketId ?? null,
-    });
-  } catch (e) {
-    console.error("Failed to record email log", e);
-  }
-
-  return { status, error };
+  await recordEmailLog(input, kind, status, provider, error);
+  return { status, provider, error };
 }

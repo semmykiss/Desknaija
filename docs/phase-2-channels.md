@@ -15,7 +15,8 @@ feature flag, with additive reversible migrations, tests, and rollback notes.
 | 2f | SCIM 2.0 user/group provisioning | planned |
 | 2g | Workflow builder + approvals | planned |
 | 2h | Import / export | planned |
-| 2i | Inbound email channel — provider-agnostic forwarding webhook + built-in test sender | ✅ done (webhook + test sender; live provider delivery not tested) |
+| 2i | Inbound email channel - provider-agnostic forwarding webhook + built-in test sender | ✅ done (webhook + test sender; live provider delivery not tested) |
+| 2j | Workspace email settings - sender identity, support email / Reply-To, notification switches, test email, outbox | ✅ done (unit + live-server tests; live provider delivery not tested) |
 
 ---
 
@@ -856,5 +857,142 @@ curl -X POST "https://desk.example.ng/api/inbound/email/<connectionId>" \
 - The legacy global `/api/inbound/email` endpoint is retained unchanged for
   compatibility and does not share the new audit/threading/idempotency
   guarantees.
+
+---
+
+## 2j - Workspace email settings (sender, support email, notification switches)
+
+Per-workspace controls for outbound email so an admin can configure the sender
+identity, customer support address and which lifecycle emails DeskNaija sends
+without touching server environment variables or restarting.
+
+### What changed
+
+- **No new migration**: settings are stored in the existing
+  `tenants.settings` JSONB under `email`, alongside `portal`, `sla`, `widget`
+  and `features`. Existing tenants need no backfill; defaults are applied on
+  read.
+- **Settings model** (`src/lib/settings.ts`): `EmailSettings` (`fromName`,
+  `fromEmail`, `notifications`), `EmailNotificationSettings` (`enabled`,
+  `replies`, `acknowledgements`, `csat`, `agentNotifications`) and
+  `DEFAULT_EMAIL_NOTIFICATIONS` (`enabled/replies/acknowledgements/csat` true,
+  `agentNotifications` false - preserving pre-2j behaviour). `getSettings()`
+  trims/normalises the sender fields (lower-cased email), merges partial
+  notification switches with defaults and tolerates missing/malformed blocks.
+- **Sender resolution** (`src/lib/services/email.ts`, pure helpers):
+  - `resolveEmailSender(settings, env)` picks the From header: workspace
+    `fromName`/`fromEmail` override `EMAIL_FROM`
+    (fallback `DeskNaija Support <support@desknaija.demo>`). A workspace that
+    sets only a sender name keeps the server address; only an email sends as a
+    bare address. Malformed workspace addresses fall back to the server.
+  - `parseFromHeader`, `escapeDisplayName` and `formatFromAddress` parse
+    `"Name <addr>"` / bare addresses and strip CR/LF and quotes/backslashes
+    from display names to prevent header injection.
+  - **Support email**: `portal.supportEmail` is unchanged as the canonical
+    support address and stays what the customer portal displays; it is now
+    edited in the Email tab and used as the `Reply-To` for outgoing customer
+    email (when it is a valid address) unless a caller passes an explicit
+    `replyTo`. Microsoft Graph delivery still sends from its connected mailbox
+    (From is fixed by the mailbox); Resend/stub delivery uses the resolved
+    sender.
+- **Notification switches** (`isEmailNotificationEnabled`):
+  - `invite`, `password_reset` and `test` are transactional and **always**
+    send, even when notifications are off.
+  - Customer notifications obey the master switch (`enabled`) plus their own
+    toggle: `reply` -> `replies`, `acknowledgement` -> `acknowledgements`,
+    `csat` -> `csat`. Generic `notification` obeys the master switch only.
+  - Suppressed notifications are still recorded in `email_log` with
+    `status = "skipped"`, `provider = "disabled"` and an explanatory error so
+    the outbox shows what was not sent.
+  - New `agent_notification` kind (off by default): when `agentNotifications`
+    is on, `notifyUsers` in `src/lib/services/events.ts` also emails the
+    notified active agents/admins a copy of the in-app notification (with an
+    absolute link to DeskNaija). Best-effort; mail failures never break the
+    action that created the notification.
+- **API**:
+  - `GET /api/settings` (`settings.view`, tenant scoped) returns workspace
+    name/slug/plan and normalised `settings` (`businessHours`, `holidays`,
+    `portal`, `sla`, `widget`, `email`, `features`).
+  - `PATCH /api/settings` (`settings.manage`, tenant scoped) now accepts
+    `email: { fromName?, fromEmail?, notifications? }` with strict validation:
+    trimmed 120-char name, trimmed lower-cased valid email or empty string to
+    clear, boolean switches; partial notification updates merge with saved
+    values and blank sender fields remove the override. Each change is audited
+    as `settings.email.updated` (with the resolved email block; portal/support
+    address changes stay in `details.portalChanged`).
+  - `POST /api/settings/test-email` (`settings.manage`, tenant scoped) sends a
+    test email to the signed-in admin's address through the active provider
+    (Graph -> Resend -> stub), logged in the outbox as kind `test` even when
+    notifications are off, and audited as `settings.email_tested` without any
+    secret material. Returns `{ ok, to, status, provider, error }`.
+- **UI** (`src/components/settings-manager.tsx` + settings page): the old
+  "Email outbox" tab is now **Email**, with an Email settings card (sender
+  name/email, support email, notification master + per-event switches, Save
+  and Send test email) above the outbox. A delivery-mode banner reflects the
+  resolved provider (Graph connected / Resend configured / stub). The
+  duplicate support-email input was removed from the Workspace tab. The
+  outbox labels `skipped`, `agent_notification` and `test` entries and shows
+  the active sender default from `EMAIL_FROM`.
+- **Compatibility**: no database change and no feature flag; existing
+  `portal.supportEmail` values keep working in the portal and start acting as
+  Reply-To; defaults match previous send behaviour.
+
+### Configuration
+
+No new environment variables. Existing variables still set server defaults:
+
+```dotenv
+EMAIL_FROM="DeskNaija Support <support@desknaija.demo>"  # fallback sender
+RESEND_API_KEY="re_..."                                 # real value to deliver via Resend
+```
+
+Workspace overrides live in Settings -> Email (or
+`PATCH /api/settings { email: { fromName, fromEmail, notifications } }` and
+`portal.supportEmail`). With neither Graph nor a real Resend key, test and
+notification emails are captured in the outbox as `stub`.
+
+### Tests
+
+- `tests/email-settings.test.ts` (21 unit, no DB/network): From header parsing
+  and formatting, CR/LF + quote escaping, sender precedence over `EMAIL_FROM`,
+  name-only / email-only / malformed overrides, Reply-To resolution, all
+  transaction/notification gating combinations, and `getSettings()`
+  normalisation/defaults.
+- `tests/email-settings-http.test.ts` (7 live-server scenarios, opt-in
+  `RBAC_E2E=1 RBAC_BASE_URL=http://localhost:3001`): RBAC (agent and auditor
+  denied PATCH/test; auditor can GET; tenant scope), defaults and cross-tenant
+  isolation, validation failures (bad email, overlong name, non-boolean
+  switch, invalid support email), persistence + normalisation + audit
+  (`settings.email.updated`), partial merge and clearing of sender/support
+  fields, built-in test email sent and audited even with notifications off,
+  and transactional invite email still working when notifications are off.
+
+### Migration & rollback
+
+- No migration; the new block is additive JSONB. Removing the `email` key or
+  ignoring it returns every tenant to the 2j defaults (notifications on for
+  replies/acknowledgements/CSAT, agent email off, server `EMAIL_FROM`).
+- Toggling switches or blanking the sender from Settings -> Email reverts
+  behaviour immediately; no restart needed.
+
+### Not done yet (Phase 2j)
+
+- Live delivery with a real Resend key or Microsoft 365 mailbox was not
+  exercised in tests (placeholder Resend key / stub provider only); sender
+  header formatting and switches are covered by unit and live-server tests.
+- Sender identity is workspace-wide, not per-channel or per-email type; Graph
+  delivery keeps the connected mailbox as From and ignores `fromName` /
+  `fromEmail` (the support email still applies as Reply-To).
+- Notification emails are plain text rendered to simple HTML by the shared
+  template; no custom per-event templates, branding editor or localization.
+- Agent notification emails go to every notified active user (including the
+  actor when they are in the recipient list); no per-user email preference or
+  digest/quiet-hours control yet.
+- No bounce/complaint handling, unsubscribe management, DKIM/SPF helper or
+  rate limit on `POST /api/settings/test-email` (it only mails the signed-in
+  admin).
+- `GET /api/settings` exposes the normalised settings to any tenant user with
+  `settings.view` (auditors included); it does not return channel secrets or
+  provider credentials.
 
 ---

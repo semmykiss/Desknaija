@@ -8,6 +8,12 @@ import { writeAudit } from "@/lib/audit";
 import { FEATURE_FLAGS, type FeatureFlag } from "@/lib/features";
 import { z } from "zod";
 
+const trimmedEmail = z.preprocess(
+  (v) => (typeof v === "string" ? v.trim().toLowerCase() : v),
+  z.union([z.literal(""), z.string().max(320).email()])
+);
+const trimmedText = z.preprocess((v) => (typeof v === "string" ? v.trim() : v), z.string().max(120));
+
 const schema = z.object({
   name: z.string().min(2).max(200).optional(),
   businessHours: z
@@ -19,7 +25,7 @@ const schema = z.object({
     .optional(),
   holidays: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), name: z.string().min(1).max(100) })).optional(),
   portal: z
-    .object({ welcome: z.string().max(500).optional(), supportEmail: z.string().email().optional().or(z.literal("")) })
+    .object({ welcome: z.string().max(500).optional(), supportEmail: trimmedEmail.optional() })
     .optional(),
   /** Phase 1a: SLA monitor behaviour. */
   sla: z
@@ -31,6 +37,22 @@ const schema = z.object({
     .optional(),
   /** Per-tenant feature flags (kill switches). */
   features: z.record(z.boolean()).optional(),
+  /** Outbound email: sender identity and notification switches. */
+  email: z
+    .object({
+      fromName: trimmedText.optional(),
+      fromEmail: trimmedEmail.optional(),
+      notifications: z
+        .object({
+          enabled: z.boolean().optional(),
+          replies: z.boolean().optional(),
+          acknowledgements: z.boolean().optional(),
+          csat: z.boolean().optional(),
+          agentNotifications: z.boolean().optional(),
+        })
+        .optional(),
+    })
+    .optional(),
   /** Phase 3: live chat widget appearance/behaviour. */
   widget: z
     .object({
@@ -49,6 +71,30 @@ const schema = z.object({
     .optional(),
 });
 
+export async function GET() {
+  const guard = await guardTenantPermission("settings.view");
+  if (!guard.ok) return guard.response;
+  const actor = guard.actor;
+  const [tenant] = await db.select().from(tenants).where(eq(tenants.id, actor.tenantId)).limit(1);
+  if (!tenant) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
+
+  const settings = getSettings(tenant.settings);
+  return NextResponse.json({
+    name: tenant.name,
+    slug: tenant.slug,
+    plan: tenant.plan,
+    settings: {
+      businessHours: settings.businessHours,
+      holidays: settings.holidays,
+      portal: settings.portal ?? {},
+      sla: settings.sla,
+      widget: settings.widget ?? {},
+      email: settings.email,
+      features: (tenant.settings as { features?: Record<string, unknown> } | null)?.features ?? {},
+    },
+  });
+}
+
 export async function PATCH(req: Request) {
   const guard = await guardTenantPermission("settings.manage");
   if (!guard.ok) return guard.response;
@@ -61,7 +107,27 @@ export async function PATCH(req: Request) {
   if (!tenant) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
 
   const current = getSettings(tenant.settings);
-  const { name, businessHours, holidays, portal, sla, features, widget } = parsed.data;
+  const { name, businessHours, holidays, portal, sla, features, widget, email } = parsed.data;
+
+  let nextEmail: Record<string, unknown> | null = null;
+  if (email) {
+    const cur = current.email;
+    const n = email.notifications ?? {};
+    const notifications = {
+      enabled: n.enabled ?? cur.notifications.enabled,
+      replies: n.replies ?? cur.notifications.replies,
+      acknowledgements: n.acknowledgements ?? cur.notifications.acknowledgements,
+      csat: n.csat ?? cur.notifications.csat,
+      agentNotifications: n.agentNotifications ?? cur.notifications.agentNotifications,
+    };
+    const fromName = email.fromName !== undefined ? email.fromName.trim() : cur.fromName ?? "";
+    const fromEmail = email.fromEmail !== undefined ? email.fromEmail.trim().toLowerCase() : cur.fromEmail ?? "";
+    nextEmail = {
+      ...(fromName ? { fromName } : {}),
+      ...(fromEmail ? { fromEmail } : {}),
+      notifications,
+    };
+  }
 
   let nextFeatures = { ...((tenant.settings as any)?.features ?? {}) };
   if (features) {
@@ -88,6 +154,7 @@ export async function PATCH(req: Request) {
     ...(sla ? { sla: { ...current.sla, ...sla } } : {}),
     ...(features ? { features: nextFeatures } : {}),
     ...(nextWidget ? { widget: nextWidget } : {}),
+    ...(nextEmail ? { email: nextEmail } : {}),
   };
 
   await db
@@ -95,15 +162,32 @@ export async function PATCH(req: Request) {
     .set({ ...(name ? { name } : {}), settings: nextSettings, updatedAt: new Date() })
     .where(eq(tenants.id, tenant.id));
 
+  const action = features
+    ? "settings.features.updated"
+    : widget
+      ? "settings.widget.updated"
+      : email
+        ? "settings.email.updated"
+        : "settings.updated";
+
   await writeAudit({
     tenantId: actor.tenantId,
     actorId: actor.userId,
     actorName: actor.name,
-    action: features ? "settings.features.updated" : widget ? "settings.widget.updated" : "settings.updated",
+    action,
     entityType: "tenant",
     entityId: tenant.id,
-    details: { name: name ?? undefined, features: features ?? undefined, widget: widget ?? undefined, businessHoursChanged: Boolean(businessHours), holidaysChanged: Boolean(holidays), portalChanged: Boolean(portal), slaChanged: Boolean(sla) },
+    details: {
+      name: name ?? undefined,
+      features: features ?? undefined,
+      widget: widget ?? undefined,
+      email: nextEmail ?? undefined,
+      businessHoursChanged: Boolean(businessHours),
+      holidaysChanged: Boolean(holidays),
+      portalChanged: Boolean(portal),
+      slaChanged: Boolean(sla),
+    },
   });
 
-  return NextResponse.json({ ok: true, features: nextFeatures });
+  return NextResponse.json({ ok: true, features: nextFeatures, email: getSettings(nextSettings).email });
 }
