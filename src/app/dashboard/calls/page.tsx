@@ -11,6 +11,7 @@ import {
   getCallCenterStats,
 } from "@/lib/services/call-center";
 import { CallsManager } from "@/components/calls-manager";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,11 @@ export default async function CallsPage() {
         <div className="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground">
           The call center is not enabled for this workspace. Ask an admin to turn on the
           <code className="mx-1 rounded bg-muted px-1.5 py-0.5 text-foreground">callCenter</code>
-          feature flag.
+          feature flag in{" "}
+          <Link href="/dashboard/settings" className="font-medium text-primary underline-offset-4 hover:underline">
+            Settings → Modules
+          </Link>
+          .
         </div>
       </div>
     );

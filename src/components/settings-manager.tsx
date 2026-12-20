@@ -15,14 +15,23 @@ import { MfaSecurityCard } from "@/components/mfa-security-card";
 import { ChannelsManager, type ChannelRow } from "@/components/channels-manager";
 import { WebhooksManager, type WebhookRow } from "@/components/webhooks-manager";
 import { ApiKeysManager, type ApiKeyRow } from "@/components/api-keys-manager";
-import { Building2, UserCircle2, Tags, Mail, Inbox, Plus, Trash2, Loader2, Save, Timer, ChevronRight, Webhook, KeyRound, Settings } from "lucide-react";
+import { Building2, UserCircle2, Tags, Mail, Inbox, Plus, Trash2, Loader2, Save, Timer, ChevronRight, Webhook, KeyRound, Settings, Puzzle } from "lucide-react";
 
 type Tag = { id: string; name: string; color: string };
 type LogItem = { id: string; to: string; subject: string; body: string; kind: string; status: string; error: string | null; createdAt: string };
+export type ModuleFlag = {
+  flag: string;
+  description: string;
+  envVar: string;
+  enabled: boolean;
+  envForced: boolean;
+  effective: boolean;
+};
 
 const TABS = [
   { id: "profile", label: "My profile", icon: UserCircle2 },
   { id: "workspace", label: "Workspace", icon: Building2, admin: true },
+  { id: "modules", label: "Modules", icon: Puzzle, admin: true },
   { id: "channels", label: "Channels", icon: Inbox, admin: true },
   { id: "webhooks", label: "Webhooks", icon: Webhook, admin: true },
   { id: "api-keys", label: "API keys", icon: KeyRound, admin: true },
@@ -46,6 +55,7 @@ export function SettingsManager({
   channelsEnabled = false, channels = [], canManageChannels = false, encryptionReady = false,
   webhooksEnabled = false, webhooks = [], canManageWebhooks = false,
   restApiEnabled = false, apiKeys = [], canManageApiKeys = false,
+  modules = [],
 }: {
   isAdmin: boolean;
   tenant: { name: string; slug: string; plan: string; portal: { welcome?: string; supportEmail?: string } };
@@ -66,6 +76,7 @@ export function SettingsManager({
   restApiEnabled?: boolean;
   apiKeys?: ApiKeyRow[];
   canManageApiKeys?: boolean;
+  modules?: ModuleFlag[];
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<string>("profile");
@@ -183,6 +194,19 @@ export function SettingsManager({
     try {
       await api(`/api/manage/tags/${id}`, { method: "DELETE" });
       router.refresh();
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function toggleModule(flag: string, next: boolean) {
+    setBusy("module:" + flag);
+    try {
+      await api("/api/settings", { method: "PATCH", body: { features: { [flag]: next } } });
+      notify("modules", `${flag} ${next ? "enabled" : "disabled"} for this workspace.`);
+      router.refresh();
+    } catch (e: any) {
+      notify("modules", e.message ?? "Could not update module", false);
     } finally {
       setBusy("");
     }
@@ -371,6 +395,59 @@ export function SettingsManager({
                 </Button>
               </div>
             </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {tab === "modules" && isAdmin && (
+        <Card className="max-w-3xl">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2"><Puzzle className="h-4 w-4" /> Workspace modules</CardTitle>
+            <CardDescription>
+              Feature flags are off by default. Turn a module on to unlock its pages and API routes for everyone in
+              this workspace. Changes are audited and take effect on refresh; turning one off is an instant rollback.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            {flash && flash.tab === "modules" && <div className="px-4 pt-4">{flashFor("modules")}</div>}
+            <ul className="divide-y">
+              {modules.map((m) => {
+                const on = m.envForced ? m.effective : m.enabled;
+                const pending = busy === "module:" + m.flag;
+                return (
+                  <li key={m.flag} className="flex items-start gap-4 px-4 py-3.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                        <code className="rounded bg-muted px-1.5 py-0.5 text-[12px]">{m.flag}</code>
+                        <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", on ? "bg-success/15 text-success" : "bg-muted text-muted-foreground")}>
+                          {on ? "On" : "Off"}
+                        </span>
+                        {m.envForced && (
+                          <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] text-warning" title={`${m.envVar} is set in the environment and overrides the workspace toggle`}>
+                            env override ({m.envVar})
+                          </span>
+                        )}
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">{m.description}</p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={on}
+                      aria-label={`Toggle ${m.flag}`}
+                      disabled={m.envForced || pending}
+                      onClick={() => toggleModule(m.flag, !m.enabled)}
+                      className={cn(
+                        "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50",
+                        on ? "border-primary bg-primary" : "border-border bg-muted"
+                      )}
+                    >
+                      <span className={cn("inline-block h-4 w-4 rounded-full bg-white shadow transition-transform", on ? "translate-x-6" : "translate-x-1", pending && "animate-pulse")} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           </CardContent>
         </Card>
       )}

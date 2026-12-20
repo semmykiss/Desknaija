@@ -4,7 +4,7 @@ import { tenants, tags, emailLog, users } from "@/lib/db/schema";
 import { and, desc, eq } from "drizzle-orm";
 import { getSettings } from "@/lib/settings";
 import { hasPermission, hasTenantScope } from "@/lib/authz/policy";
-import { isFeatureEnabled } from "@/lib/features";
+import { FEATURE_FLAGS, isFeatureEnabled, type FeatureFlag } from "@/lib/features";
 import { totpMfaEnabled } from "@/lib/auth/options";
 import { encryptionConfigured } from "@/lib/crypto/secrets";
 import { listChannelConnections } from "@/lib/services/channels";
@@ -57,6 +57,21 @@ export default async function SettingsPage() {
       : [];
   const canManageApiKeys = hasPermission(actor, "apikey.manage") && hasTenantScope(actor, "apikey.manage");
 
+  // Per-tenant kill switches. Tenant settings hold the intended value; an env
+  // override (FEATURE_*) wins at runtime and is surfaced as envForced.
+  const tenantFeatures = ((tenant?.settings as { features?: Record<string, unknown> } | null)?.features ?? {});
+  const modules = (Object.keys(FEATURE_FLAGS) as FeatureFlag[]).map((flag) => {
+    const envVar = FEATURE_FLAGS[flag].env;
+    return {
+      flag,
+      description: FEATURE_FLAGS[flag].description,
+      envVar,
+      enabled: tenantFeatures[flag] === true,
+      envForced: Boolean(process.env[envVar]),
+      effective: isFeatureEnabled(flag, tenant?.settings),
+    };
+  });
+
   return (
     <SettingsManager
       isAdmin={canManageSettings}
@@ -81,6 +96,7 @@ export default async function SettingsPage() {
       restApiEnabled={restApiEnabled}
       apiKeys={apiKeys}
       canManageApiKeys={canManageApiKeys}
+      modules={modules}
     />
   );
 }
