@@ -22,7 +22,8 @@ export async function GET(req: Request) {
     title: widget.title ?? "Chat with us",
     greeting: widget.greeting ?? "Hi! How can we help?",
     offlineMessage: widget.offlineMessage ?? "We're offline right now. Leave a message and we'll get back to you.",
-    accentColor: widget.accentColor ?? null,
+    accentColor: widget.accentColor ?? (typeof widget.primary === "string" ? widget.primary : null),
+    primary: widget.primary ?? null,
     proactiveEnabled: widget.proactiveEnabled ?? true,
     prechatFields: widget.prechatFields ?? ["name", "email"],
   };

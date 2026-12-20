@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { evaluateEngagementForVisitor } from "@/lib/services/chat-engagement";
+import { getOrCreateVisitor } from "@/lib/services/chat";
+import { clientIpFromHeaders } from "@/lib/http/client-ip";
 import { resolveTenantId, DEFAULT_TENANT_SLUG } from "@/lib/tenants";
 import { z } from "zod";
 
@@ -24,6 +26,14 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 400 });
 
   try {
+    // Ensure the visitor exists so triggers work before the pre-chat form is
+    // submitted (the widget reports the session on every engagement check).
+    await getOrCreateVisitor({
+      tenantId,
+      sessionId: parsed.data.sessionId,
+      ipAddress: clientIpFromHeaders(req.headers),
+      metadata: { context: { currentUrl: parsed.data.pageUrl ?? null } },
+    });
     const result = await evaluateEngagementForVisitor({
       tenantId,
       sessionId: parsed.data.sessionId,

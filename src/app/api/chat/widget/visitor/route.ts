@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getOrCreateVisitor } from "@/lib/services/chat";
 import { resolveTenantId, DEFAULT_TENANT_SLUG } from "@/lib/tenants";
+import { clientIpFromHeaders } from "@/lib/http/client-ip";
 import { z } from "zod";
 
 const body = z.object({
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
     city: parsed.data.city ?? null,
     device: parsed.data.device ?? null,
     browser: parsed.data.browser ?? null,
-    ipAddress: parsed.data.ipAddress ?? null,
+    ipAddress: parsed.data.ipAddress ?? clientIpFromHeaders(req.headers),
     userAgent: parsed.data.userAgent ?? null,
     metadata: parsed.data.metadata,
   });

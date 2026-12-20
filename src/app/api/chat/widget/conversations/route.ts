@@ -4,6 +4,7 @@ import {
   createConversation,
 } from "@/lib/services/chat";
 import { resolveTenantId, DEFAULT_TENANT_SLUG } from "@/lib/tenants";
+import { clientIpFromHeaders } from "@/lib/http/client-ip";
 import { z } from "zod";
 
 const body = z.object({
@@ -13,6 +14,9 @@ const body = z.object({
   subject: z.string().max(300).optional(),
   initialMessage: z.string().min(1).max(5000),
   offline: z.boolean().optional(),
+  device: z.string().max(100).optional(),
+  browser: z.string().max(100).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional().default({}),
 });
 
 export async function POST(req: Request) {
@@ -28,6 +32,16 @@ export async function POST(req: Request) {
     sessionId: parsed.data.sessionId,
     name: parsed.data.name ?? null,
     email: parsed.data.email ?? null,
+    device: parsed.data.device ?? null,
+    browser: parsed.data.browser ?? null,
+    ipAddress: clientIpFromHeaders(req.headers),
+    metadata: {
+      ...parsed.data.metadata,
+      context: {
+        ...((parsed.data.metadata.context as Record<string, unknown>) ?? {}),
+        capturedAt: new Date().toISOString(),
+      },
+    },
   });
 
   // Create conversation (flagged offline when the visitor left a message outside hours)

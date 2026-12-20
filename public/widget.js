@@ -194,6 +194,7 @@
     polling: null,
     statusPolling: null,
     proactiveTimer: null,
+  proactiveInterval: null,
     sending: false,
     lastTypingPing: 0,
     agentTyping: false,
@@ -232,6 +233,22 @@
     return id;
   }
 
+  function deviceLabel() {
+    var ua = navigator.userAgent || "";
+    if (/iPad|Tablet|Android(?!.*Mobile)/.test(ua)) return "Tablet";
+    if (/Mobile|iPhone|Android/.test(ua)) return "Mobile";
+    return "Desktop";
+  }
+
+  function browserLabel() {
+    var ua = navigator.userAgent || "";
+    if (/Edg\//.test(ua)) return "Edge";
+    if (/Chrome\//.test(ua)) return "Chrome";
+    if (/Firefox\//.test(ua)) return "Firefox";
+    if (/Safari\//.test(ua)) return "Safari";
+    return "Browser";
+  }
+
   function buildMetadata() {
     var pageViews = 1;
     try {
@@ -246,6 +263,11 @@
       try { localStorage.setItem("dc_landing", landing); } catch (e) {}
     }
 
+    var pageStart = null;
+    try { pageStart = parseInt(sessionStorage.getItem("dc_page_start") || "0", 10) || Date.now(); }
+    catch (e) { pageStart = Date.now(); }
+    try { sessionStorage.setItem("dc_page_start", String(pageStart)); } catch (e) {}
+
     return {
       context: {
         currentUrl: location.href,
@@ -255,9 +277,23 @@
         pageViews: pageViews,
         screen: window.screen ? window.screen.width + "x" + window.screen.height : null,
         language: navigator.language || null,
+        visitDurationMs: Date.now() - pageStart,
+        scrollPercent: scrollPercent(),
         capturedAt: new Date().toISOString(),
       },
+      device: deviceLabel(),
+      browser: browserLabel(),
     };
+  }
+
+  function scrollPercent() {
+    try {
+      var doc = document.documentElement;
+      var body = document.body;
+      var scrollTop = doc.scrollTop || body.scrollTop || 0;
+      var height = (doc.scrollHeight || body.scrollHeight) - (doc.clientHeight || body.clientHeight || 0);
+      return height > 0 ? Math.min(100, Math.round((scrollTop / height) * 100)) : 0;
+    } catch (e) { return 0; }
   }
 
   function api(path, options) {
@@ -385,6 +421,23 @@
     inputEl.placeholder = state.config.placeholder;
     root.style.setProperty("--dc-primary", state.config.primary);
 
+    // Apply server-side widget appearance/behaviour config (falls back to defaults).
+    api("/api/chat/widget/config", { method: "GET" }).then(function (d) {
+      var c = d && d.config;
+      if (!c) return;
+      if (c.title) root.querySelector(".dc-header h3").textContent = c.title;
+      if (c.greeting) {
+        root.querySelector(".dc-prechat-greeting").textContent = c.greeting;
+        var textEl = proactiveEl.querySelector(".dc-proactive-text");
+        if (textEl) textEl.textContent = c.greeting;
+      }
+      if (c.primary || c.accentColor) root.style.setProperty("--dc-primary", c.accentColor || c.primary);
+      if (c.position === "bottom-left") { root.style.right = "auto"; root.style.left = "20px"; }
+      if (c.position === "top-right") { root.style.bottom = "auto"; root.style.top = "20px"; }
+      if (c.theme === "dark") root.classList.add("dc-dark");
+      if (c.proactiveEnabled === false) { if (state.proactiveTimer) clearTimeout(state.proactiveTimer); }
+    }).catch(function () {});
+
     try {
       state.visitorName = localStorage.getItem("dc_visitor_name") || "";
       state.visitorEmail = localStorage.getItem("dc_visitor_email") || "";
@@ -504,20 +557,57 @@
     startPolling();
   }
 
-  /* ---------- proactive invitation ---------- */
+  /* ---------- proactive invitation (trigger-aware) ---------- */
+
+  var exitIntentSeen = false;
+  function trackExitIntent(e) {
+    if (e.clientY <= 0 && !exitIntentSeen) {
+      exitIntentSeen = true;
+      checkEngagement({ exitIntent: true });
+    }
+  }
+
+  /** Ask the server which engagement trigger (if any) should fire. */
+  function checkEngagement(extra) {
+    if (!state.visitor || state.open || state.conversation) return;
+    var ctx = (buildMetadata() || {}).context || {};
+    var payload = Object.assign({
+      sessionId: getSessionId(),
+      secondsOnPage: Math.round((ctx.visitDurationMs || 0) / 1000),
+      scrollPercent: ctx.scrollPercent || 0,
+      pageViews: ctx.pageViews || 1,
+      pageUrl: ctx.currentUrl || location.href,
+    }, extra || {});
+    api("/api/chat/widget/engagement", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }).then(function (d) {
+      if (d && d.message) {
+        var textEl = proactiveEl.querySelector(".dc-proactive-text");
+        if (textEl) textEl.textContent = d.message;
+      }
+      if (!state.open && !state.conversation) proactiveEl.classList.add("dc-show");
+    }).catch(function () {});
+  }
 
   function maybeShowProactive() {
     if (!state.config.proactiveDelay) return;
+    // Time-on-page trigger: check once at the configured delay, then every 20s
+    // so a server-side trigger threshold can fire when it is reached.
     state.proactiveTimer = setTimeout(function () {
-      if (!state.open && !state.conversation) {
-        proactiveEl.classList.add("dc-show");
-      }
-    }, state.config.proactiveDelay);
+      checkEngagement();
+      state.proactiveInterval = setInterval(checkEngagement, 20000);
+    }, Math.min(state.config.proactiveDelay, 4000));
+    document.addEventListener("mouseout", trackExitIntent, false);
+    window.addEventListener("scroll", function () {
+      if (scrollPercent() >= 60) checkEngagement({ scrollPercent: 100 });
+    }, { passive: true });
   }
 
   function hideProactive() {
     proactiveEl.classList.remove("dc-show");
     if (state.proactiveTimer) { clearTimeout(state.proactiveTimer); state.proactiveTimer = null; }
+    if (state.proactiveInterval) { clearInterval(state.proactiveInterval); state.proactiveInterval = null; }
   }
 
   /* ---------- emoji ---------- */
@@ -703,14 +793,16 @@
         .then(function () {
           return api("/api/chat/widget/conversations", {
             method: "POST",
-            body: JSON.stringify({
+            body: JSON.stringify(Object.assign({
               sessionId: getSessionId(),
               name: state.visitorName || undefined,
               email: state.visitorEmail || undefined,
               subject: "Website chat",
               initialMessage: text,
               offline: state.agentsOnline === false,
-            }),
+              device: deviceLabel(),
+              browser: browserLabel(),
+            }, buildMetadata())),
           });
         })
         .then(function (d) { state.conversation = d.conversation; });
