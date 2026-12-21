@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { WidgetDemoControls } from "@/components/widget-demo-controls";
+import Link from "next/link";
+import { WidgetDemoControls, OpenWidgetButton } from "@/components/widget-demo-controls";
+import { WidgetEmbedSnippet } from "@/components/widget-embed-snippet";
 import {
   MessageSquare,
   UserCheck,
@@ -10,6 +12,10 @@ import {
   Radar,
   ShieldCheck,
   Sparkles,
+  ArrowRight,
+  Inbox,
+  MessageCircle,
+  CheckCircle2,
 } from "lucide-react";
 
 export const metadata: Metadata = {
@@ -42,26 +48,112 @@ export default function WidgetDemoPage() {
       <div className="relative mx-auto max-w-5xl px-6 py-16">
         {/* Hero */}
         <div className="mb-12 text-center">
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-4 py-1.5 text-xs font-medium text-primary">
+          <div className="animate-fade-in mb-6 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-4 py-1.5 text-xs font-medium text-primary">
             <Sparkles className="h-3.5 w-3.5" />
             Premium live chat · SalesIQ-style
           </div>
-          <div className="gradient-brand mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl text-3xl font-bold text-white shadow-xl shadow-primary/30">
-            D
-          </div>
-          <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
-            DeskNaija Live Chat Widget
+          <h1 className="animate-slide-up mx-auto max-w-3xl text-4xl font-bold tracking-tight text-foreground sm:text-5xl [animation-delay:80ms]">
+            The chat widget, <span className="text-gradient">embedded on any site</span>
           </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-muted-foreground">
+          <p className="animate-slide-up mx-auto mt-4 max-w-2xl text-base leading-relaxed text-muted-foreground [animation-delay:160ms]">
             This page simulates a customer&apos;s website. The chat bubble in the bottom-right corner is the real,
             embeddable widget — visitor intelligence, typing indicators, offline messaging and CSAT, all wired to the
             DeskNaija agent inbox.
           </p>
+          <div className="animate-slide-up mt-8 flex flex-wrap items-center justify-center gap-3 [animation-delay:240ms]">
+            <OpenWidgetButton />
+            <Link
+              href="/dashboard/chat"
+              className="inline-flex h-11 items-center gap-2 rounded-xl border border-border bg-card px-5 text-sm font-semibold text-foreground transition hover:bg-muted/40"
+            >
+              <Inbox className="h-4 w-4" /> See the agent inbox <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <div className="animate-fade-in mt-6 flex flex-wrap items-center justify-center gap-2 text-[11px] font-medium text-muted-foreground [animation-delay:320ms]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" /> Widget live on this page
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1">
+              Tenant: <code className="font-mono text-[10px] text-primary">desknaija-demo</code>
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1">
+              Pre-chat form: <span className="text-success">on</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Simulated customer website */}
+        <div className="animate-slide-up relative mb-12 [animation-delay:200ms]">
+          <div className="pointer-events-none absolute -inset-x-6 -top-6 bottom-0 -z-10 rounded-[32px] bg-[radial-gradient(50%_60%_at_50%_30%,hsl(var(--primary)/0.12),transparent)] blur-2xl" />
+          <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-xl)]">
+            {/* Browser chrome */}
+            <div className="flex items-center gap-2 border-b border-border bg-muted/40 px-4 py-2.5">
+              <span className="flex gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-destructive/60" />
+                <span className="h-2.5 w-2.5 rounded-full bg-warning/60" />
+                <span className="h-2.5 w-2.5 rounded-full bg-success/60" />
+              </span>
+              <span className="mx-auto flex max-w-sm flex-1 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-[11px] text-muted-foreground">
+                <ShieldCheck className="h-3 w-3 text-success" /> www.lagosthreads.ng
+              </span>
+              <span className="w-12" />
+            </div>
+            {/* Fake site content */}
+            <div className="relative p-6 sm:p-8">
+              <div className="pointer-events-none absolute inset-0 bg-grid opacity-40" />
+              <div className="relative">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary">Lagos Threads Co.</p>
+                <p className="mt-2 max-w-md text-lg font-bold tracking-tight text-foreground">
+                  Handmade ankara pieces, shipped across Nigeria in 48 hours.
+                </p>
+                <div className="mt-4 flex gap-2">
+                  <span className="gradient-brand inline-flex h-8 items-center rounded-lg px-3 text-[11px] font-semibold text-white">Shop new arrivals</span>
+                  <span className="inline-flex h-8 items-center rounded-lg border border-border px-3 text-[11px] font-semibold text-muted-foreground">Track my order</span>
+                </div>
+                {/* Widget preview bubble inside the mock site */}
+                <div className="pointer-events-none absolute -bottom-2 right-0 hidden sm:block">
+                  <div className="animate-float-slow flex items-end gap-2">
+                    <div className="rounded-2xl rounded-br-sm border border-border bg-card p-3 shadow-[var(--shadow-lg)]">
+                      <p className="text-[11px] font-semibold text-foreground">Support team</p>
+                      <p className="mt-0.5 max-w-[180px] text-[11px] leading-relaxed text-muted-foreground">
+                        Hi there! 👋 How can we help you today?
+                      </p>
+                    </div>
+                    <span className="gradient-brand flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white shadow-lg shadow-primary/30">
+                      <MessageCircle className="h-5 w-5" />
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p className="mt-3 text-center text-[11px] text-muted-foreground">
+            A mock customer site — the real widget bubble is live in the bottom-right corner of this page.
+          </p>
         </div>
 
         {/* Test controls */}
-        <div className="mb-10">
+        <div className="mb-10" id="test-controls">
           <WidgetDemoControls />
+        </div>
+
+        {/* How it works */}
+        <div className="mb-10">
+          <h2 className="mb-5 text-center text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground/70">
+            How it works
+          </h2>
+          <div className="relative grid gap-4 sm:grid-cols-3">
+            <span aria-hidden className="absolute left-[calc(50%+2.5rem)] right-[calc(-50%+2.5rem)] top-7 hidden border-t-2 border-dashed border-border sm:block" />
+            {STEPS.map((s) => (
+              <div key={s.step} className="surface-panel relative p-5">
+                <div className="gradient-brand mb-3 flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold text-white shadow-md shadow-primary/25">
+                  {s.step}
+                </div>
+                <h3 className="text-sm font-semibold text-foreground">{s.title}</h3>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{s.desc}</p>
+              </div>
+            ))}
+          </div>
         </div>
 
         {/* Feature grid */}
@@ -73,9 +165,9 @@ export default function WidgetDemoPage() {
             {FEATURES.map((f) => (
               <div
                 key={f.title}
-                className="group rounded-2xl border border-border bg-card p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-md"
+                className="group surface-panel p-5 transition-all hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-[var(--shadow-md)]"
               >
-                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
+                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-inset ring-primary/20 transition-colors group-hover:bg-primary/15">
                   <f.icon className="h-5 w-5" />
                 </div>
                 <h3 className="text-sm font-semibold text-foreground">{f.title}</h3>
@@ -85,45 +177,24 @@ export default function WidgetDemoPage() {
           </div>
         </div>
 
-        {/* How it works */}
-        <div className="mb-10 grid gap-4 sm:grid-cols-3">
-          {STEPS.map((s) => (
-            <div key={s.step} className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-              <div className="gradient-brand mb-3 flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold text-white">
-                {s.step}
-              </div>
-              <h3 className="text-sm font-semibold text-foreground">{s.title}</h3>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{s.desc}</p>
-            </div>
-          ))}
+        {/* Embed snippet */}
+        <div className="mb-10">
+          <WidgetEmbedSnippet />
         </div>
 
-        {/* Embed snippet */}
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-primary" />
-            <h2 className="text-sm font-semibold text-foreground">Embed on any website</h2>
+        {/* Closing checklist */}
+        <div className="surface-panel flex flex-col items-center gap-4 p-6 text-center sm:flex-row sm:justify-between sm:text-left">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Ready to put it on your own site?</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Every conversation lands in the same unified inbox — no extra tooling required.
+            </p>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Drop this one script tag on any page. Configure the tenant, color, greeting and whether to show the pre-chat form.
-          </p>
-          <pre className="mt-4 overflow-x-auto rounded-xl border border-border bg-muted/40 p-4 text-xs leading-relaxed text-foreground/80">
-            {`<script
-  src="http://localhost:3000/widget.js"
-  data-tenant="desknaija-demo"
-  data-primary="#14b8a6"
-  data-greeting="Hi there! 👋 How can we help?"
-  data-prechat="true">
-</script>`}
-          </pre>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Or control it programmatically:{" "}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-primary">DeskNaijaChat.open()</code>{" "}
-            /{" "}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-primary">
-              DeskNaijaChat.init({"{ tenant: \"desknaija-demo\" }"})
-            </code>
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5 text-success" /> One script tag</span>
+            <span className="inline-flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5 text-success" /> Tenant-aware</span>
+            <span className="inline-flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5 text-success" /> Free during early access</span>
+          </div>
         </div>
 
         <p className="mt-10 flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground/70">
