@@ -51,51 +51,55 @@ export default async function SurveyPage({
     <PortalShell tenantSlug={tenantSlug} branding={branding} narrow>
       <div className="mx-auto max-w-xl">
         <Card className="overflow-hidden">
-          <div className="h-1 w-full bg-primary" aria-hidden />
-          <CardContent className="p-7 sm:p-8">
+          <div className="gradient-brand h-1 w-full" aria-hidden />
+          <CardContent className="p-7 sm:p-9">
             {!ticket ? (
               <div className="py-8 text-center">
-                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground ring-1 ring-inset ring-border/70">
                   <Star className="h-5 w-5" />
                 </span>
-                <h1 className="mt-4 text-xl font-semibold">Survey not found</h1>
+                <h1 className="mt-4 text-xl font-semibold tracking-tight">Survey not found</h1>
                 <p className="mt-2 text-sm text-muted-foreground">This feedback link is invalid or has expired.</p>
-                <Button asChild variant="outline" size="sm" className="mt-5">
+                <Button asChild variant="outline" size="sm" className="mt-5 rounded-lg">
                   <Link href={portalHref("/portal", tenantSlug)}>Visit the help centre</Link>
                 </Button>
               </div>
             ) : (
               <>
-                <div className="mb-5 text-center">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-primary">{ticketNumber(ticket.number)}</p>
-                  <h1 className="mt-1 text-xl font-bold tracking-tight">{ticket.subject}</h1>
+                <div className="mb-6 text-center">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-primary ring-1 ring-inset ring-primary/20">
+                    <Star className="h-3 w-3" /> {ticketNumber(ticket.number)}
+                  </span>
+                  <h1 className="mt-3 text-xl font-bold tracking-tight sm:text-2xl">{ticket.subject}</h1>
                   <p className="mt-1.5 text-xs text-muted-foreground">
                     Your feedback goes straight to the {branding.brandName} support team.
                   </p>
                 </div>
                 {ticket.satisfactionScore != null ? (
                   <div className="py-6 text-center">
-                    <div className="flex justify-center gap-0.5" aria-label={`Rated ${ticket.satisfactionScore} out of 5`}>
+                    <div className="flex justify-center gap-1" aria-label={`Rated ${ticket.satisfactionScore} out of 5`}>
                       {[1, 2, 3, 4, 5].map((n) => (
                         <Star
                           key={n}
                           className={cn(
-                            "h-7 w-7",
+                            "h-8 w-8",
                             n <= (ticket.satisfactionScore ?? 0)
-                              ? "fill-warning text-warning"
+                              ? "fill-warning text-warning drop-shadow-[0_2px_6px_hsl(var(--warning)/0.4)]"
                               : "text-muted-foreground/30"
                           )}
                         />
                       ))}
                     </div>
-                    <h2 className="mt-3 text-lg font-semibold">
+                    <h2 className="mt-4 text-lg font-semibold tracking-tight">
                       You already rated this support {ticket.satisfactionScore}/5
                     </h2>
                     {ticket.csatComment && (
-                      <p className="mt-1 text-sm italic text-muted-foreground">“{ticket.csatComment}”</p>
+                      <p className="mx-auto mt-2 max-w-sm rounded-xl border border-border/60 bg-muted/30 px-3.5 py-2.5 text-sm italic text-muted-foreground">
+                        “{ticket.csatComment}”
+                      </p>
                     )}
-                    <p className="mt-2 text-sm text-muted-foreground">Thanks again for your feedback!</p>
-                    <Button asChild variant="outline" size="sm" className="mt-5">
+                    <p className="mt-3 text-sm text-muted-foreground">Thanks again for your feedback!</p>
+                    <Button asChild variant="outline" size="sm" className="mt-5 rounded-lg">
                       <Link href={portalHref(ticket.portalToken ? `/portal/tickets/${ticket.id}?token=${encodeURIComponent(ticket.portalToken)}` : "/portal", tenantSlug)}>
                         {ticket.portalToken ? "Back to your request" : "Visit the help centre"}
                       </Link>

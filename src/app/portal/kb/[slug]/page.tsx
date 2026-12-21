@@ -101,13 +101,14 @@ export default async function KbArticlePage({
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_270px]">
         <div>
-          <article className="rounded-2xl border border-border/70 bg-card shadow-[var(--shadow-sm)]">
+          <article className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-[var(--shadow-sm)]">
+            <div className="gradient-brand h-1 w-full" aria-hidden />
             <div className="p-6 sm:p-9">
               <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 {categoryName && (
                   <Link
                     href={portalHref(`/portal/kb?category=${encodeURIComponent(article.categorySlug ?? categoryName)}`, tenantSlug)}
-                    className="rounded-full bg-primary/10 px-2.5 py-1 font-semibold text-primary hover:bg-primary/15"
+                    className="rounded-full bg-primary/10 px-2.5 py-1 font-semibold text-primary ring-1 ring-inset ring-primary/15 transition-colors hover:bg-primary/15"
                   >
                     {categoryName}
                   </Link>
@@ -132,13 +133,13 @@ export default async function KbArticlePage({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 px-6 py-4 sm:px-9">
-              <Button asChild variant="ghost" size="sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-muted/20 px-6 py-4 sm:px-9">
+              <Button asChild variant="ghost" size="sm" className="rounded-lg">
                 <Link href={portalHref("/portal/kb", tenantSlug)}>
                   <ArrowLeft className="h-3.5 w-3.5" /> All articles
                 </Link>
               </Button>
-              <Button asChild variant="brand" size="sm">
+              <Button asChild variant="brand" size="sm" className="rounded-lg">
                 <Link href={portalHref("/portal#request", tenantSlug)}>
                   <MessageSquareText className="h-3.5 w-3.5" /> Submit a ticket
                 </Link>
@@ -148,16 +149,16 @@ export default async function KbArticlePage({
         </div>
 
         <aside className="space-y-5 lg:sticky lg:top-24">
-          <Card className="border-primary/20 bg-primary/[0.045]">
+          <Card className="border-primary/25 bg-gradient-to-br from-primary/[0.07] to-primary/[0.03]">
             <CardContent className="p-5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-primary/15 to-primary/5 text-primary ring-1 ring-inset ring-primary/20">
                 <LifeBuoy className="h-4 w-4" />
               </span>
-              <h2 className="mt-3 text-sm font-semibold">Still need help?</h2>
+              <h2 className="mt-3 text-sm font-semibold tracking-tight">Still need help?</h2>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 Our support team usually replies within business hours. Send us the details and we&apos;ll take it from there.
               </p>
-              <Button asChild variant="brand" size="sm" className="mt-3 w-full">
+              <Button asChild variant="brand" size="sm" className="mt-3.5 w-full rounded-lg">
                 <Link href={portalHref("/portal#request", tenantSlug)}>
                   <MessageSquareText className="h-3.5 w-3.5" /> Submit a ticket
                 </Link>

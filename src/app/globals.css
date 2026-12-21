@@ -162,18 +162,20 @@
     -webkit-backdrop-filter: blur(20px) saturate(160%);
     border: 1px solid hsl(var(--border) / 0.6);
   }
-  /* Restrained brand gradient — deep teal, used only on hero/promo surfaces and primary CTAs */
+  /* Restrained brand gradient — token-driven so branded surfaces (portal heroes,
+     brand CTAs) follow the workspace accent; outside a themed subtree the teal
+     tokens keep the original look. */
   .gradient-brand {
-    background-image: linear-gradient(135deg, hsl(var(--primary-strong)) 0%, hsl(189 70% 30%) 55%, hsl(192 68% 36%) 100%);
+    background-image: linear-gradient(135deg, hsl(var(--primary-strong)) 0%, hsl(var(--primary)) 55%, hsl(var(--ring)) 100%);
   }
   .gradient-brand-soft {
-    background-image: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(192 65% 40%) 100%);
+    background-image: linear-gradient(135deg, hsl(var(--primary-strong)) 0%, hsl(var(--primary)) 60%, hsl(var(--ring)) 110%);
   }
   .gradient-ink {
     background-image: linear-gradient(180deg, hsl(222 47% 11%) 0%, hsl(222 45% 8%) 100%);
   }
   .text-gradient {
-    background-image: linear-gradient(120deg, hsl(var(--primary-strong)) 0%, hsl(189 70% 32%) 45%, hsl(192 68% 40%) 100%);
+    background-image: linear-gradient(120deg, hsl(var(--primary-strong)) 0%, hsl(var(--primary)) 45%, hsl(var(--ring)) 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;

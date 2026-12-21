@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, Search } from "lucide-react";
+import { AlertCircle, Loader2, Search } from "lucide-react";
 import { storeRecentTicket } from "@/lib/portal-client";
 import { portalHref } from "@/lib/portal-shared";
 
@@ -56,6 +56,7 @@ export function PortalTrackForm({ tenantSlug }: { tenantSlug: string }) {
         <Label htmlFor="t-number">Ticket number</Label>
         <Input
           id="t-number"
+          className="h-11 rounded-xl"
           value={form.number}
           onChange={(e) => setForm({ ...form, number: e.target.value })}
           placeholder="e.g. 1042 or #01042"
@@ -68,6 +69,7 @@ export function PortalTrackForm({ tenantSlug }: { tenantSlug: string }) {
         <Input
           id="t-email"
           type="email"
+          className="h-11 rounded-xl"
           value={form.email}
           onChange={(e) => setForm({ ...form, email: e.target.value })}
           placeholder="you@email.com"
@@ -76,11 +78,11 @@ export function PortalTrackForm({ tenantSlug }: { tenantSlug: string }) {
         />
       </div>
       {error && (
-        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {error}
+        <p role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </p>
       )}
-      <Button type="submit" variant="outline" className="w-full" disabled={loading}>
+      <Button type="submit" variant="outline" className="h-11 w-full rounded-xl" disabled={loading}>
         {loading ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" /> Looking up…

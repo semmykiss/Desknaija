@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Loader2, Paperclip, Send, Upload, X } from "lucide-react";
+import { AlertCircle, Loader2, Paperclip, Send, Upload, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { formatFileSize } from "@/lib/portal-shared";
 
 const MAX_FILES = 5;
 
@@ -28,6 +30,7 @@ export function PortalReplyForm({
   const [body, setBody] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [fileInputKey, setFileInputKey] = useState(0);
+  const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
@@ -99,6 +102,7 @@ export function PortalReplyForm({
         </Label>
         <Textarea
           id="portal-reply-body"
+          className="rounded-xl"
           value={body}
           onChange={(e) => setBody(e.target.value)}
           rows={4}
@@ -113,10 +117,25 @@ export function PortalReplyForm({
           <div className="flex flex-wrap items-center gap-2">
             <label
               htmlFor="portal-reply-files"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-border bg-muted/20 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                handleFiles(e.dataTransfer?.files ?? null);
+              }}
+              className={cn(
+                "inline-flex cursor-pointer items-center gap-1.5 rounded-full border-2 border-dashed px-3.5 py-1.5 text-xs font-medium transition-all",
+                dragOver
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border/80 bg-muted/25 text-muted-foreground hover:border-primary/50 hover:text-foreground"
+              )}
             >
               <Upload className="h-3.5 w-3.5" />
-              {files.length ? `${files.length} file${files.length > 1 ? "s" : ""} selected` : "Attach files"}
+              {files.length ? `${files.length} file${files.length > 1 ? "s" : ""} selected` : "Attach files or drag & drop"}
               <input
                 key={fileInputKey}
                 id="portal-reply-files"
@@ -135,11 +154,16 @@ export function PortalReplyForm({
               {files.map((f, i) => (
                 <li
                   key={`${f.name}-${i}`}
-                  className="flex items-center justify-between gap-2 rounded-lg border bg-card px-3 py-1.5 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-card px-3 py-2 text-xs shadow-xs"
                 >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <Paperclip className="h-3 w-3 shrink-0 text-muted-foreground" />
-                    <span className="truncate">{f.name}</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                      <Paperclip className="h-3 w-3" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{f.name}</span>
+                      <span className="block text-[11px] text-muted-foreground">{formatFileSize(f.size)}</span>
+                    </span>
                   </span>
                   <button
                     type="button"
@@ -148,7 +172,7 @@ export function PortalReplyForm({
                       setFiles((prev) => prev.filter((_, idx) => idx !== i));
                       setFileInputKey((k) => k + 1);
                     }}
-                    className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -160,13 +184,13 @@ export function PortalReplyForm({
       )}
 
       {error && (
-        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {error}
+        <p role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">
-          {notice}
+        <p role="status" className="flex items-start gap-2 rounded-xl border border-warning/25 bg-warning/10 px-3.5 py-2.5 text-sm text-warning">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {notice}
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -175,7 +199,7 @@ export function PortalReplyForm({
             ? "Replying to a resolved or closed ticket reopens it."
             : "We'll email the support team right away."}
         </p>
-        <Button type="submit" variant="brand" disabled={loading || !body.trim()}>
+        <Button type="submit" variant="brand" className="rounded-xl" disabled={loading || !body.trim()}>
           {loading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" /> Sending…

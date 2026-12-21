@@ -95,14 +95,23 @@ export function hexToHsl(hex: string): { h: number; s: number; l: number } | nul
 /**
  * CSS custom properties that re-theme the design system (primary/ring/glow)
  * for a branded portal subtree using the workspace accent colour.
+ *
+ * `--primary-deep` is a guaranteed-dark, slightly more saturated ramp of the
+ * accent used for hero surfaces and brand gradients, so white text stays
+ * readable even when a workspace picks a pale accent. `--brand-ink` is the
+ * text colour for brand-gradient surfaces (dark ink on pale accents).
  */
 export function portalAccentStyle(accent?: string | null): Record<string, string> {
   const hsl = hexToHsl(accent ?? "") ?? hexToHsl(DEFAULT_PORTAL_ACCENT)!;
   const foreground = hsl.l > 62 ? "222 47% 11%" : "0 0% 100%";
+  const deepL = Math.max(10, Math.min(26, hsl.l - 8));
+  const deepS = Math.max(24, Math.min(88, hsl.s));
   return {
     "--primary": `${hsl.h} ${hsl.s}% ${hsl.l}%`,
     "--primary-strong": `${hsl.h} ${hsl.s}% ${Math.max(8, hsl.l - 6)}%`,
+    "--primary-deep": `${hsl.h} ${deepS}% ${deepL}%`,
     "--primary-foreground": foreground,
+    "--brand-ink": foreground,
     "--ring": `${hsl.h} ${hsl.s}% ${Math.min(90, hsl.l + 4)}%`,
     "--primary-glow": `${hsl.h} ${hsl.s}% ${hsl.l}% / 0.12`,
   };

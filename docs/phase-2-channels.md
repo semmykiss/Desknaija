@@ -1142,5 +1142,34 @@ the built-in ticket types and hides the attachment UI/APIs.
 - No email to the customer confirming a portal reply/CSAT submission beyond
   the existing notification/CSAT email paths; no unsubscribe/preference centre.
 
+### UI refresh (post-2k)
+
+The portal received a visual upgrade on top of the functional 2k module. No
+behaviour, routes, payloads or tests changed — only presentation:
+
+- **Accent-aware brand gradients.** `.gradient-brand` / `.text-gradient` and
+  the `brand` button variant now derive from the `--primary*` tokens instead
+  of hard-coded teal stops, so hero surfaces, brand buttons and the brand mark
+  follow the workspace accent. Outside a themed subtree the teal tokens keep
+  the previous dashboard look. `portalAccentStyle` gained `--primary-deep`
+  (a guaranteed-dark, slightly more saturated ramp so white hero text stays
+  readable even for pale accents) and `--brand-ink` (dark ink on pale accents).
+- **Portal shell.** Brand hairline, glassy sticky header with pill navigation
+  and a support-email chip, and a three-column footer (brand, explore,
+  support) on a soft gradient canvas.
+- **Pages.** Gradient hero bands with grid texture, glow blobs and CTAs on the
+  home/KB/services pages; gradient icon tiles, hover lift and numbered cards;
+  refined article typography and sidebar; connected "how it works" steps.
+- **Ticket page.** Gradient summary strip, status pills with dots, chip-style
+  metadata, gradient support avatars with role chips, iconed timeline events
+  and a composer-style reply card.
+- **Forms & CSAT.** Larger rounded inputs, drag-and-drop attachment dropzones
+  with file-size chips, iconed alerts, and bigger glowing stars with a
+  celebratory success state.
+
+Verified with `npx tsc --noEmit`, `npm run build`, `npx vitest run`
+(267 passed) and the live `tests/portal-http.test.ts` matrix (10/10) — the
+refresh is presentational only and the existing portal assertions still hold.
+
 ---
 

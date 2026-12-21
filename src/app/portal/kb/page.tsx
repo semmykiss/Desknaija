@@ -6,7 +6,6 @@ import { db } from "@/lib/db";
 import { kbArticles, kbCategories } from "@/lib/db/schema";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { PortalShell } from "@/components/portal-shell";
 import { getPortalContext, resolvePortalPageTenant } from "@/lib/portal";
 import { portalHref } from "@/lib/portal-shared";
@@ -82,33 +81,42 @@ export default async function PortalKbIndexPage({
 
   return (
     <PortalShell tenantSlug={slug} branding={branding} active="kb">
-      <section className="relative mb-7 overflow-hidden rounded-3xl border border-border/70 bg-card px-6 py-8 shadow-[var(--shadow-sm)] sm:px-9">
+      <section className="relative mb-8 overflow-hidden rounded-3xl text-white shadow-[var(--shadow-lg)]">
         <div
           aria-hidden
-          className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-primary/15 blur-3xl"
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(135deg, hsl(var(--primary-deep)) 0%, hsl(var(--primary)) 55%, hsl(var(--ring)) 110%)",
+          }}
         />
-        <div className="relative max-w-2xl">
-          <Badge variant="info" className="mb-3 gap-1.5">
+        <div aria-hidden className="absolute inset-0 bg-grid-dark opacity-50" />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-white/10 blur-3xl"
+        />
+        <div className="relative px-6 py-10 sm:px-10">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold tracking-tight ring-1 ring-inset ring-white/25 backdrop-blur-sm">
             <BookOpen className="h-3 w-3" /> {branding.brandName} help centre
-          </Badge>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Knowledge base</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
+          </span>
+          <h1 className="mt-3.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">Knowledge base</h1>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/85">
             Guides, troubleshooting steps and answers from our support team.
           </p>
-          <form action="/portal/kb" method="GET" className="mt-5 flex flex-col gap-2 sm:flex-row">
+          <form action="/portal/kb" method="GET" className="mt-6 flex flex-col gap-2 sm:flex-row">
             <input type="hidden" name="tenant" value={slug} />
             {category && <input type="hidden" name="category" value={category} />}
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 name="q"
                 defaultValue={q}
                 aria-label="Search help articles"
                 placeholder="Search articles…"
-                className="h-10 w-full rounded-[10px] border border-input bg-background pl-9 pr-3 text-sm shadow-xs outline-none transition focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
+                className="h-11 w-full rounded-xl border border-transparent bg-card pl-10 pr-3 text-sm text-foreground shadow-[var(--shadow-md)] outline-none transition focus-visible:ring-2 focus-visible:ring-white/60"
               />
             </div>
-            <Button type="submit" variant="brand">
+            <Button type="submit" className="h-11 rounded-xl bg-white px-5 font-semibold text-[hsl(var(--primary-deep))] hover:bg-white/90">
               Search
             </Button>
           </form>
@@ -172,13 +180,13 @@ export default async function PortalKbIndexPage({
                       className="group block rounded-2xl border border-border/70 bg-card p-5 shadow-[var(--shadow-xs)] transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-[var(--shadow-md)]"
                     >
                       <div className="flex items-start gap-4">
-                        <span className="mt-0.5 hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:flex">
+                        <span className="mt-0.5 hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary/15 to-primary/5 text-primary ring-1 ring-inset ring-primary/20 transition-transform duration-200 group-hover:scale-105 sm:flex">
                           <BookOpen className="h-4 w-4" />
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             {categoryName && (
-                              <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                              <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary ring-1 ring-inset ring-primary/15">
                                 {categoryName}
                               </span>
                             )}
@@ -245,16 +253,16 @@ export default async function PortalKbIndexPage({
             </CardContent>
           </Card>
 
-          <Card className="border-primary/20 bg-primary/[0.045]">
+          <Card className="border-primary/25 bg-gradient-to-br from-primary/[0.07] to-primary/[0.03]">
             <CardContent className="p-5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-primary/15 to-primary/5 text-primary ring-1 ring-inset ring-primary/20">
                 <LifeBuoy className="h-4 w-4" />
               </span>
-              <h2 className="mt-3 text-sm font-semibold">Still need a hand?</h2>
+              <h2 className="mt-3 text-sm font-semibold tracking-tight">Still need a hand?</h2>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 Can&apos;t find what you need? Send us the details and we&apos;ll follow up by email.
               </p>
-              <Button asChild variant="brand" size="sm" className="mt-3 w-full">
+              <Button asChild variant="brand" size="sm" className="mt-3.5 w-full rounded-lg">
                 <Link href={portalHref("/portal#request", slug)}>
                   <MessageSquareText className="h-3.5 w-3.5" /> Submit a ticket
                 </Link>

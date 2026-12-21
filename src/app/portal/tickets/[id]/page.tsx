@@ -41,10 +41,17 @@ export const dynamic = "force-dynamic";
 const VISIBLE_EVENTS = ["created", "customer_reply", "reopened", "csat", "reply"] as const;
 
 const STATUS_STYLE: Record<string, string> = {
-  open: "bg-info/15 text-info",
-  pending: "bg-warning/15 text-warning",
-  resolved: "bg-success/15 text-success",
-  closed: "bg-muted text-muted-foreground",
+  open: "bg-info/10 text-info ring-info/25",
+  pending: "bg-warning/10 text-warning ring-warning/25",
+  resolved: "bg-success/10 text-success ring-success/25",
+  closed: "bg-muted text-muted-foreground ring-border/70",
+};
+
+const STATUS_DOT: Record<string, string> = {
+  open: "bg-info",
+  pending: "bg-warning",
+  resolved: "bg-success",
+  closed: "bg-muted-foreground/60",
 };
 
 function humanizeSlug(slug: string): string {
@@ -226,37 +233,38 @@ export default async function PortalTicketPage({
       />
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <Button asChild variant="ghost" size="sm" className="-ml-2">
+        <Button asChild variant="ghost" size="sm" className="-ml-2 rounded-lg">
           <Link href={portalHref("/portal", tenantSlug)}>
             <ArrowLeft className="h-3.5 w-3.5" /> Help centre
           </Link>
         </Button>
-        <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
-          <Lock className="h-3 w-3" /> Private request link
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground shadow-xs">
+          <Lock className="h-3 w-3 text-primary" /> Private request link
         </span>
       </div>
 
       {/* Ticket summary */}
       <Card className="overflow-hidden">
-        <div className="h-1 w-full bg-primary" aria-hidden />
+        <div className="gradient-brand h-1 w-full" aria-hidden />
         <CardContent className="p-6 sm:p-7">
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={cn(
-                "rounded-full px-2.5 py-1 text-[11px] font-semibold",
-                STATUS_STYLE[ticket.status] ?? "bg-muted text-muted-foreground"
+                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset",
+                STATUS_STYLE[ticket.status] ?? "bg-muted text-muted-foreground ring-border/70"
               )}
             >
+              <span className={cn("h-1.5 w-1.5 rounded-full", STATUS_DOT[ticket.status] ?? "bg-muted-foreground/60")} aria-hidden />
               {STATUS_LABELS[ticket.status] ?? ticket.status}
             </span>
-            <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">
+            <span className="rounded-full border border-border/70 bg-muted/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
               {PRIORITY_LABELS[ticket.priority] ?? ticket.priority} priority
             </span>
-            <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">{typeName}</span>
-            <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">
+            <span className="rounded-full border border-border/70 bg-muted/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">{typeName}</span>
+            <span className="rounded-full border border-border/70 bg-muted/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
               {CHANNEL_LABELS[ticket.channel] ?? ticket.channel}
             </span>
-            <span className="ml-auto font-mono text-xs font-medium text-muted-foreground">
+            <span className="ml-auto rounded-md border border-border/70 bg-muted px-2 py-1 font-mono text-[11px] font-medium text-muted-foreground">
               {ticketNumber(ticket.number)}
             </span>
           </div>
@@ -277,12 +285,14 @@ export default async function PortalTicketPage({
           </p>
 
           {(service || customFieldRows.length > 0) && (
-            <div className="mt-5 grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4 sm:grid-cols-2">
+            <div className="mt-5 grid gap-4 rounded-xl border border-border/70 bg-muted/25 p-4 sm:grid-cols-2">
               {service && (
                 <div className="sm:col-span-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Service</p>
-                  <p className="mt-1 flex items-start gap-1.5 text-sm font-medium">
-                    <LifeBuoy className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Service</p>
+                  <p className="mt-1.5 flex items-start gap-2 text-sm font-medium">
+                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary ring-1 ring-inset ring-primary/20">
+                      <LifeBuoy className="h-3 w-3" />
+                    </span>
                     <span>
                       {service.name}
                       {service.description && (
@@ -294,15 +304,15 @@ export default async function PortalTicketPage({
               )}
               {customFieldRows.map((row) => (
                 <div key={row.slug}>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{row.label}</p>
-                  <p className="mt-1 whitespace-pre-wrap text-sm text-foreground/90">{row.value}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{row.label}</p>
+                  <p className="mt-1.5 whitespace-pre-wrap text-sm font-medium text-foreground/90">{row.value}</p>
                 </div>
               ))}
             </div>
           )}
 
           {closed && (
-            <div className="mt-5 flex flex-wrap items-center gap-2 rounded-xl bg-success/10 px-3.5 py-2.5 text-sm text-success">
+            <div className="mt-5 flex flex-wrap items-center gap-2.5 rounded-xl border border-success/25 bg-success/10 px-3.5 py-2.5 text-sm text-success">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>
                 This request has been marked as resolved. If it isn&apos;t sorted, reply below and we&apos;ll reopen it.
@@ -319,20 +329,20 @@ export default async function PortalTicketPage({
 
       {/* CSAT prompt */}
       {canRate && (
-        <Card className="mt-5 border-warning/25 bg-warning/[0.07]">
+        <Card className="mt-5 overflow-hidden border-warning/30 bg-gradient-to-br from-warning/[0.09] to-warning/[0.04]">
           <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
             <div className="flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning ring-1 ring-inset ring-warning/25">
                 <Star className="h-4 w-4" />
               </span>
               <div>
-                <p className="font-semibold">How did we do?</p>
+                <p className="font-semibold tracking-tight">How did we do?</p>
                 <p className="text-sm text-muted-foreground">
                   Rate the support you received — it takes about 10 seconds.
                 </p>
               </div>
             </div>
-            <Button asChild variant="brand" size="sm">
+            <Button asChild variant="brand" size="sm" className="rounded-lg">
               <Link href={portalHref(`/portal/survey/${ticket.csatToken}`, tenantSlug)}>Rate support</Link>
             </Button>
           </CardContent>
@@ -340,27 +350,34 @@ export default async function PortalTicketPage({
       )}
 
       {ticket.satisfactionScore != null && (
-        <Card className="mt-5">
+        <Card className="mt-5 border-border/70">
           <CardContent className="flex flex-wrap items-center gap-3 p-5">
-            <div className="flex items-center gap-0.5" aria-label={`Rated ${ticket.satisfactionScore} out of 5`}>
-              {[1, 2, 3, 4, 5].map((n) => (
-                <Star
-                  key={n}
-                  className={cn(
-                    "h-4 w-4",
-                    n <= (ticket.satisfactionScore ?? 0)
-                      ? "fill-warning text-warning"
-                      : "text-muted-foreground/30"
-                  )}
-                />
-              ))}
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-warning/10 text-warning ring-1 ring-inset ring-warning/25">
+              <Star className="h-4 w-4 fill-warning" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-0.5" aria-label={`Rated ${ticket.satisfactionScore} out of 5`}>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <Star
+                    key={n}
+                    className={cn(
+                      "h-4 w-4",
+                      n <= (ticket.satisfactionScore ?? 0)
+                        ? "fill-warning text-warning"
+                        : "text-muted-foreground/30"
+                    )}
+                  />
+                ))}
+              </div>
+              <p className="mt-1 text-sm text-muted-foreground">
+                You rated this support <span className="font-semibold text-foreground">{ticket.satisfactionScore}/5</span>.
+                Thank you for your feedback!
+              </p>
             </div>
-            <p className="text-sm text-muted-foreground">
-              You rated this support <span className="font-medium text-foreground">{ticket.satisfactionScore}/5</span>.
-              Thank you for your feedback!
-            </p>
             {ticket.csatComment && (
-              <p className="w-full text-sm italic text-muted-foreground">“{ticket.csatComment}”</p>
+              <p className="w-full rounded-xl border border-border/60 bg-muted/30 px-3.5 py-2.5 text-sm italic text-muted-foreground">
+                “{ticket.csatComment}”
+              </p>
             )}
           </CardContent>
         </Card>
@@ -370,8 +387,11 @@ export default async function PortalTicketPage({
       {ticketUploads.length > 0 && (
         <Card className="mt-5">
           <CardContent className="p-5">
-            <p className="mb-3 flex items-center gap-2 text-sm font-semibold">
-              <FileText className="h-4 w-4 text-primary" /> Shared files
+            <p className="mb-3 flex items-center gap-2 text-sm font-semibold tracking-tight">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-inset ring-primary/20">
+                <FileText className="h-3.5 w-3.5" />
+              </span>
+              Shared files
             </p>
             <PortalAttachmentList ticketId={ticket.id} token={token} attachments={ticketUploads} />
           </CardContent>
@@ -379,96 +399,127 @@ export default async function PortalTicketPage({
       )}
 
       {/* Conversation */}
-      <section aria-label="Conversation" className="mt-6 space-y-3">
-        <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Conversation</h2>
+      <section aria-label="Conversation" className="mt-8">
+        <div className="mb-4 flex items-center gap-2">
+          <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Conversation</h2>
+          {items.length > 0 && (
+            <span className="rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+              {items.length}
+            </span>
+          )}
+          <span className="h-px flex-1 bg-border/70" aria-hidden />
+        </div>
         {items.length === 0 ? (
           <Card>
-            <CardContent className="p-6 text-center text-sm text-muted-foreground">
-              No messages yet. Add a reply below and our team will follow up.
+            <CardContent className="flex flex-col items-center p-8 text-center">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-inset ring-primary/20">
+                <MessageSquare className="h-4.5 w-4.5" />
+              </span>
+              <p className="mt-3 text-sm text-muted-foreground">
+                No messages yet. Add a reply below and our team will follow up.
+              </p>
             </CardContent>
           </Card>
         ) : (
-          items.map((item) => {
-            if (item.kind === "event") {
-              const Icon =
-                item.title === "csat" ? Star : item.title === "created" ? Sparkles : item.title === "reopened" ? Clock : MessageSquare;
+          <div className="space-y-3">
+            {items.map((item) => {
+              if (item.kind === "event") {
+                const Icon =
+                  item.title === "csat" ? Star : item.title === "created" ? Sparkles : item.title === "reopened" ? Clock : MessageSquare;
+                return (
+                  <div key={`event-${item.id}`} className="flex items-center gap-2.5 px-1 py-0.5 text-xs text-muted-foreground">
+                    <span
+                      className={cn(
+                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border/70 bg-card shadow-xs",
+                        item.title === "csat" ? "text-warning" : item.title === "reopened" ? "text-info" : "text-primary/70"
+                      )}
+                    >
+                      <Icon className="h-3 w-3" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      {item.actorName && <span className="font-medium text-foreground/80">{item.actorName} </span>}
+                      {item.body}
+                    </span>
+                    <span className="shrink-0" title={formatDateTime(item.at)}>
+                      {formatRelative(item.at)}
+                    </span>
+                  </div>
+                );
+              }
+
+              const mine = item.authorType === "customer";
               return (
-                <div key={`event-${item.id}`} className="flex items-center gap-2 px-1 py-0.5 text-xs text-muted-foreground">
-                  <Icon
-                    className={cn(
-                      "h-3.5 w-3.5 shrink-0",
-                      item.title === "csat" ? "text-warning" : item.title === "reopened" ? "text-info" : "text-primary/70"
-                    )}
-                  />
-                  <span className="min-w-0 flex-1">
-                    {item.actorName && <span className="font-medium text-foreground/80">{item.actorName} </span>}
+                <div
+                  key={`message-${item.id}`}
+                  className={cn(
+                    "rounded-2xl border p-4 shadow-[var(--shadow-xs)] sm:p-5",
+                    mine
+                      ? "border-border/70 bg-card"
+                      : "border-primary/25 bg-gradient-to-br from-primary/[0.07] to-primary/[0.03]"
+                  )}
+                >
+                  <div className="mb-3 flex items-center gap-2.5">
+                    <span
+                      className={cn(
+                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-bold",
+                        mine
+                          ? "bg-muted text-muted-foreground ring-1 ring-inset ring-border/70"
+                          : "gradient-brand text-[hsl(var(--brand-ink,var(--primary-foreground)))] shadow-[0_3px_8px_-2px_hsl(var(--primary)/0.5),inset_0_1px_0_0_rgb(255_255_255/0.18)]"
+                      )}
+                    >
+                      {(item.author || "?").slice(0, 1).toUpperCase()}
+                    </span>
+                    <span className="min-w-0 truncate text-sm font-semibold tracking-tight">
+                      {item.author}
+                      {mine ? (
+                        <span className="ml-2 rounded-full border border-border/70 bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                          you
+                        </span>
+                      ) : (
+                        <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary ring-1 ring-inset ring-primary/15">
+                          Support team
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      className="ml-auto shrink-0 text-[11px] text-muted-foreground"
+                      title={formatDateTime(item.at)}
+                    >
+                      {formatRelative(item.at)}
+                    </span>
+                  </div>
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/85">
                     {item.body}
-                  </span>
-                  <span className="shrink-0" title={formatDateTime(item.at)}>
-                    {formatRelative(item.at)}
-                  </span>
+                  </p>
+                  {item.attachments.length > 0 && (
+                    <PortalAttachmentList
+                      ticketId={ticket.id}
+                      token={token}
+                      attachments={item.attachments}
+                      className="mt-3 border-t border-border/60 pt-3"
+                    />
+                  )}
                 </div>
               );
-            }
-
-            const mine = item.authorType === "customer";
-            return (
-              <div
-                key={`message-${item.id}`}
-                className={cn(
-                  "rounded-2xl border p-4 shadow-[var(--shadow-xs)] sm:p-5",
-                  mine ? "border-border/70 bg-card" : "border-primary/20 bg-primary/[0.055]"
-                )}
-              >
-                <div className="mb-2.5 flex items-center gap-2.5">
-                  <span
-                    className={cn(
-                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-                      mine ? "bg-muted text-muted-foreground" : "bg-primary/15 text-primary"
-                    )}
-                  >
-                    {(item.author || "?").slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="min-w-0 truncate text-sm font-semibold">
-                    {item.author}
-                    <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                      {mine ? "(you)" : "· Support team"}
-                    </span>
-                  </span>
-                  <span
-                    className="ml-auto shrink-0 text-[11px] text-muted-foreground"
-                    title={formatDateTime(item.at)}
-                  >
-                    {formatRelative(item.at)}
-                  </span>
-                </div>
-                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/85">
-                  {item.body}
-                </p>
-                {item.attachments.length > 0 && (
-                  <PortalAttachmentList
-                    ticketId={ticket.id}
-                    token={token}
-                    attachments={item.attachments}
-                    className="mt-3 border-t border-border/60 pt-3"
-                  />
-                )}
-              </div>
-            );
-          })
+            })}
+          </div>
         )}
       </section>
 
       {/* Reply */}
-      <Card id="reply" className="mt-6 scroll-mt-24">
+      <Card id="reply" className="mt-6 scroll-mt-24 overflow-hidden">
+        <div className="gradient-brand h-1 w-full" aria-hidden />
         <CardContent className="p-5 sm:p-6">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <p className="flex items-center gap-2 text-sm font-semibold">
-              <MessageSquare className="h-4 w-4 text-primary" /> Add a reply
+            <p className="flex items-center gap-2 text-sm font-semibold tracking-tight">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-inset ring-primary/20">
+                <MessageSquare className="h-3.5 w-3.5" />
+              </span>
+              Add a reply
             </p>
             {attachmentsEnabled && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                <ShieldCheck className="h-3 w-3" /> Files are scanned before sharing
+              <span className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/40 px-2.5 py-1 text-[11px] text-muted-foreground">
+                <ShieldCheck className="h-3 w-3 text-primary" /> Files are scanned before sharing
               </span>
             )}
           </div>
