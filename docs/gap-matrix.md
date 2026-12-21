@@ -30,6 +30,7 @@ roadmap phase). See [docs/phase-0-rbac.md](phase-0-rbac.md) and
 | Append‑only audit log (DB trigger) + login/SSO/MFA auditing | ✅ (login audit 1‑F) | Audit log | Audit (Enterprise) | Audit trail |
 | Invites (accept‑by‑token signup, role + scope captured) | ✅ | — | — | — |
 | Customer portal (multi-tenant branding, ticket intake, tracking, replies/reopen, attachments, CSAT, KB surf, service catalogue) | ✅ (services 1‑F, portal 2k) | Customer portal | Customer portal | Portal |
+| Customer records (contacts, ticket counts, chat visitor intelligence, search, audited contact editing via `customer.edit`) | ✅ | Contacts | Contacts / Users | Contacts |
 | CSAT surveys (rating + comment via token link) | ✅ | CSAT | CSAT | CSAT |
 | Inbound email channel (Microsoft Graph mailbox delta sync or provider-agnostic forwarding webhook with per-connection secret → threaded tickets; Resend/stub fallback) | ✅ 2‑F (Graph 2a, inbound webhook 2i) | Email channel | Email channel | Email channel |
 | Outbound email via tenant mailbox (Graph sendMail, threaded replies) | ✅ 2-F | Email channel | Email channel | Email channel |

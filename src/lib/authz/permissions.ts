@@ -36,6 +36,7 @@ export const PERMISSIONS = {
   "apikey.manage": { category: "api", description: "Create, configure and revoke public REST API keys" },
 
   "customer.view": { category: "customers", description: "View customer records" },
+  "customer.edit": { category: "customers", description: "Edit customer contact details (name, email, phone, company)" },
   "report.view": { category: "reports", description: "View analytics and reports" },
   "audit.view": { category: "audit", description: "View the audit log" },
 
@@ -98,7 +99,7 @@ export const ROLE_DEFS = {
       "chat.view", "chat.reply", "chat.manage",
       "channel.view", "webhook.view",
       "call.view", "call.manage",
-      "customer.view", "report.view",
+      "customer.view", "customer.edit", "report.view",
       "kb.view", "kb.manage", "canned.view", "canned.manage", "macro.view", "macro.manage",
       "sla.view", "sla.manage", "automation.view", "automation.manage",
       "category.manage", "tag.manage",

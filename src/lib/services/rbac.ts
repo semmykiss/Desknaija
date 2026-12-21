@@ -37,6 +37,7 @@ import {
   isPermissionCode,
   type PermissionCode,
   type ScopeType,
+  type SystemRoleKey,
 } from "@/lib/authz/permissions";
 import { isUuid } from "@/lib/authz/actor";
 import { writeAudit } from "@/lib/audit";
@@ -158,6 +159,36 @@ export async function ensurePermissionsCatalogue(): Promise<Record<string, unkno
   }));
   await db.insert(permissions).values(rows).onConflictDoNothing();
   return { permissions: rows.length };
+}
+
+/**
+ * Idempotent backfill: grant every system role the permissions its ROLE_DEFS
+ * bundle lists but its role_permissions rows are missing (e.g. permissions added
+ * to the catalogue after a tenant was provisioned). Returns the row count added.
+ */
+export async function syncSystemRolePermissions(): Promise<number> {
+  const roleRows = await db
+    .select({ id: roles.id, key: roles.key })
+    .from(roles)
+    .where(eq(roles.isSystem, true));
+  let inserted = 0;
+  for (const r of roleRows) {
+    const def = ROLE_DEFS[r.key as SystemRoleKey];
+    if (!def || def.permissions.length === 0) continue;
+    const existing = await db
+      .select({ code: rolePermissions.permissionCode })
+      .from(rolePermissions)
+      .where(eq(rolePermissions.roleId, r.id));
+    const have = new Set(existing.map((e) => e.code));
+    const missing = def.permissions.filter((p) => !have.has(p));
+    if (missing.length === 0) continue;
+    await db
+      .insert(rolePermissions)
+      .values(missing.map((code) => ({ roleId: r.id, permissionCode: code })))
+      .onConflictDoNothing();
+    inserted += missing.length;
+  }
+  return inserted;
 }
 
 export async function getDefaultDepartment(tenantId: string): Promise<{ id: string; name: string } | null> {
