@@ -691,7 +691,7 @@ export async function listTickets(tenantId: string, filters: TicketFilters = {},
     conditions.push(
       sql`(${tickets.subject} ilike ${like} or ${tickets.number}::text ilike ${like}
         or exists (select 1 from customers c where c.id = ${tickets.customerId} and (c.name ilike ${like} or c.email ilike ${like}))
-        or exists (select 1 from messages m where m.ticket_id = ${tickets.id} and m.body ilike ${like}))`
+        or exists (select 1 from messages m where m.ticket_id = tickets.id and m.body ilike ${like}))`
     );
   }
 
@@ -1004,8 +1004,8 @@ export async function listAgents(tenantId: string) {
       title: users.title,
       availability: users.availability,
       createdAt: users.createdAt,
-      openCount: sql<number>`(select count(*) from tickets where tickets.assignee_id = ${users.id} and tickets.status in ('open','pending'))::int`,
-      resolvedCount: sql<number>`(select count(*) from tickets where tickets.assignee_id = ${users.id} and tickets.status in ('resolved','closed'))::int`,
+      openCount: sql<number>`(select count(*) from tickets where tickets.assignee_id = users.id and tickets.status in ('open','pending'))::int`,
+      resolvedCount: sql<number>`(select count(*) from tickets where tickets.assignee_id = users.id and tickets.status in ('resolved','closed'))::int`,
     })
     .from(users)
     .where(and(eq(users.tenantId, tenantId), eq(users.isActive, true), inArray(users.role, ["owner", "admin", "agent"])))

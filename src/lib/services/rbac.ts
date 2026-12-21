@@ -209,10 +209,12 @@ export async function listDepartments(tenantId: string) {
   const rows = await db
     .select({
       department: departments,
-      memberCount: sql<number>`(select count(*)::int from user_departments ud where ud.department_id = ${departments.id} and ud.is_active = true)`,
-      groupCount: sql<number>`(select count(*)::int from teams t where t.department_id = ${departments.id} and t.is_active = true)`,
-      ticketCount: sql<number>`(select count(*)::int from tickets tk where tk.department_id = ${departments.id})`,
-      openCount: sql<number>`(select count(*)::int from tickets tk where tk.department_id = ${departments.id} and tk.status in ('open','pending'))`,
+      // Literal qualified correlations: drizzle renders interpolated columns
+      // unqualified, which would resolve to the subquery table's own id column.
+      memberCount: sql<number>`(select count(*)::int from user_departments ud where ud.department_id = departments.id and ud.is_active = true)`,
+      groupCount: sql<number>`(select count(*)::int from teams t where t.department_id = departments.id and t.is_active = true)`,
+      ticketCount: sql<number>`(select count(*)::int from tickets tk where tk.department_id = departments.id)`,
+      openCount: sql<number>`(select count(*)::int from tickets tk where tk.department_id = departments.id and tk.status in ('open','pending'))`,
     })
     .from(departments)
     .where(eq(departments.tenantId, tenantId))
@@ -388,8 +390,8 @@ export async function listGroups(tenantId: string) {
       .select({
         group: teams,
         departmentName: departments.name,
-        openCount: sql<number>`(select count(*)::int from tickets tk where tk.group_id = ${teams.id} and tk.status in ('open','pending'))`,
-        ticketCount: sql<number>`(select count(*)::int from tickets tk where tk.group_id = ${teams.id})`,
+        openCount: sql<number>`(select count(*)::int from tickets tk where tk.group_id = teams.id and tk.status in ('open','pending'))`,
+        ticketCount: sql<number>`(select count(*)::int from tickets tk where tk.group_id = teams.id)`,
       })
       .from(teams)
       .leftJoin(departments, eq(departments.id, teams.departmentId))

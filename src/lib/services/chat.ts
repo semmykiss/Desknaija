@@ -99,7 +99,7 @@ export async function listVisitors(params: {
   const conditions = [eq(chatVisitors.tenantId, tenantId)];
   if (restrictToUserId) {
     conditions.push(
-      sql`exists (select 1 from chat_conversations c where c.visitor_id = ${chatVisitors.id} and c.tenant_id = ${tenantId} and (c.assignee_id is null or c.assignee_id = ${restrictToUserId}))`
+      sql`exists (select 1 from chat_conversations c where c.visitor_id = chat_visitors.id and c.tenant_id = ${tenantId} and (c.assignee_id is null or c.assignee_id = ${restrictToUserId}))`
     );
   }
   if (search) {
