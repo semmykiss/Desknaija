@@ -258,6 +258,15 @@
     animation: marquee 36s linear infinite;
     will-change: transform;
   }
+  /* Slow-drifting aurora blobs behind the landing hero */
+  .animate-aurora {
+    animation: aurora 16s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+  .animate-aurora-slow {
+    animation: aurora 26s ease-in-out -9s infinite alternate;
+    will-change: transform;
+  }
   .marquee-hover-pause:hover .animate-marquee {
     animation-play-state: paused;
   }
@@ -326,6 +335,11 @@
 @keyframes marquee {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
+}
+@keyframes aurora {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(4%, -3%, 0) scale(1.08); }
+  100% { transform: translate3d(-4%, 3%, 0) scale(0.96); }
 }
 
 /* Discreet, modern scrollbars */

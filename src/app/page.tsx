@@ -29,7 +29,20 @@ import {
   Users,
   Workflow,
   Zap,
+  Scissors,
+  Landmark,
+  Truck,
+  ShoppingBag,
+  Coins,
 } from "lucide-react";
+
+const trustLogos = [
+  { icon: Scissors, name: "Lagos Threads Co." },
+  { icon: Landmark, name: "PayBridge" },
+  { icon: Truck, name: "Swift Logistics" },
+  { icon: ShoppingBag, name: "NaijaMart" },
+  { icon: Coins, name: "Kano Fintech" },
+];
 
 const channelStrip = [
   { icon: MessageCircle, label: "WhatsApp" },
@@ -169,9 +182,11 @@ export default function LandingPage() {
     <main className="relative min-h-screen overflow-x-clip bg-background text-foreground">
       {/* Ambient background */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[860px] overflow-hidden">
-        <div className="absolute left-1/2 top-[-280px] h-[680px] w-[min(1200px,130vw)] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,hsl(var(--primary)/0.18),transparent)] blur-2xl" />
-        <div className="absolute left-[12%] top-[380px] h-[320px] w-[320px] rounded-full bg-[radial-gradient(closest-side,hsl(var(--info)/0.10),transparent)] blur-2xl" />
-        <div className="absolute right-[8%] top-[240px] h-[360px] w-[360px] rounded-full bg-[radial-gradient(closest-side,hsl(var(--chart-5)/0.10),transparent)] blur-2xl" />
+        <div className="absolute left-1/2 top-[-280px] h-[680px] w-[min(1200px,130vw)] -translate-x-1/2">
+          <div className="animate-aurora h-full w-full rounded-full bg-[radial-gradient(closest-side,hsl(var(--primary)/0.18),transparent)] blur-2xl" />
+        </div>
+        <div className="animate-aurora-slow absolute left-[12%] top-[380px] h-[320px] w-[320px] rounded-full bg-[radial-gradient(closest-side,hsl(var(--info)/0.10),transparent)] blur-2xl" />
+        <div className="animate-aurora absolute right-[8%] top-[240px] h-[360px] w-[360px] rounded-full bg-[radial-gradient(closest-side,hsl(var(--chart-5)/0.10),transparent)] blur-2xl [animation-delay:-6s]" />
         <div className="bg-grid absolute inset-0 opacity-[0.35] [mask-image:radial-gradient(60%_55%_at_50%_18%,black,transparent)]" />
       </div>
 
@@ -235,6 +250,23 @@ export default function LandingPage() {
             No credit card required · Set up in minutes · The demo portal needs no signup
           </p>
 
+          {/* Trust row */}
+          <div className="animate-fade-in mt-12 [animation-delay:380ms]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/70">
+              Powering early-access support teams
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-8 gap-y-3">
+              {trustLogos.map((t) => (
+                <span
+                  key={t.name}
+                  className="inline-flex items-center gap-1.5 text-sm font-bold tracking-tight text-muted-foreground/55 transition-colors hover:text-foreground"
+                >
+                  <t.icon className="h-4 w-4" aria-hidden="true" /> {t.name}
+                </span>
+              ))}
+            </div>
+          </div>
+
           {/* Stats */}
           <dl className="animate-slide-up mx-auto mt-12 grid max-w-3xl grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border/70 bg-border/50 shadow-[var(--shadow-sm)] [animation-delay:300ms] sm:grid-cols-4">
             {stats.map((s) => (
@@ -286,7 +318,8 @@ export default function LandingPage() {
               </span>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-[var(--shadow-xl)] ring-1 ring-black/[0.03]">
+            <div className="rounded-[24px] bg-gradient-to-b from-primary/30 via-border/60 to-border/20 p-px shadow-[var(--shadow-xl)]">
+              <div className="overflow-hidden rounded-[23px] border border-border/70 bg-card">
               <div className="flex items-center gap-2 border-b border-border/70 bg-muted/40 px-4 py-3">
                 <span className="flex gap-1.5" aria-hidden="true">
                   <span className="h-2.5 w-2.5 rounded-full bg-destructive/50" />
@@ -384,6 +417,7 @@ export default function LandingPage() {
                     <p className="text-sm font-bold tabular-nums">4.6<span className="text-[10px] font-normal text-muted-foreground">/5</span></p>
                   </div>
                 </div>
+              </div>
               </div>
             </div>
           </div>
