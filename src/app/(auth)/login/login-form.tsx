@@ -7,7 +7,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, ShieldCheck, ArrowRight } from "lucide-react";
+import { Loader2, ShieldCheck, ArrowRight, AlertCircle, Lightbulb, LogIn } from "lucide-react";
 import { AuthLayout } from "@/components/auth-layout";
 
 export function LoginForm({ mfaEnabled, entraEnabled }: { mfaEnabled: boolean; entraEnabled: boolean }) {
@@ -34,9 +34,14 @@ export function LoginForm({ mfaEnabled, entraEnabled }: { mfaEnabled: boolean; e
 
   return (
     <AuthLayout>
-      <div className="mb-8">
-        <h2 className="text-[26px] font-bold tracking-tight">Welcome back</h2>
-        <p className="mt-1.5 text-sm text-muted-foreground">Sign in to your support workspace.</p>
+      <div className="mb-7 flex items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-inset ring-primary/20">
+          <LogIn className="h-5 w-5" />
+        </span>
+        <div>
+          <h2 className="text-[26px] font-bold tracking-tight">Welcome back</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">Sign in to your support workspace.</p>
+        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -88,7 +93,9 @@ export function LoginForm({ mfaEnabled, entraEnabled }: { mfaEnabled: boolean; e
           </div>
         )}
         {error && (
-          <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">{error}</p>
+          <p role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+          </p>
         )}
         <Button type="submit" variant="brand" className="h-11 w-full" disabled={loading}>
           {loading && <Loader2 className="h-4 w-4 animate-spin" />} Sign in
@@ -121,11 +128,14 @@ export function LoginForm({ mfaEnabled, entraEnabled }: { mfaEnabled: boolean; e
         </Link>
       </p>
 
-      <div className="mt-6 rounded-xl border border-border/70 bg-card p-3.5 text-xs leading-relaxed text-muted-foreground shadow-xs">
-        <strong className="font-semibold text-foreground">Demo tip:</strong> use the seeded account —{" "}
-        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">admin@desknaija.demo</code>{" "}
-        /{" "}
-        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">password123</code>
+      <div className="mt-6 rounded-xl border border-border/70 bg-muted/40 p-3.5 text-xs leading-relaxed text-muted-foreground shadow-xs">
+        <p className="flex items-center gap-1.5 font-semibold text-foreground">
+          <Lightbulb className="h-3.5 w-3.5 text-primary" /> Demo tip
+        </p>
+        Use the seeded account —{" "}
+        <code className="rounded bg-card px-1.5 py-0.5 font-mono text-[11px] text-foreground">admin@desknaija.demo</code>
+        {" / "}
+        <code className="rounded bg-card px-1.5 py-0.5 font-mono text-[11px] text-foreground">password123</code>
       </div>
     </AuthLayout>
   );

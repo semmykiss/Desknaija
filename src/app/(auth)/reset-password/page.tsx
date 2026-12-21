@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthLayout } from "@/components/auth-layout";
-import { Loader2, ArrowLeft, CheckCircle2 } from "lucide-react";
+import { Loader2, ArrowLeft, CheckCircle2, Lock, AlertCircle } from "lucide-react";
 
 function ResetForm() {
   const router = useRouter();
@@ -80,8 +80,8 @@ function ResetForm() {
         <Input id="rp-confirm" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Repeat password" minLength={8} required autoComplete="new-password" className="h-11" />
       </div>
       {error && (
-        <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
-          {error}
+        <p role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </p>
       )}
       <Button type="submit" variant="brand" className="h-11 w-full" disabled={loading}>
@@ -94,9 +94,14 @@ function ResetForm() {
 export default function ResetPasswordPage() {
   return (
     <AuthLayout>
-      <div className="mb-7">
-        <h2 className="text-[26px] font-bold tracking-tight">Choose a new password</h2>
-        <p className="mt-1.5 text-sm text-muted-foreground">Make it at least 8 characters long.</p>
+      <div className="mb-7 flex items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-inset ring-primary/20">
+          <Lock className="h-5 w-5" />
+        </span>
+        <div>
+          <h2 className="text-[26px] font-bold tracking-tight">Choose a new password</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">Make it at least 8 characters long.</p>
+        </div>
       </div>
       <Suspense fallback={<p className="text-center text-sm text-muted-foreground">Loading…</p>}>
         <ResetForm />

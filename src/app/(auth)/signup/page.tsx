@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthLayout } from "@/components/auth-layout";
-import { Loader2, ArrowRight, Check } from "lucide-react";
+import { Loader2, ArrowRight, Check, Rocket } from "lucide-react";
 
 const PERKS = ["Free while in early access", "No credit card required", "Set up in under 2 minutes"];
 
@@ -41,10 +41,14 @@ export default function SignupPage() {
 
   return (
     <AuthLayout>
-      <div className="mb-7">
-        <p className="eyebrow text-primary">Get started</p>
-        <h2 className="mt-2 text-[26px] font-bold tracking-tight">Create your workspace</h2>
-        <p className="mt-1.5 text-sm text-muted-foreground">Start free — no credit card needed</p>
+      <div className="mb-7 flex items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-inset ring-primary/20">
+          <Rocket className="h-5 w-5" />
+        </span>
+        <div>
+          <h2 className="text-[26px] font-bold tracking-tight">Create your workspace</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">Start free — no credit card needed</p>
+        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
