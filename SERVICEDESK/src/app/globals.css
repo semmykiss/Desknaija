@@ -1,0 +1,372 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Backgrounds */
+    --background: 0 0% 100%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+
+    /* App shell canvas — pure white. Cards lift via borders + shadows, not tint. */
+    --bg: 0 0% 100%;
+    --surface: 0 0% 100%;
+
+    /* Sidebar — deep slate-navy, near-black (Stripe / Arc style) */
+    --sidebar: 222 47% 8%;
+    --sidebar-foreground: 210 40% 98%;
+    --sidebar-muted: 217 16% 60%;
+    --sidebar-border: 220 28% 15%;
+    --sidebar-accent: 189 70% 44%;
+
+    /* Primary — restrained teal, used sparingly on CTAs and selected states */
+    --primary: 189 70% 28%;
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: 189 70% 35% / 0.10;
+    --primary-strong: 189 70% 22%;
+
+    /* Secondary — subtle warm-grey surfaces visible against pure white */
+    --secondary: 220 14% 94%;
+    --secondary-foreground: 222 47% 11%;
+
+    /* Muted — dark enough that /30 and /40 opacity still register */
+    --muted: 220 13% 90%;
+    --muted-foreground: 216 14% 42%;
+
+    /* Accent — visible hover surface */
+    --accent: 220 13% 91%;
+    --accent-foreground: 215 25% 27%;
+
+    /* Destructive — muted red, not screaming */
+    --destructive: 0 68% 42%;
+    --destructive-foreground: 0 0% 100%;
+
+    /* Semantic — earthy, muted, professional (Stripe / Attio style) */
+    --success: 142 46% 30%;
+    --success-foreground: 0 0% 100%;
+    --warning: 28 75% 36%;
+    --warning-foreground: 0 0% 100%;
+    --info: 217 55% 38%;
+    --info-foreground: 0 0% 100%;
+
+    /* Borders & inputs — visible enough to define edges on pure white */
+    --border: 220 14% 84%;
+    --input: 220 13% 80%;
+    --ring: 189 70% 35%;
+
+    --radius: 0.75rem;
+
+    /* Data-viz — sophisticated muted palette */
+    --chart-1: 189 70% 32%;
+    --chart-2: 142 46% 40%;
+    --chart-3: 217 55% 48%;
+    --chart-4: 28 75% 45%;
+    --chart-5: 262 40% 52%;
+
+    /* Shadows — present enough that cards lift off pure white canvas */
+    --shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.05);
+    --shadow-sm: 0 1px 3px 0 rgb(15 23 42 / 0.05), 0 1px 2px 0 rgb(15 23 42 / 0.04);
+    --shadow-md: 0 4px 6px -2px rgb(15 23 42 / 0.05), 0 8px 16px -6px rgb(15 23 42 / 0.08);
+    --shadow-lg: 0 4px 8px -2px rgb(15 23 42 / 0.05), 0 16px 32px -8px rgb(15 23 42 / 0.10);
+    --shadow-xl: 0 8px 16px -4px rgb(15 23 42 / 0.06), 0 28px 56px -12px rgb(15 23 42 / 0.14);
+  }
+
+  .dark {
+    --background: 222 47% 5%;
+    --foreground: 210 40% 98%;
+    --card: 222 44% 7%;
+    --card-foreground: 210 40% 98%;
+    --bg: 222 47% 4%;
+    --surface: 222 44% 7%;
+    --sidebar: 222 47% 5%;
+    --sidebar-foreground: 210 40% 98%;
+    --sidebar-muted: 217 14% 58%;
+    --sidebar-border: 220 25% 14%;
+    --sidebar-accent: 189 65% 48%;
+    --primary: 189 65% 44%;
+    --primary-foreground: 222 47% 6%;
+    --primary-glow: 189 65% 44% / 0.16;
+    --primary-strong: 189 70% 34%;
+    --secondary: 220 28% 12%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 220 28% 12%;
+    --muted-foreground: 217 14% 62%;
+    --accent: 217 30% 13%;
+    --accent-foreground: 189 60% 70%;
+    --destructive: 0 62% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 142 42% 40%;
+    --success-foreground: 0 0% 100%;
+    --warning: 28 70% 48%;
+    --warning-foreground: 222 47% 6%;
+    --info: 217 50% 54%;
+    --info-foreground: 222 47% 6%;
+    --border: 220 25% 15%;
+    --input: 220 25% 17%;
+    --ring: 189 65% 46%;
+    --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3), 0 1px 3px 0 rgb(0 0 0 / 0.35);
+    --shadow-md: 0 2px 4px -1px rgb(0 0 0 / 0.35), 0 6px 16px -4px rgb(0 0 0 / 0.45);
+    --shadow-lg: 0 4px 8px -2px rgb(0 0 0 / 0.4), 0 16px 32px -8px rgb(0 0 0 / 0.5);
+    --shadow-xl: 0 8px 16px -4px rgb(0 0 0 / 0.45), 0 28px 56px -12px rgb(0 0 0 / 0.6);
+  }
+
+  * {
+    @apply border-border;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-[hsl(var(--bg))] text-foreground antialiased;
+    font-feature-settings: "rlig" 1, "calt" 1, "cv11" 1, "ss01" 1;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: hsl(var(--primary) / 0.18);
+    color: hsl(var(--foreground));
+  }
+  :focus-visible {
+    outline: none;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: hsl(var(--primary));
+  }
+}
+
+@layer base {
+  h1, h2, h3, h4, h5, h6 {
+    @apply tracking-tight text-foreground;
+  }
+  h1 { @apply text-3xl font-bold; }
+  h2 { @apply text-2xl font-semibold; }
+  h3 { @apply text-xl font-semibold; }
+  h4 { @apply text-lg font-semibold; }
+  p { @apply leading-relaxed; }
+}
+
+@layer utilities {
+  .glass {
+    background: hsl(var(--background) / 0.72);
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    border: 1px solid hsl(var(--border) / 0.6);
+  }
+  .glass-strong {
+    background: hsl(var(--card) / 0.86);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    border: 1px solid hsl(var(--border) / 0.6);
+  }
+  /* Restrained brand gradient — token-driven so branded surfaces (portal heroes,
+     brand CTAs) follow the workspace accent; outside a themed subtree the teal
+     tokens keep the original look. */
+  .gradient-brand {
+    background-image: linear-gradient(135deg, hsl(var(--primary-strong)) 0%, hsl(var(--primary)) 55%, hsl(var(--ring)) 100%);
+  }
+  .gradient-brand-soft {
+    background-image: linear-gradient(135deg, hsl(var(--primary-strong)) 0%, hsl(var(--primary)) 60%, hsl(var(--ring)) 110%);
+  }
+  .gradient-ink {
+    background-image: linear-gradient(180deg, hsl(222 47% 11%) 0%, hsl(222 45% 8%) 100%);
+  }
+  .text-gradient {
+    background-image: linear-gradient(120deg, hsl(var(--primary-strong)) 0%, hsl(var(--primary)) 45%, hsl(var(--ring)) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .bg-grid {
+    background-image: linear-gradient(to right, hsl(var(--border) / 0.45) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--border) / 0.45) 1px, transparent 1px);
+    background-size: 44px 44px;
+  }
+  .bg-grid-dark {
+    background-image: linear-gradient(to right, rgb(255 255 255 / 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+    background-size: 44px 44px;
+  }
+  .bg-dots {
+    background-image: radial-gradient(hsl(var(--border)) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+  .shadow-enterprise {
+    box-shadow: var(--shadow-md);
+  }
+  .shadow-enterprise-lg {
+    box-shadow: var(--shadow-lg);
+  }
+  .shadow-enterprise-xl {
+    box-shadow: var(--shadow-xl);
+  }
+  .ring-hairline {
+    box-shadow: inset 0 0 0 1px hsl(var(--border));
+  }
+  .bg-glow {
+    position: relative;
+    overflow: hidden;
+  }
+  .bg-glow::after {
+    content: "";
+    position: absolute;
+    inset: -40% -20% -40% -20%;
+    background: radial-gradient(circle at 20% 30%, hsl(var(--primary-glow)), transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  .animate-fade-in {
+    animation: fadeIn 0.35s ease-out both;
+  }
+  .animate-slide-up {
+    animation: slideUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .animate-scale-in {
+    animation: scaleIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .animate-shimmer {
+    background: linear-gradient(90deg, hsl(var(--muted)) 25%, hsl(var(--border) / 0.6) 37%, hsl(var(--muted)) 63%);
+    background-size: 400% 100%;
+    animation: shimmer 1.4s ease infinite;
+  }
+  /* Landing-page motion: gentle float for hero ornaments, seamless marquee for
+     the channel strip. prefers-reduced-motion neutralises both globally below. */
+  .animate-float {
+    animation: float 6s ease-in-out infinite;
+  }
+  .animate-float-slow {
+    animation: float 8.5s ease-in-out -3s infinite;
+  }
+  .animate-float-slower {
+    animation: float 10s ease-in-out -5s infinite;
+  }
+  .animate-marquee {
+    animation: marquee 36s linear infinite;
+    will-change: transform;
+  }
+  /* Slow-drifting aurora blobs behind the landing hero */
+  .animate-aurora {
+    animation: aurora 16s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+  .animate-aurora-slow {
+    animation: aurora 26s ease-in-out -9s infinite alternate;
+    will-change: transform;
+  }
+  .marquee-hover-pause:hover .animate-marquee {
+    animation-play-state: paused;
+  }
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  .page {
+    @apply relative min-h-screen bg-background;
+  }
+  .shell {
+    @apply flex flex-col lg:flex-row min-h-[calc(100vh-4rem)];
+  }
+  .shell-main {
+    @apply flex-1 flex flex-col min-w-0 lg:pt-0 pt-4;
+  }
+  .shell-content {
+    @apply flex-1 p-6 lg:p-8 space-y-6 max-w-7xl mx-auto w-full;
+  }
+  .section-header {
+    @apply flex flex-col gap-1.5 sm:flex-row sm:items-start sm:justify-between;
+  }
+  .section-title {
+    @apply text-lg font-semibold tracking-tight;
+  }
+  .section-subtitle {
+    @apply text-sm text-muted-foreground;
+  }
+  /* Standard dashboard page container */
+  .page-container {
+    @apply mx-auto w-full max-w-[1440px] space-y-6;
+  }
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground;
+  }
+  .surface-panel {
+    @apply rounded-2xl border border-border/70 bg-card shadow-[var(--shadow-sm)];
+  }
+  .code-chip {
+    @apply rounded-md border border-border/70 bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground;
+  }
+}
+
+@keyframes fadeIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes slideUp {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes scaleIn {
+  0% { opacity: 0; transform: scale(0.97); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-9px); }
+}
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes aurora {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(4%, -3%, 0) scale(1.08); }
+  100% { transform: translate3d(-4%, 3%, 0) scale(0.96); }
+}
+
+/* Discreet, modern scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--border)) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(215 18% 78%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
