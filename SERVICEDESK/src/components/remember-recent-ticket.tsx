@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { storeRecentTicket } from "@/lib/portal-client";
 
-/** Records the ticket the visitor is viewing so it appears under "Recent requests". */
+/** Records the ticket the visitor is viewing so it appears under"Recent requests". */
 export function RememberRecentTicket({
   tenantSlug,
   ticket,

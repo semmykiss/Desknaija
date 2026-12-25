@@ -2,7 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,13 +16,21 @@ import { api } from "@/lib/api-client";
 import { ShieldCheck, Loader2 } from "lucide-react";
 
 /**
- * Phase 1f — TOTP MFA enrollment for the signed-in user.
+ * TOTP MFA enrollment for the signed-in user.
  * Only rendered when FEATURE_TOTP_MFA is on for the deployment.
  */
-export function MfaSecurityCard({ initialEnabled, featureEnabled }: { initialEnabled: boolean; featureEnabled: boolean }) {
+export function MfaSecurityCard({
+  initialEnabled,
+  featureEnabled,
+}: {
+  initialEnabled: boolean;
+  featureEnabled: boolean;
+}) {
   const router = useRouter();
   const [enabled, setEnabled] = useState(initialEnabled);
-  const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null);
+  const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(
+    null,
+  );
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState("");
@@ -28,7 +42,10 @@ export function MfaSecurityCard({ initialEnabled, featureEnabled }: { initialEna
     setBusy("setup");
     setError("");
     try {
-      const res = await api<{ secret: string; uri: string }>("/api/auth/mfa/setup", { method: "POST" });
+      const res = await api<{ secret: string; uri: string }>(
+        "/api/auth/mfa/setup",
+        { method: "POST" },
+      );
       setSetup(res);
     } catch (e: any) {
       setError(e?.message ?? "Could not start setup");
@@ -58,7 +75,10 @@ export function MfaSecurityCard({ initialEnabled, featureEnabled }: { initialEna
     setBusy("disable");
     setError("");
     try {
-      await api("/api/auth/mfa/disable", { method: "POST", body: { password } });
+      await api("/api/auth/mfa/disable", {
+        method: "POST",
+        body: { password },
+      });
       setEnabled(false);
       setPassword("");
       router.refresh();
@@ -72,7 +92,9 @@ export function MfaSecurityCard({ initialEnabled, featureEnabled }: { initialEna
   return (
     <Card className="lg:col-span-3">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><ShieldCheck className="h-4 w-4" /> Two-factor authentication</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          <ShieldCheck className="h-4 w-4" /> Two-factor authentication
+        </CardTitle>
         <CardDescription>
           {enabled
             ? "MFA is ON. You will be asked for a 6-digit code from your authenticator app at every sign-in."
@@ -80,18 +102,39 @@ export function MfaSecurityCard({ initialEnabled, featureEnabled }: { initialEna
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {error && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">{error}</p>}
+        {error && (
+          <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
+            {error}
+          </p>
+        )}
 
         {enabled ? (
           <div className="space-y-3">
-            <p className="text-sm font-medium text-success">Protected with a TOTP authenticator.</p>
+            <p className="text-sm font-medium text-success">
+              Protected with a TOTP authenticator.
+            </p>
             <div className="flex max-w-sm items-end gap-2">
               <div className="flex-1 space-y-1.5">
-                <Label htmlFor="mfa-pass">Your password (to turn MFA off)</Label>
-                <Input id="mfa-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+                <Label htmlFor="mfa-pass">
+                  Your password (to turn MFA off)
+                </Label>
+                <Input
+                  id="mfa-pass"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                />
               </div>
-              <Button variant="outline" onClick={disable} disabled={busy === "disable" || !password}>
-                {busy === "disable" && <Loader2 className="h-4 w-4 animate-spin" />} Turn off
+              <Button
+                variant="outline"
+                onClick={disable}
+                disabled={busy === "disable" || !password}
+              >
+                {busy === "disable" && (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                )}{" "}
+                Turn off
               </Button>
             </div>
           </div>
@@ -99,8 +142,13 @@ export function MfaSecurityCard({ initialEnabled, featureEnabled }: { initialEna
           <div className="space-y-3">
             <div className="max-w-lg space-y-1.5">
               <Label>1. Add this secret to your authenticator app</Label>
-              <code className="block break-all rounded-lg border bg-muted/40 px-3 py-2 font-mono text-xs">{setup.secret}</code>
-              <p className="text-xs text-muted-foreground">Or copy this otpauth URI: <code className="break-all">{setup.uri}</code></p>
+              <code className="block break-all rounded-lg border bg-muted/40 px-3 py-2 font-mono text-xs">
+                {setup.secret}
+              </code>
+              <p className="text-xs text-muted-foreground">
+                Or copy this otpauth URI:{" "}
+                <code className="break-all">{setup.uri}</code>
+              </p>
             </div>
             <div className="flex max-w-sm items-end gap-2">
               <div className="flex-1 space-y-1.5">
@@ -109,19 +157,36 @@ export function MfaSecurityCard({ initialEnabled, featureEnabled }: { initialEna
                   id="mfa-code"
                   inputMode="numeric"
                   value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  onChange={(e) =>
+                    setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
                   placeholder="123456"
                 />
               </div>
-              <Button onClick={enable} disabled={busy === "enable" || code.length !== 6}>
-                {busy === "enable" && <Loader2 className="h-4 w-4 animate-spin" />} Enable MFA
+              <Button
+                onClick={enable}
+                disabled={busy === "enable" || code.length !== 6}
+              >
+                {busy === "enable" && (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                )}{" "}
+                Enable MFA
               </Button>
-              <Button variant="ghost" onClick={() => { setSetup(null); setCode(""); }}>Cancel</Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setSetup(null);
+                  setCode("");
+                }}
+              >
+                Cancel
+              </Button>
             </div>
           </div>
         ) : (
           <Button onClick={startSetup} disabled={busy === "setup"}>
-            {busy === "setup" && <Loader2 className="h-4 w-4 animate-spin" />} Set up MFA
+            {busy === "setup" && <Loader2 className="h-4 w-4 animate-spin" />}{" "}
+            Set up MFA
           </Button>
         )}
       </CardContent>

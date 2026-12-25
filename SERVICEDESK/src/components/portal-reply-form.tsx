@@ -72,7 +72,11 @@ export function PortalReplyForm({
         res = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token, body, ...(tenantSlug ? { tenant: tenantSlug } : {}) }),
+          body: JSON.stringify({
+            token,
+            body,
+            ...(tenantSlug ? { tenant: tenantSlug } : {}),
+          }),
         });
       }
       const data = await res.json().catch(() => ({}));
@@ -83,8 +87,13 @@ export function PortalReplyForm({
       setBody("");
       setFiles([]);
       setFileInputKey((k) => k + 1);
-      if (Array.isArray(data.attachmentErrors) && data.attachmentErrors.length > 0) {
-        setNotice(`Reply sent, but some files were not attached: ${data.attachmentErrors.join("; ")}`);
+      if (
+        Array.isArray(data.attachmentErrors) &&
+        data.attachmentErrors.length > 0
+      ) {
+        setNotice(
+          `Reply sent, but some files were not attached: ${data.attachmentErrors.join(";")}`,
+        );
       }
       router.refresh();
     } catch {
@@ -107,7 +116,11 @@ export function PortalReplyForm({
           onChange={(e) => setBody(e.target.value)}
           rows={4}
           maxLength={5000}
-          placeholder={disabled ? "This ticket is resolved. Replying will reopen it." : "Write a reply to the support team…"}
+          placeholder={
+            disabled
+              ? "This ticket is resolved. Replying will reopen it."
+              : "Write a reply to the support team…"
+          }
           required
         />
       </div>
@@ -128,14 +141,16 @@ export function PortalReplyForm({
                 handleFiles(e.dataTransfer?.files ?? null);
               }}
               className={cn(
-                "inline-flex cursor-pointer items-center gap-1.5 rounded-full border-2 border-dashed px-3.5 py-1.5 text-xs font-medium transition-all",
+                "inline-flex cursor-pointer items-center gap-1.5 rounded border-2 border-dashed px-3.5 py-1.5 text-xs font-medium transition-all",
                 dragOver
                   ? "border-primary bg-primary/10 text-primary"
-                  : "border-border/80 bg-muted/25 text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                  : "border-border/80 bg-muted/25 text-muted-foreground hover:border-primary/50 hover:text-foreground",
               )}
             >
               <Upload className="h-3.5 w-3.5" />
-              {files.length ? `${files.length} file${files.length > 1 ? "s" : ""} selected` : "Attach files or drag & drop"}
+              {files.length
+                ? `${files.length} file${files.length > 1 ? "s" : ""} selected`
+                : "Attach files or drag & drop"}
               <input
                 key={fileInputKey}
                 id="portal-reply-files"
@@ -154,15 +169,19 @@ export function PortalReplyForm({
               {files.map((f, i) => (
                 <li
                   key={`${f.name}-${i}`}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-card px-3 py-2 text-xs shadow-xs"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-card px-3 py-2 text-xs"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
                       <Paperclip className="h-3 w-3" />
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate font-medium">{f.name}</span>
-                      <span className="block text-[11px] text-muted-foreground">{formatFileSize(f.size)}</span>
+                      <span className="block truncate font-medium">
+                        {f.name}
+                      </span>
+                      <span className="block text-[11px] text-muted-foreground">
+                        {formatFileSize(f.size)}
+                      </span>
                     </span>
                   </span>
                   <button
@@ -184,12 +203,18 @@ export function PortalReplyForm({
       )}
 
       {error && (
-        <p role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">
+        <p
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+        >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="flex items-start gap-2 rounded-xl border border-warning/25 bg-warning/10 px-3.5 py-2.5 text-sm text-warning">
+        <p
+          role="status"
+          className="flex items-start gap-2 rounded-xl border border-warning/25 bg-warning/10 px-3.5 py-2.5 text-sm text-warning"
+        >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {notice}
         </p>
       )}
@@ -199,7 +224,12 @@ export function PortalReplyForm({
             ? "Replying to a resolved or closed ticket reopens it."
             : "We'll email the support team right away."}
         </p>
-        <Button type="submit" variant="brand" className="rounded-xl" disabled={loading || !body.trim()}>
+        <Button
+          type="submit"
+          variant="brand"
+          className="rounded-xl"
+          disabled={loading || !body.trim()}
+        >
           {loading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" /> Sending…

@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { ChevronDown, Loader2 } from "lucide-react";
-import { AGENT_AVAILABILITY, type AgentAvailability } from "@/lib/chat-engagement";
+import {
+  AGENT_AVAILABILITY,
+  type AgentAvailability,
+} from "@/lib/chat-engagement";
 
 const DOT: Record<string, string> = {
   online: "bg-success",
@@ -14,7 +17,13 @@ const DOT: Record<string, string> = {
   focus: "bg-muted-foreground",
 };
 
-const ORDER: AgentAvailability[] = ["online", "away", "busy", "in_meeting", "focus"];
+const ORDER: AgentAvailability[] = [
+  "online",
+  "away",
+  "busy",
+  "in_meeting",
+  "focus",
+];
 
 /**
  * Agent availability switcher for the live chat console.
@@ -49,7 +58,8 @@ export function AvailabilityMenu({
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+      if (rootRef.current && !rootRef.current.contains(e.target as Node))
+        setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
@@ -80,7 +90,9 @@ export function AvailabilityMenu({
     }
   }
 
-  const meta = AGENT_AVAILABILITY[(availability as AgentAvailability) ?? "online"] ?? AGENT_AVAILABILITY.online;
+  const meta =
+    AGENT_AVAILABILITY[(availability as AgentAvailability) ?? "online"] ??
+    AGENT_AVAILABILITY.online;
   const online = availability === "online";
 
   return (
@@ -89,8 +101,8 @@ export function AvailabilityMenu({
         type="button"
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "inline-flex h-9 items-center gap-2 rounded-lg border border-input bg-card px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-          compact && "h-8 px-2.5"
+          "inline-flex h-9 items-center gap-2 rounded-lg border border-input bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+          compact && "h-8 px-2.5",
         )}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -99,7 +111,12 @@ export function AvailabilityMenu({
         {busy ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
         ) : (
-          <span className={cn("h-2.5 w-2.5 rounded-full", DOT[availability] ?? "bg-border")} />
+          <span
+            className={cn(
+              "h-2.5 w-2.5 rounded",
+              DOT[availability] ?? "bg-border",
+            )}
+          />
         )}
         <span>{meta.label}</span>
         <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
@@ -122,22 +139,38 @@ export function AvailabilityMenu({
               onClick={() => choose(key)}
               className={cn(
                 "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted/60",
-                availability === key ? "bg-primary/5 font-semibold text-foreground" : "text-muted-foreground"
+                availability === key
+                  ? "bg-primary/5 font-semibold text-foreground"
+                  : "text-muted-foreground",
               )}
             >
-              <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", DOT[key])} />
+              <span
+                className={cn("h-2.5 w-2.5 shrink-0 rounded-full", DOT[key])}
+              />
               <span className="flex-1">
-                <span className="block text-foreground">{AGENT_AVAILABILITY[key].label}</span>
+                <span className="block text-foreground">
+                  {AGENT_AVAILABILITY[key].label}
+                </span>
                 <span className="block text-[10px] text-muted-foreground">
-                  {AGENT_AVAILABILITY[key].online ? "New chats allowed" : "Widget shows offline messaging"}
+                  {AGENT_AVAILABILITY[key].online
+                    ? "New chats allowed"
+                    : "Widget shows offline messaging"}
                 </span>
               </span>
-              {availability === key && <span className="text-[10px] text-primary">Active</span>}
+              {availability === key && (
+                <span className="text-[10px] text-primary">Active</span>
+              )}
             </button>
           ))}
-          {error && <p className="px-2.5 py-1.5 text-[10px] text-destructive">{error}</p>}
+          {error && (
+            <p className="px-2.5 py-1.5 text-[10px] text-destructive">
+              {error}
+            </p>
+          )}
           <p className="border-t border-border px-2.5 py-2 text-[10px] text-muted-foreground">
-            {online ? "You're counted as online for the chat widget." : "Visitors can still leave offline messages."}
+            {online
+              ? "You're counted as online for the chat widget."
+              : "Visitors can still leave offline messages."}
           </p>
         </div>
       )}

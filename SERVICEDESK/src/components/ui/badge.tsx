@@ -3,39 +3,55 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold leading-[1.35] transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1",
+  "inline-flex shrink-0 items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold leading-[1.4] transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1",
   {
     variants: {
       variant: {
         default: "border-transparent bg-primary text-primary-foreground",
-        secondary: "border-transparent bg-secondary text-secondary-foreground",
-        destructive: "border-destructive/20 bg-destructive/10 text-destructive",
+        secondary: "border-border bg-muted text-foreground",
+        destructive:
+          "border-status-breached/20 bg-status-breached-soft text-status-breached",
         outline: "border-border bg-card text-foreground",
-        success: "border-success/20 bg-success/10 text-success",
-        warning: "border-warning/25 bg-warning/10 text-warning",
-        info: "border-info/20 bg-info/10 text-info",
-        ghost: "border-transparent bg-transparent hover:bg-accent hover:text-accent-foreground",
+        success:
+          "border-status-resolved/25 bg-status-resolved-soft text-status-resolved",
+        warning:
+          "border-status-pending/25 bg-status-pending-soft text-status-pending",
+        info: "border-status-open/20 bg-status-open-soft text-status-open",
+        open: "border-status-open/20 bg-status-open-soft text-status-open",
+        pending:
+          "border-status-pending/25 bg-status-pending-soft text-status-pending",
+        resolved:
+          "border-status-resolved/25 bg-status-resolved-soft text-status-resolved",
+        breached:
+          "border-status-breached/20 bg-status-breached-soft text-status-breached",
+        ghost:
+          "border-transparent bg-transparent hover:bg-accent hover:text-accent-foreground",
       },
       size: {
-        default: "h-6 px-2.5",
-        sm: "h-5 px-2 text-[10px]",
-        lg: "h-7 px-3 text-xs",
+        default: "h-6 px-2",
+        sm: "h-5 px-1.5 text-[10px]",
+        lg: "h-7 px-2.5 text-xs",
       },
     },
     defaultVariants: { variant: "default", size: "default" },
-  }
+  },
 );
 
 export interface BadgeProps
-  extends React.HTMLAttributes<HTMLSpanElement>,
+  extends
+    React.HTMLAttributes<HTMLSpanElement>,
     VariantProps<typeof badgeVariants> {}
 
 const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
   ({ className, variant, size, ...props }, ref) => {
     return (
-      <span ref={ref} className={cn(badgeVariants({ variant, size, className }))} {...props} />
+      <span
+        ref={ref}
+        className={cn(badgeVariants({ variant, size, className }))}
+        {...props}
+      />
     );
-  }
+  },
 );
 Badge.displayName = "Badge";
 

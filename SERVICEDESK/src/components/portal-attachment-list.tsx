@@ -32,13 +32,36 @@ function fileKind(attachment: PortalVisibleAttachment): {
 } {
   const mime = attachment.mimeType.toLowerCase();
   const name = attachment.fileName.toLowerCase();
-  if (mime.startsWith("image/")) return { icon: ImageIcon, tile: "bg-info/10 text-info ring-info/20" };
-  if (mime === "application/pdf" || name.endsWith(".pdf")) return { icon: FileText, tile: "bg-destructive/10 text-destructive ring-destructive/20" };
-  if (mime.includes("zip") || mime.includes("compressed") || /\.(zip|rar|7z|tar|gz)$/.test(name))
-    return { icon: FileArchive, tile: "bg-warning/10 text-warning ring-warning/25" };
-  if (mime.includes("sheet") || mime.includes("csv") || /\.(xlsx?|csv)$/.test(name))
-    return { icon: FileSpreadsheet, tile: "bg-success/10 text-success ring-success/20" };
-  if (mime.startsWith("text/") || /\.(txt|md|log)$/.test(name)) return { icon: FileText, tile: "bg-primary/10 text-primary ring-primary/20" };
+  if (mime.startsWith("image/"))
+    return { icon: ImageIcon, tile: "bg-info/10 text-info ring-info/20" };
+  if (mime === "application/pdf" || name.endsWith(".pdf"))
+    return {
+      icon: FileText,
+      tile: "bg-destructive/10 text-destructive ring-destructive/20",
+    };
+  if (
+    mime.includes("zip") ||
+    mime.includes("compressed") ||
+    /\.(zip|rar|7z|tar|gz)$/.test(name)
+  )
+    return {
+      icon: FileArchive,
+      tile: "bg-warning/10 text-warning ring-warning/25",
+    };
+  if (
+    mime.includes("sheet") ||
+    mime.includes("csv") ||
+    /\.(xlsx?|csv)$/.test(name)
+  )
+    return {
+      icon: FileSpreadsheet,
+      tile: "bg-success/10 text-success ring-success/20",
+    };
+  if (mime.startsWith("text/") || /\.(txt|md|log)$/.test(name))
+    return {
+      icon: FileText,
+      tile: "bg-primary/10 text-primary ring-primary/20",
+    };
   return { icon: Files, tile: "bg-muted text-muted-foreground ring-border/70" };
 }
 
@@ -60,13 +83,14 @@ export function PortalAttachmentList({
   if (attachments.length === 0) return null;
 
   async function remove(attachment: PortalVisibleAttachment) {
-    if (!window.confirm(`Remove "${attachment.fileName}" from this request?`)) return;
+    if (!window.confirm(`Remove"${attachment.fileName}" from this request?`))
+      return;
     setDeleting(attachment.id);
     setError("");
     try {
       const res = await fetch(
         `/api/portal/tickets/${ticketId}/attachments/${attachment.id}?token=${encodeURIComponent(token)}`,
-        { method: "DELETE" }
+        { method: "DELETE" },
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -90,9 +114,14 @@ export function PortalAttachmentList({
         return (
           <div
             key={a.id}
-            className="group flex items-center gap-2.5 rounded-xl border border-border/70 bg-background/70 px-3 py-2 text-xs transition-all hover:border-primary/35 hover:bg-card hover:shadow-xs"
+            className="group flex items-center gap-2.5 rounded-xl border border-border/70 bg-background/70 px-3 py-2 text-xs transition-all hover:border-primary/35 hover:bg-card hover:"
           >
-            <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset", tile)}>
+            <span
+              className={cn(
+                "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset",
+                tile,
+              )}
+            >
               <Icon className="h-3.5 w-3.5" />
             </span>
             <span className="min-w-0 flex-1">
@@ -104,7 +133,10 @@ export function PortalAttachmentList({
               >
                 {a.fileName}
               </a>
-              <span className="block text-[11px] text-muted-foreground">
+              <span
+                suppressHydrationWarning
+                className="block text-[11px] text-muted-foreground"
+              >
                 {formatFileSize(a.sizeBytes)} · {formatRelative(a.createdAt)}
               </span>
             </span>
@@ -125,14 +157,21 @@ export function PortalAttachmentList({
                 title="Remove file"
                 className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
               >
-                {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                {isDeleting ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
               </button>
             )}
           </div>
         );
       })}
       {error && (
-        <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-1.5 text-xs text-destructive"
+        >
           {error}
         </p>
       )}

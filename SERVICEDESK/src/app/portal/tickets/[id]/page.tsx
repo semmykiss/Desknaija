@@ -10,21 +10,33 @@ import {
   Lock,
   MessageSquare,
   ShieldCheck,
-  Sparkles,
   Star,
 } from "lucide-react";
 import { db } from "@/lib/db";
-import { customFields, messages, services, ticketEvents, ticketTypes } from "@/lib/db/schema";
+import {
+  customFields,
+  messages,
+  services,
+  ticketEvents,
+  ticketTypes,
+} from "@/lib/db/schema";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PortalShell } from "@/components/portal-shell";
 import { PortalReplyForm } from "@/components/portal-reply-form";
-import { PortalAttachmentList, type PortalVisibleAttachment } from "@/components/portal-attachment-list";
+import {
+  PortalAttachmentList,
+  type PortalVisibleAttachment,
+} from "@/components/portal-attachment-list";
 import { RememberRecentTicket } from "@/components/remember-recent-ticket";
 import { findPortalTicketByToken } from "@/lib/portal-access";
 import { getPortalContext, resolvePortalTenant } from "@/lib/portal";
 import { isAttachmentVisibleToCustomer, portalHref } from "@/lib/portal-shared";
-import { listTicketAttachments, maxAttachmentBytes } from "@/lib/services/attachments";
+import {
+  listTicketAttachments,
+  maxAttachmentBytes,
+} from "@/lib/services/attachments";
+import { listTicketStatuses } from "@/lib/services/ticket-statuses";
 import {
   cn,
   formatDateTime,
@@ -38,7 +50,13 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const VISIBLE_EVENTS = ["created", "customer_reply", "reopened", "csat", "reply"] as const;
+const VISIBLE_EVENTS = [
+  "created",
+  "customer_reply",
+  "reopened",
+  "csat",
+  "reply",
+] as const;
 
 const STATUS_STYLE: Record<string, string> = {
   open: "bg-info/10 text-info ring-info/25",
@@ -55,14 +73,12 @@ const STATUS_DOT: Record<string, string> = {
 };
 
 function humanizeSlug(slug: string): string {
-  return slug
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return slug.replace(/[_-]+/g, "").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function formatCustomValue(
   value: unknown,
-  def: typeof customFields.$inferSelect | undefined
+  def: typeof customFields.$inferSelect | undefined,
 ): string {
   if (value === null || value === undefined || value === "") return "";
   if (typeof value === "boolean") return value ? "Yes" : "No";
@@ -70,14 +86,21 @@ function formatCustomValue(
     const opts = def?.options ?? [];
     return value
       .map((item) => {
-        const match = opts.find((o) => (typeof o === "string" ? o : o.value) === item);
-        return typeof match === "string" ? match : match?.label ?? String(item);
+        const match = opts.find(
+          (o) => (typeof o === "string" ? o : o.value) === item,
+        );
+        return typeof match === "string"
+          ? match
+          : (match?.label ?? String(item));
       })
-      .join(", ");
+      .join(",");
   }
   const opts = def?.options ?? [];
-  const match = opts.find((o) => (typeof o === "string" ? o : o.value) === value);
-  if (match) return typeof match === "string" ? match : match.label ?? match.value;
+  const match = opts.find(
+    (o) => (typeof o === "string" ? o : o.value) === value,
+  );
+  if (match)
+    return typeof match === "string" ? match : (match.label ?? match.value);
   return String(value);
 }
 
@@ -101,16 +124,30 @@ export default async function PortalTicketPage({
   }
 
   const { ticket, tenant, attachmentsEnabled } = access;
-  const { settings, branding } = getPortalContext(tenant);
+  const { settings, branding, terminology } = getPortalContext(tenant);
   const tenantSlug = tenant.slug;
 
   const customFieldKeys = Object.keys(ticket.customFields ?? {});
 
-  const [thread, events, attachmentRows, serviceRow, typeRows, customFieldDefs] = await Promise.all([
+  const [
+    thread,
+    events,
+    attachmentRows,
+    serviceRow,
+    typeRows,
+    customFieldDefs,
+    ticketStatuses,
+  ] = await Promise.all([
     db
       .select()
       .from(messages)
-      .where(and(eq(messages.tenantId, tenant.id), eq(messages.ticketId, ticket.id), eq(messages.isInternal, false)))
+      .where(
+        and(
+          eq(messages.tenantId, tenant.id),
+          eq(messages.ticketId, ticket.id),
+          eq(messages.isInternal, false),
+        ),
+      )
       .orderBy(asc(messages.createdAt)),
     db
       .select()
@@ -119,48 +156,80 @@ export default async function PortalTicketPage({
         and(
           eq(ticketEvents.tenantId, tenant.id),
           eq(ticketEvents.ticketId, ticket.id),
-          inArray(ticketEvents.type, [...VISIBLE_EVENTS])
-        )
+          inArray(ticketEvents.type, [...VISIBLE_EVENTS]),
+        ),
       )
       .orderBy(asc(ticketEvents.createdAt)),
-    attachmentsEnabled ? listTicketAttachments(tenant.id, ticket.id) : Promise.resolve([]),
+    attachmentsEnabled
+      ? listTicketAttachments(tenant.id, ticket.id)
+      : Promise.resolve([]),
     ticket.serviceId
       ? db
-          .select({ id: services.id, name: services.name, description: services.description })
+          .select({
+            id: services.id,
+            name: services.name,
+            description: services.description,
+          })
           .from(services)
-          .where(and(eq(services.id, ticket.serviceId), eq(services.tenantId, tenant.id)))
+          .where(
+            and(
+              eq(services.id, ticket.serviceId),
+              eq(services.tenantId, tenant.id),
+            ),
+          )
           .limit(1)
       : Promise.resolve([]),
     db
       .select({ slug: ticketTypes.slug, name: ticketTypes.name })
       .from(ticketTypes)
-      .where(and(eq(ticketTypes.tenantId, tenant.id), eq(ticketTypes.slug, ticket.type)))
+      .where(
+        and(
+          eq(ticketTypes.tenantId, tenant.id),
+          eq(ticketTypes.slug, ticket.type),
+        ),
+      )
       .limit(1),
     customFieldKeys.length > 0
       ? db
           .select()
           .from(customFields)
-          .where(and(eq(customFields.tenantId, tenant.id), inArray(customFields.slug, customFieldKeys)))
+          .where(
+            and(
+              eq(customFields.tenantId, tenant.id),
+              inArray(customFields.slug, customFieldKeys),
+            ),
+          )
       : Promise.resolve([]),
+    listTicketStatuses(tenant.id),
   ]);
 
   const service = serviceRow[0];
-  const typeName = typeRows[0]?.name ?? TICKET_TYPE_LABELS[ticket.type] ?? humanizeSlug(ticket.type);
+  const typeName =
+    typeRows[0]?.name ??
+    TICKET_TYPE_LABELS[ticket.type] ??
+    humanizeSlug(ticket.type);
   const fieldBySlug = new Map(customFieldDefs.map((f) => [f.slug, f]));
   const customFieldRows = customFieldKeys
     .map((slug) => {
       const def = fieldBySlug.get(slug);
       const value = formatCustomValue(ticket.customFields[slug], def);
-      return value ? { slug, label: def?.name ?? humanizeSlug(slug), value } : null;
+      return value
+        ? { slug, label: def?.name ?? humanizeSlug(slug), value }
+        : null;
     })
-    .filter((row): row is { slug: string; label: string; value: string } => row !== null);
+    .filter(
+      (row): row is { slug: string; label: string; value: string } =>
+        row !== null,
+    );
 
   const visibleMessageIds = new Set(thread.map((m) => m.id));
   const visibleAttachments = attachmentRows.filter((row) =>
-    isAttachmentVisibleToCustomer(row, visibleMessageIds)
+    isAttachmentVisibleToCustomer(row, visibleMessageIds),
   );
 
-  const toPublicAttachment = (row: (typeof attachmentRows)[number]): PortalVisibleAttachment => ({
+  const toPublicAttachment = (
+    row: (typeof attachmentRows)[number],
+  ): PortalVisibleAttachment => ({
     id: row.id,
     fileName: row.fileName,
     mimeType: row.mimeType,
@@ -221,47 +290,74 @@ export default async function PortalTicketPage({
     })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
 
-  const closed = ticket.status === "resolved" || ticket.status === "closed";
-  const canRate = closed && ticket.satisfactionScore == null && !!ticket.csatToken;
+  const statusDef = ticketStatuses.find((s) => s.key === ticket.status);
+  const statusLabel =
+    statusDef?.label ?? STATUS_LABELS[ticket.status] ?? ticket.status;
+  const closed = statusDef
+    ? statusDef.stage === "resolved" || statusDef.stage === "closed"
+    : ticket.status === "resolved" || ticket.status === "closed";
+  const canRate =
+    closed && ticket.satisfactionScore == null && !!ticket.csatToken;
   const maxAttachmentMb = Math.round(maxAttachmentBytes() / (1024 * 1024));
 
   return (
-    <PortalShell tenantSlug={tenantSlug} branding={branding} narrow>
+    <PortalShell
+      tenantSlug={tenantSlug}
+      branding={branding}
+      narrow
+      terminology={terminology}
+    >
       <RememberRecentTicket
         tenantSlug={tenantSlug}
-        ticket={{ id: ticket.id, number: ticket.number, subject: ticket.subject, token }}
+        ticket={{
+          id: ticket.id,
+          number: ticket.number,
+          subject: ticket.subject,
+          token,
+        }}
       />
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Button asChild variant="ghost" size="sm" className="-ml-2 rounded-lg">
           <Link href={portalHref("/portal", tenantSlug)}>
-            <ArrowLeft className="h-3.5 w-3.5" /> Help centre
+            <ArrowLeft className="h-3.5 w-3.5" />{" "}
+            {terminology.ticketSingular === "Ticket"
+              ? "Help centre"
+              : `${terminology.ticketSingular} help`}
           </Link>
         </Button>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground shadow-xs">
+        <span className="inline-flex items-center gap-1.5 rounded border border-border/70 bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
           <Lock className="h-3 w-3 text-primary" /> Private request link
         </span>
       </div>
 
       {/* Ticket summary */}
       <Card className="overflow-hidden">
-        <div className="gradient-brand h-1 w-full" aria-hidden />
         <CardContent className="p-6 sm:p-7">
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset",
-                STATUS_STYLE[ticket.status] ?? "bg-muted text-muted-foreground ring-border/70"
+                STATUS_STYLE[ticket.status] ??
+                  "bg-muted text-muted-foreground ring-border/70",
               )}
             >
-              <span className={cn("h-1.5 w-1.5 rounded-full", STATUS_DOT[ticket.status] ?? "bg-muted-foreground/60")} aria-hidden />
-              {STATUS_LABELS[ticket.status] ?? ticket.status}
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  STATUS_DOT[ticket.status] ?? "bg-muted-foreground/60",
+                )}
+                aria-hidden
+              />
+              {statusLabel}
             </span>
-            <span className="rounded-full border border-border/70 bg-muted/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+            <span className="rounded border border-border/70 bg-muted/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
               {PRIORITY_LABELS[ticket.priority] ?? ticket.priority} priority
             </span>
-            <span className="rounded-full border border-border/70 bg-muted/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">{typeName}</span>
-            <span className="rounded-full border border-border/70 bg-muted/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+            <span className="rounded border border-border/70 bg-muted/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+              {typeName}
+            </span>
+            <span className="rounded border border-border/70 bg-muted/50 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
               {CHANNEL_LABELS[ticket.channel] ?? ticket.channel}
             </span>
             <span className="ml-auto rounded-md border border-border/70 bg-muted px-2 py-1 font-mono text-[11px] font-medium text-muted-foreground">
@@ -269,10 +365,13 @@ export default async function PortalTicketPage({
             </span>
           </div>
 
-          <h1 className="mt-4 text-2xl font-bold leading-tight tracking-tight sm:text-[1.7rem]">{ticket.subject}</h1>
+          <h1 className="mt-4 text-2xl font-bold leading-tight tracking-tight sm:text-[1.7rem]">
+            {ticket.subject}
+          </h1>
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1">
-              <Clock className="h-3 w-3" /> Opened {formatDateTime(ticket.createdAt)}
+              <Clock className="h-3 w-3" /> Opened{" "}
+              {formatDateTime(ticket.createdAt)}
             </span>
             <span aria-hidden>·</span>
             <span>Updated {formatRelative(ticket.updatedAt)}</span>
@@ -288,7 +387,9 @@ export default async function PortalTicketPage({
             <div className="mt-5 grid gap-4 rounded-xl border border-border/70 bg-muted/25 p-4 sm:grid-cols-2">
               {service && (
                 <div className="sm:col-span-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Service</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                    Service
+                  </p>
                   <p className="mt-1.5 flex items-start gap-2 text-sm font-medium">
                     <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary ring-1 ring-inset ring-primary/20">
                       <LifeBuoy className="h-3 w-3" />
@@ -296,7 +397,9 @@ export default async function PortalTicketPage({
                     <span>
                       {service.name}
                       {service.description && (
-                        <span className="block text-xs font-normal text-muted-foreground">{service.description}</span>
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          {service.description}
+                        </span>
                       )}
                     </span>
                   </p>
@@ -304,8 +407,12 @@ export default async function PortalTicketPage({
               )}
               {customFieldRows.map((row) => (
                 <div key={row.slug}>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{row.label}</p>
-                  <p className="mt-1.5 whitespace-pre-wrap text-sm font-medium text-foreground/90">{row.value}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                    {row.label}
+                  </p>
+                  <p className="mt-1.5 whitespace-pre-wrap text-sm font-medium text-foreground/90">
+                    {row.value}
+                  </p>
                 </div>
               ))}
             </div>
@@ -315,13 +422,15 @@ export default async function PortalTicketPage({
             <div className="mt-5 flex flex-wrap items-center gap-2.5 rounded-xl border border-success/25 bg-success/10 px-3.5 py-2.5 text-sm text-success">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>
-                This request has been marked as resolved. If it isn&apos;t sorted, reply below and we&apos;ll reopen it.
+                This request has been marked as resolved. If it isn&apos;t
+                sorted, reply below and we&apos;ll reopen it.
               </span>
             </div>
           )}
           {ticket.reopenedCount > 0 && (
             <p className="mt-3 text-xs text-muted-foreground">
-              Reopened {ticket.reopenedCount} time{ticket.reopenedCount === 1 ? "" : "s"} after a customer reply.
+              Reopened {ticket.reopenedCount} time
+              {ticket.reopenedCount === 1 ? "" : "s"} after a customer reply.
             </p>
           )}
         </CardContent>
@@ -329,7 +438,7 @@ export default async function PortalTicketPage({
 
       {/* CSAT prompt */}
       {canRate && (
-        <Card className="mt-5 overflow-hidden border-warning/30 bg-gradient-to-br from-warning/[0.09] to-warning/[0.04]">
+        <Card className="mt-5 border-warning/30 bg-warning/[0.06]">
           <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
             <div className="flex items-start gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning ring-1 ring-inset ring-warning/25">
@@ -338,12 +447,19 @@ export default async function PortalTicketPage({
               <div>
                 <p className="font-semibold tracking-tight">How did we do?</p>
                 <p className="text-sm text-muted-foreground">
-                  Rate the support you received — it takes about 10 seconds.
+                  Rate the support you received - it takes about 10 seconds.
                 </p>
               </div>
             </div>
-            <Button asChild variant="brand" size="sm" className="rounded-lg">
-              <Link href={portalHref(`/portal/survey/${ticket.csatToken}`, tenantSlug)}>Rate support</Link>
+            <Button asChild size="sm">
+              <Link
+                href={portalHref(
+                  `/portal/survey/${ticket.csatToken}`,
+                  tenantSlug,
+                )}
+              >
+                Rate support
+              </Link>
             </Button>
           </CardContent>
         </Card>
@@ -356,7 +472,10 @@ export default async function PortalTicketPage({
               <Star className="h-4 w-4 fill-warning" />
             </span>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-0.5" aria-label={`Rated ${ticket.satisfactionScore} out of 5`}>
+              <div
+                className="flex items-center gap-0.5"
+                aria-label={`Rated ${ticket.satisfactionScore} out of 5`}
+              >
                 {[1, 2, 3, 4, 5].map((n) => (
                   <Star
                     key={n}
@@ -364,14 +483,17 @@ export default async function PortalTicketPage({
                       "h-4 w-4",
                       n <= (ticket.satisfactionScore ?? 0)
                         ? "fill-warning text-warning"
-                        : "text-muted-foreground/30"
+                        : "text-muted-foreground/30",
                     )}
                   />
                 ))}
               </div>
               <p className="mt-1 text-sm text-muted-foreground">
-                You rated this support <span className="font-semibold text-foreground">{ticket.satisfactionScore}/5</span>.
-                Thank you for your feedback!
+                You rated this support{" "}
+                <span className="font-semibold text-foreground">
+                  {ticket.satisfactionScore}/5
+                </span>
+                . Thank you for your feedback!
               </p>
             </div>
             {ticket.csatComment && (
@@ -393,7 +515,11 @@ export default async function PortalTicketPage({
               </span>
               Shared files
             </p>
-            <PortalAttachmentList ticketId={ticket.id} token={token} attachments={ticketUploads} />
+            <PortalAttachmentList
+              ticketId={ticket.id}
+              token={token}
+              attachments={ticketUploads}
+            />
           </CardContent>
         </Card>
       )}
@@ -401,9 +527,11 @@ export default async function PortalTicketPage({
       {/* Conversation */}
       <section aria-label="Conversation" className="mt-8">
         <div className="mb-4 flex items-center gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Conversation</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            Conversation
+          </h2>
           {items.length > 0 && (
-            <span className="rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+            <span className="rounded border border-border/70 bg-muted/50 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
               {items.length}
             </span>
           )}
@@ -425,19 +553,36 @@ export default async function PortalTicketPage({
             {items.map((item) => {
               if (item.kind === "event") {
                 const Icon =
-                  item.title === "csat" ? Star : item.title === "created" ? Sparkles : item.title === "reopened" ? Clock : MessageSquare;
+                  item.title === "csat"
+                    ? Star
+                    : item.title === "created"
+                      ? FileText
+                      : item.title === "reopened"
+                        ? Clock
+                        : MessageSquare;
                 return (
-                  <div key={`event-${item.id}`} className="flex items-center gap-2.5 px-1 py-0.5 text-xs text-muted-foreground">
+                  <div
+                    key={`event-${item.id}`}
+                    className="flex items-center gap-2.5 px-1 py-0.5 text-xs text-muted-foreground"
+                  >
                     <span
                       className={cn(
-                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border/70 bg-card shadow-xs",
-                        item.title === "csat" ? "text-warning" : item.title === "reopened" ? "text-info" : "text-primary/70"
+                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border/70 bg-card",
+                        item.title === "csat"
+                          ? "text-warning"
+                          : item.title === "reopened"
+                            ? "text-info"
+                            : "text-primary/70",
                       )}
                     >
                       <Icon className="h-3 w-3" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      {item.actorName && <span className="font-medium text-foreground/80">{item.actorName} </span>}
+                      {item.actorName && (
+                        <span className="font-medium text-foreground/80">
+                          {item.actorName}{" "}
+                        </span>
+                      )}
                       {item.body}
                     </span>
                     <span className="shrink-0" title={formatDateTime(item.at)}>
@@ -452,10 +597,10 @@ export default async function PortalTicketPage({
                 <div
                   key={`message-${item.id}`}
                   className={cn(
-                    "rounded-2xl border p-4 shadow-[var(--shadow-xs)] sm:p-5",
+                    "rounded-xl border p-4 sm:p-5",
                     mine
                       ? "border-border/70 bg-card"
-                      : "border-primary/25 bg-gradient-to-br from-primary/[0.07] to-primary/[0.03]"
+                      : "border-primary/25 bg-primary/[0.04]",
                   )}
                 >
                   <div className="mb-3 flex items-center gap-2.5">
@@ -464,7 +609,7 @@ export default async function PortalTicketPage({
                         "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-bold",
                         mine
                           ? "bg-muted text-muted-foreground ring-1 ring-inset ring-border/70"
-                          : "gradient-brand text-[hsl(var(--brand-ink,var(--primary-foreground)))] shadow-[0_3px_8px_-2px_hsl(var(--primary)/0.5),inset_0_1px_0_0_rgb(255_255_255/0.18)]"
+                          : "bg-primary text-primary-foreground",
                       )}
                     >
                       {(item.author || "?").slice(0, 1).toUpperCase()}
@@ -472,7 +617,7 @@ export default async function PortalTicketPage({
                     <span className="min-w-0 truncate text-sm font-semibold tracking-tight">
                       {item.author}
                       {mine ? (
-                        <span className="ml-2 rounded-full border border-border/70 bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        <span className="ml-2 rounded border border-border/70 bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                           you
                         </span>
                       ) : (
@@ -507,19 +652,19 @@ export default async function PortalTicketPage({
       </section>
 
       {/* Reply */}
-      <Card id="reply" className="mt-6 scroll-mt-24 overflow-hidden">
-        <div className="gradient-brand h-1 w-full" aria-hidden />
+      <Card id="reply" className="mt-6 scroll-mt-24">
         <CardContent className="p-5 sm:p-6">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-sm font-semibold tracking-tight">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-inset ring-primary/20">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <MessageSquare className="h-3.5 w-3.5" />
               </span>
               Add a reply
             </p>
             {attachmentsEnabled && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/40 px-2.5 py-1 text-[11px] text-muted-foreground">
-                <ShieldCheck className="h-3 w-3 text-primary" /> Files are scanned before sharing
+              <span className="inline-flex items-center gap-1 rounded border border-border/70 bg-muted/40 px-2.5 py-1 text-[11px] text-muted-foreground">
+                <ShieldCheck className="h-3 w-3 text-primary" /> Files are
+                scanned before sharing
               </span>
             )}
           </div>
@@ -538,10 +683,14 @@ export default async function PortalTicketPage({
       </Card>
 
       <p className="mt-6 text-center text-[11px] leading-relaxed text-muted-foreground">
-        Keep this page&apos;s link private — anyone with it can view your ticket and files.
+        Keep this page&apos;s link private - anyone with it can view your ticket
+        and files.
         <br />
-        Need to start a new request?{" "}
-        <Link href={portalHref("/portal", tenantSlug)} className="font-medium text-primary hover:underline">
+        Need to start a new request?{""}
+        <Link
+          href={portalHref("/portal", tenantSlug)}
+          className="font-medium text-primary hover:underline"
+        >
           Visit the help centre
         </Link>
         .

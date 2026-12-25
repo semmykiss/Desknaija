@@ -31,7 +31,10 @@ export function PortalTrackForm({ tenantSlug }: { tenantSlug: string }) {
         return;
       }
       if (data.id && data.token) {
-        if (typeof data.number === "number" && typeof data.subject === "string") {
+        if (
+          typeof data.number === "number" &&
+          typeof data.subject === "string"
+        ) {
           storeRecentTicket(tenantSlug, {
             id: data.id,
             number: data.number,
@@ -39,7 +42,12 @@ export function PortalTrackForm({ tenantSlug }: { tenantSlug: string }) {
             token: data.token,
           });
         }
-        router.push(portalHref(`/portal/tickets/${data.id}?token=${encodeURIComponent(data.token)}`, tenantSlug));
+        router.push(
+          portalHref(
+            `/portal/tickets/${data.id}?token=${encodeURIComponent(data.token)}`,
+            tenantSlug,
+          ),
+        );
       } else {
         setError("We couldn't find that ticket.");
       }
@@ -78,11 +86,19 @@ export function PortalTrackForm({ tenantSlug }: { tenantSlug: string }) {
         />
       </div>
       {error && (
-        <p role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">
+        <p
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+        >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </p>
       )}
-      <Button type="submit" variant="outline" className="h-11 w-full rounded-xl" disabled={loading}>
+      <Button
+        type="submit"
+        variant="outline"
+        className="h-11 w-full rounded-xl"
+        disabled={loading}
+      >
         {loading ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" /> Looking up…

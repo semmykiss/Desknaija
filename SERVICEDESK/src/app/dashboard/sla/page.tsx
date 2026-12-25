@@ -19,9 +19,15 @@ export default async function SlaPage() {
   return (
     <SlaManager
       policies={policies.map((p: any) => ({
-        id: p.id, name: p.name, description: p.description, firstResponseMinutes: p.firstResponseMinutes,
-        resolutionMinutes: p.resolutionMinutes, targets: p.targets ?? {}, businessHoursOnly: p.businessHoursOnly,
-        pauseOnPending: p.pauseOnPending, isDefault: p.isDefault,
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        firstResponseMinutes: p.firstResponseMinutes,
+        resolutionMinutes: p.resolutionMinutes,
+        targets: p.targets ?? {},
+        businessHoursOnly: p.businessHoursOnly,
+        pauseOnPending: p.pauseOnPending,
+        isDefault: p.isDefault,
       }))}
       businessHours={settings.businessHours}
       holidays={settings.holidays}

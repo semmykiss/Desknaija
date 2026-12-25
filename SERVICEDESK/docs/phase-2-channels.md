@@ -1,4 +1,4 @@
-# Phase 2 — Channels, automation & Microsoft 365
+# Phase 2  -  Channels, automation & Microsoft 365
 
 This document tracks the Phase 2 uplift. Each sub-phase ships behind a
 feature flag, with additive reversible migrations, tests, and rollback notes.
@@ -7,31 +7,32 @@ feature flag, with additive reversible migrations, tests, and rollback notes.
 
 | Sub-phase | Scope | State |
 |---|---|---|
-| 2a | Microsoft Graph email channel — encrypted credentials, inbound delta sync + threading, outbound delivery, webhook validation, subscriptions + cron | ✅ done |
+| 2a | Microsoft Graph email channel  -  encrypted credentials, inbound delta sync + threading, outbound delivery, webhook validation, subscriptions + cron | ✅ done |
 | 2b | Signed outbound webhooks + delivery ledger | ✅ done |
 | 2c | Public REST API (scoped API keys, idempotency, rate limits) | ✅ done |
 | 2d | WhatsApp Cloud API channel | ✅ done (inbound sync + client; outbound delivery, webhook signature validation and live Meta E2E still open) |
 | 2e | Microsoft Teams (bot / message extension) | ✅ done (inbound sync + client; outbound delivery, webhook signature validation still open) |
-| 2f | SCIM 2.0 user/group provisioning | planned |
-| 2g | Workflow builder + approvals | planned |
-| 2h | Import / export | planned |
+| 2f | SCIM 2.0 user/group provisioning | ✅ done (unit + live-server tests; round-trip against a real Entra ID / Okta tenant not tested) |
+| 2g | Workflow builder + approvals | ✅ done (unit + live-server tests) |
+| 2h | Import / export | ✅ done |
 | 2i | Inbound email channel - provider-agnostic forwarding webhook + built-in test sender | ✅ done (webhook + test sender; live provider delivery not tested) |
 | 2j | Workspace email settings - sender identity, support email / Reply-To, notification switches, test email, outbox | ✅ done (unit + live-server tests; live provider delivery not tested) |
 | 2k | Customer support portal - multi-tenant branding, ticket intake, tracking, replies/reopen, attachments, CSAT, KB & services | ✅ done (unit + live-server tests) |
+| 2l | Social channels - Facebook Pages, Instagram Business & X via Zoho-style OAuth connection flow | ✅ done (unit + live-server tests against a mock provider; real Meta/X app delivery not tested) |
 
 ---
 
-## 2a — Microsoft Graph email channel
+## 2a  -  Microsoft Graph email channel
 
 ### What changed
 
 - **Migration `0010_phase2_graph_email`** (additive):
-  - `channel_connections` — per-tenant channel config (type, mailbox,
+  - `channel_connections`  -  per-tenant channel config (type, mailbox,
     non-secret config, AES-256-GCM encrypted secret, Graph delta cursor,
     subscription id/expiry, `clientState` for webhook verification, sync state).
-  - `channel_messages` — idempotency + threading ledger (`UNIQUE(connection_id,
+  - `channel_messages`  -  idempotency + threading ledger (`UNIQUE(connection_id,
     external_id)`), linking each provider message to its ticket.
-  - `email_log.provider` — delivery provider (`graph` / `resend` / `stub`).
+  - `email_log.provider`  -  delivery provider (`graph` / `resend` / `stub`).
 - **Secret encryption** (`src/lib/crypto/secrets.ts`): AES-256-GCM with a
   per-secret random salt through scrypt and a random IV. Key comes from
   `APP_ENCRYPTION_KEY`. Missing key fails closed when saving credentials;
@@ -45,7 +46,7 @@ feature flag, with additive reversible migrations, tests, and rollback notes.
     `@odata.nextLink` pagination and persisted `@odata.deltaLink`,
   - `POST/PATCH/DELETE /subscriptions` for change notifications.
   - HTML → plain-text conversion, Graph header parsing, auto-reply / draft /
-    own-mailbox filtering — all pure functions.
+    own-mailbox filtering  -  all pure functions.
 - **Inbound ingestion** (`src/lib/channels/email-ingest.ts`): per-connection
   delta sync → skip rules → idempotent claim → thread match (`In-Reply-To` /
   `References` on stored Message-IDs, then Graph `conversationId`) → existing
@@ -64,9 +65,14 @@ feature flag, with additive reversible migrations, tests, and rollback notes.
   `channel.view` (tenant admin, department manager, auditor) and
   `channel.manage` (tenant admin). Managing/syncing requires tenant scope.
   Listing is tenant-scoped; cross-tenant by-id access is 404. Disabling is a
-  soft disable (`status = disabled`), never a hard delete. Every mutation is
+  soft disable (`status = disabled`) via `DELETE` (history kept). Channel
+  connections can be edited in place (`PATCH`) and permanently removed with
+  `DELETE ...?permanent=1` (audited as `channel.deleted`; channel message
+  history is removed while tickets, customers, email log and audit rows are
+  kept; a Graph subscription is removed best-effort first). Every mutation is
   audited (`channel.created`, `channel.updated`, `channel.disabled`,
-  `channel.synced`, `channel.subscribed`, `channel.unsubscribed`).
+  `channel.deleted`, `channel.synced`, `channel.subscribed`,
+  `channel.unsubscribed`).
 - **API routes**:
   - `GET/POST /api/manage/channels`
   - `GET/PATCH/DELETE /api/manage/channels/[id]`
@@ -152,15 +158,15 @@ CRON_SECRET=""
 
 ---
 
-## 2b — Signed outbound webhooks + delivery ledger
+## 2b  -  Signed outbound webhooks + delivery ledger
 
 ### What changed
 
 - **Migration `0011_phase2_webhooks`** (additive):
-  - `webhooks` — per-tenant endpoint (name, URL, description, subscribed
+  - `webhooks`  -  per-tenant endpoint (name, URL, description, subscribed
     `events` JSONB, AES-256-GCM encrypted `secret`, `status` =
     `active` / `disabled`, `created_by`).
-  - `webhook_deliveries` — delivery ledger, one row per (event, webhook)
+  - `webhook_deliveries`  -  delivery ledger, one row per (event, webhook)
     chain: event id + type, JSONB payload snapshot, status (`pending` /
     `retrying` / `success` / `failed`), `attempts` / `max_attempts`,
     `next_attempt_at`, response status + body (first 2,000 chars), error,
@@ -608,28 +614,28 @@ curl -s -X POST http://localhost:3000/api/v1/tickets \
   would not protect low-entropy keys.
 
 
-## 2d — WhatsApp Cloud API channel
+## 2d  -  WhatsApp Cloud API channel
 
 ### What changed
 
 - **No new migration** (reuses the Phase 2a tables):
-  - `channel_connections` — a `whatsapp` connection stores the phone number
+  - `channel_connections`  -  a `whatsapp` connection stores the phone number
     in `address`, the Meta `phoneNumberId` in `config.phoneNumberId`, and
     the `WAAccessToken` in the encrypted `secret`.
-  - `channel_messages` — idempotency + threading ledger for inbound
+  - `channel_messages`  -  idempotency + threading ledger for inbound
     WhatsApp messages.
 - **Feature flag `whatsapp`** (`FEATURE_WHATSAPP`, per-tenant
   `settings.features.whatsapp`): default off; enabled for new signups and
   the demo seed.
 - **WhatsApp client** (`src/lib/channels/whatsapp.ts`, official Graph API,
   plain `fetch`, injectable `fetchImpl`):
-  - `resolveWhatsAppConfig` — per-connection values win over
+  - `resolveWhatsAppConfig`  -  per-connection values win over
     `WHATSAPP_PHONE_NUMBER_ID` / `WHATSAPP_ACCESS_TOKEN` env vars.
-  - `listWhatsAppMessages` — paginated `GET /{phoneNumberId}/messages`
+  - `listWhatsAppMessages`  -  paginated `GET /{phoneNumberId}/messages`
     (cursor via `paging.next`).
-  - `sendWhatsAppMessage` — outbound `POST /{phoneNumberId}/messages`
+  - `sendWhatsAppMessage`  -  outbound `POST /{phoneNumberId}/messages`
     with `messaging_product: whatsapp`; supports text and media payloads.
-  - `normalizeWhatsAppMessage` — pure mapping to the GraphMessage shape
+  - `normalizeWhatsAppMessage`  -  pure mapping to the GraphMessage shape
     consumed by the shared ingest pipeline; skips own messages
     (`isFromMe` or sender matching the connection address).
 - **Inbound ingestion** (`src/lib/channels/whatsapp-ingest.ts`):
@@ -840,7 +846,7 @@ curl -X POST "https://desk.example.ng/api/inbound/email/<connectionId>" \
 - No provider-specific signature verification (for example Postmark's
   `X-Postmark-Signature` HMAC or Mailgun's signing); authentication is the
   per-connection shared secret header/query only. Do not expose the secret in
-  URL query strings in production access logs — prefer `x-inbound-secret`.
+  URL query strings in production access logs  -  prefer `x-inbound-secret`.
 - No attachment ingestion from inbound mail, no quoted-history/HTML
   sanitisation beyond the shared HTML-to-text helper, and no SPF/DKIM/DMARC
   validation (the forwarder is trusted once authenticated).
@@ -949,8 +955,54 @@ RESEND_API_KEY="re_..."                                 # real value to deliver 
 
 Workspace overrides live in Settings -> Email (or
 `PATCH /api/settings { email: { fromName, fromEmail, notifications } }` and
-`portal.supportEmail`). With neither Graph nor a real Resend key, test and
+`portal.supportEmail`). With no Graph, SMTP or real Resend key, test and
 notification emails are captured in the outbox as `stub`.
+
+### Generic SMTP delivery (including ZeptoMail)
+
+Outbound provider precedence is **Graph mailbox -> workspace SMTP connection
+-> env SMTP -> Resend -> stub**. Workspaces connect SMTP themselves in
+**Settings -> Channels -> Connect channel -> Generic SMTP (ZeptoMail, Brevo,
+Mailgun, ...)**; the password/token is encrypted with AES-256-GCM and never
+returned by the API or written to audit logs. The connection stores the sender
+address, SMTP host, port, TLS mode and username; it can be edited, disabled and
+tested from the channel card. Deployments can still set server-wide defaults
+through env (used when a workspace has no active SMTP channel):
+
+```dotenv
+SMTP_HOST="smtp.zeptomail.com"   # any provider: ZeptoMail, Brevo, Mailgun, Postmark, SES, relay
+SMTP_PORT="587"                  # default 587; port 465 defaults to implicit TLS
+SMTP_USER="emailapikey"          # ZeptoMail uses literal "emailapikey"
+SMTP_PASS="<ZeptoMail send-mail token>"
+SMTP_SECURE="false"              # true = implicit TLS; default true only for port 465
+SMTP_ALLOW_INSECURE="false"      # local non-TLS test relays only
+SMTP_TIMEOUT_MS="15000"
+```
+
+- The dependency-free client (`src/lib/email-smtp.ts`) implements EHLO,
+  STARTTLS upgrade, AUTH PLAIN/LOGIN, MAIL FROM, RCPT TO, DATA with dot
+  stuffing and QUIT. STARTTLS is required by default when not using implicit
+  TLS, and TLS certificates are always verified.
+- Messages are multipart/alternative (plain text + HTML) built with CRLF,
+  sanitized single-line headers, RFC 2047 subject encoding when needed,
+  Reply-To from `portal.supportEmail`, and a generated Message-ID.
+- Settings -> Email shows SMTP as the active delivery mode without exposing
+  the host or credentials; the test-email action uses it and records the
+  outbox entry with `provider = "smtp"`. A misconfigured SMTP setup reports a
+  failed outbox entry instead of silently falling back to stub.
+- Each SMTP channel has **Send test email** (`POST
+  /api/manage/channels/:id/test-email`), which sends a real message through
+  that connection's stored credentials, records the outbox row with
+  `provider = "smtp"`, updates the channel's last status and audits
+  `channel.test_email` without the password. Channel sync is rejected for
+  SMTP (outbound only). Feature flag: `emailGraph` (email channels module).
+- Tests: `tests/email-smtp.test.ts` (config resolution for env and stored
+  connections, MIME/dot-stuff helpers, and a real local mock SMTP server
+  covering AUTH PLAIN/LOGIN, envelope commands, DATA and failure handling)
+  plus `tests/smtp-channel-http.test.ts` (live-server channel CRUD/RBAC,
+  encrypted credentials, rotation, edit, tenant isolation and real test-email
+  delivery to an in-process mock SMTP server; run the server under test with
+  `SMTP_ALLOW_INSECURE=true` for that local plaintext relay only).
 
 ### Tests
 
@@ -1145,7 +1197,7 @@ the built-in ticket types and hides the attachment UI/APIs.
 ### UI refresh (post-2k)
 
 The portal received a visual upgrade on top of the functional 2k module. No
-behaviour, routes, payloads or tests changed — only presentation:
+behaviour, routes, payloads or tests changed  -  only presentation:
 
 - **Accent-aware brand gradients.** `.gradient-brand` / `.text-gradient` and
   the `brand` button variant now derive from the `--primary*` tokens instead
@@ -1168,8 +1220,421 @@ behaviour, routes, payloads or tests changed — only presentation:
   celebratory success state.
 
 Verified with `npx tsc --noEmit`, `npm run build`, `npx vitest run`
-(267 passed) and the live `tests/portal-http.test.ts` matrix (10/10) — the
+(267 passed) and the live `tests/portal-http.test.ts` matrix (10/10) - the
 refresh is presentational only and the existing portal assertions still hold.
+
+---
+
+## 2h - Import / export
+
+### What changed
+
+- **Migration `0015_phase2_import_export`** (additive, reversible):
+  - `data_transfer_jobs` - one row per import/export run: tenant, kind
+    (`import` / `export`), entity (`customers` / `tickets` / `kb_articles`),
+    format, filename, status (`completed` / `partial` / `failed`), row counts
+    (total, created, updated, skipped), validation errors (`jsonb`), applied
+    filters (`jsonb`), creator and timestamp.
+  - RBAC backfill: permission catalogue rows `data.export` and `data.import`;
+    `data.import` granted to the `tenant_admin` system role, `data.export`
+    granted to `tenant_admin`, `department_manager` and `auditor`.
+- **Pure definitions and validation** (`src/lib/data-transfer.ts`):
+  - Entity definitions with ordered export columns, import header aliases,
+    descriptions and the extra view/manage permission required per entity.
+  - CSV row parsing for customers (upsert by email), tickets (create) and KB
+    articles (upsert by slug); row-level errors carry 1-based spreadsheet row
+    numbers, and structural errors (empty file, missing required headers, too
+    many rows) stop the import before any writes.
+  - Limits: 2 MB upload, 5,000 rows per import/export, max 20 tags per ticket,
+    field length checks matching the database/service rules.
+  - CSV/JSON export serialisation with spreadsheet formula-injection
+    sanitising (`=`, `@`, tabs and non-numeric `+`/`-` prefixes are quoted)
+    while leaving phone numbers intact.
+- **Service** (`src/lib/services/data-transfer.ts`):
+  - Exports are tenant-scoped and scope-aware: customers follow the caller's
+    `customer.view` scope (or only customers with visible tickets), tickets
+    use `listTickets(..., actor)` with `visibleTicketSql`, KB articles are
+    tenant-wide. Ticket exports include the first customer message as
+    `description`, tags and assignee/department/group context. Customer
+    exports include total/open ticket counts. Filters: ticket status,
+    priority, type, channel, department, assignee, search, sort; KB published
+    state; free-text search for customers/KB.
+  - Imports apply through the same staff services as the dashboard
+    (`createStaffTicket` / `updateStaffTicket`) so SLA, automations,
+    notifications, audit and timeline events behave identically. Ticket
+    imports find-or-create the customer by email (or create from name/phone),
+    resolve assignee by active tenant user email and department by id/name/
+    slug; resolved/closed tickets require `ticket.close`. KB imports update by
+    slug and generate unique slugs when missing.
+  - Every export/import records a `data_transfer_jobs` row and an audit entry
+    (`data.exported` / `data.imported`) with counts and filters.
+- **API routes** (all gated by `guardPermission` and the feature flag):
+  - `GET /api/manage/data` - entity counts + recent transfer history (requires
+    `data.export` or `data.import`).
+  - `GET /api/manage/data/export?entity=&format=csv|json&...` - downloads the
+    file with `Content-Disposition`, `Content-Type` and `X-Export-Rows`.
+  - `GET /api/manage/data/template?entity=` - header-only CSV template.
+  - `POST /api/manage/data/import` - `multipart/form-data` (`entity` + `file`)
+    or raw `text/csv` with `?entity=`; returns counts, errors and job record
+    (422 when every row failed).
+- **Feature flag `importExport`** (`FEATURE_IMPORT_EXPORT`, per-tenant
+  `settings.features.importExport`): default off; enabled for new signups and
+  the demo seed. When off, all routes return 404 and the dashboard page shows
+  the enable-in-settings notice; existing transfer history is retained.
+- **UI** (`/dashboard/data`, sidebar **Import / Export**): entity cards with
+  live row counts, CSV/JSON export buttons, CSV upload + template download,
+  import result summary with row-level error table, and transfer history.
+  The existing customer import at `POST /api/customers/import` is unchanged.
+
+### Tests
+
+- `tests/data-transfer.test.ts` (15 unit tests, no DB/network): templates and
+  alias mapping, tag splitting, filename generation, customer/ticket/KB row
+  validation and defaults, structural errors, spreadsheet injection
+  sanitising, CSV/JSON serialisation and the feature-flag precedence.
+- `tests/data-transfer-http.test.ts` (6 live-server scenarios, opt-in
+  `RBAC_E2E=1 RBAC_BASE_URL=http://localhost:3001`): template downloads,
+  customer import upsert + row errors + history, ticket/KB imports, CSV/JSON
+  exports with tenant isolation, permission/validation failures (agent 403),
+  and the `importExport` kill switch.
+
+### Migration & rollback
+
+- Apply with `npm run migrate -- up` (writes a pre-up snapshot to `backups/`).
+- Revert with `npm run migrate -- down 1` (`0015_phase2_import_export.down.sql`
+  drops `data_transfer_jobs` and removes the two permissions and their role
+  grants). Imported rows remain in their entity tables and can be removed via
+  the normal soft/no-hard-delete flows if desired.
+- Turning the `importExport` flag off is an instant rollback that hides the UI
+  and returns 404 from the routes without touching data.
+
+### Not done yet
+
+- No scheduled/recurring exports, cloud-storage delivery or email delivery of
+  export files; downloads are synchronous request responses.
+- No JSON import, XLSX parsing, column mapping UI, dry-run preview or
+  background job queue for very large files (hard cap 5,000 rows / 2 MB).
+- Ticket imports always create new tickets; they do not update existing
+  tickets by number/id, and attachments/conversation history are not imported.
+- Customer export does not include custom metadata keys beyond the profile
+  fields; ticket export does not include custom fields, followers, SLA
+  timestamps or full message history.
+
+---
+
+## 2f - SCIM 2.0 user/group provisioning
+
+### What changed
+
+- **Migration `0016_phase2_scim`** (additive, reversible):
+  - `scim_tokens` - per-tenant bearer credentials for the SCIM API: name,
+    description, `token_id` (public lookup id), `prefix` (display-safe
+    `dns_<tokenId>`), `secret_hash` (SHA-256 of `tokenId.secret`), status,
+    optional `expires_at`, `last_used_at`, `revoked_at`, creator. The secret
+    itself is never stored.
+  - `users.scim_external_id` and `teams.scim_external_id` (+ composite tenant
+    indexes) - the provider-assigned `externalId` for SCIM-managed members and
+    groups so filters/updates round-trip.
+  - RBAC backfill: permission catalogue rows `scim.view` and `scim.manage`
+    (category `identity`); `scim.manage` granted to `tenant_admin`, `scim.view`
+    granted to `tenant_admin` and `auditor`.
+- **Token format and verification** (`src/lib/scim/token.ts`):
+  `dns_<16 hex tokenId>_<43 char base64url secret>` with a 256-bit CSPRNG
+  secret. Only the SHA-256 hash is persisted, comparison is constant time, and
+  the full token is returned exactly once by the create response.
+- **Pure protocol layer**:
+  - `src/lib/scim/protocol.ts` - SCIM content type, schema URNs, error/list
+    envelopes, `startIndex`/`count` pagination (page size capped at 200),
+    allow-list `sortBy`/`sortOrder` parsing and the `meta` builder.
+  - `src/lib/scim/filter.ts` - RFC 7644 filter subset: `eq/ne/co/sw/ew/gt/ge/lt/
+    le/pr`, `and/or/not`, parentheses, schema-qualified and value-path
+    attribute names, case-insensitive comparison; unknown attributes are
+    rejected at compile time (no injection into SQL).
+  - `src/lib/scim/patch.ts` - PatchOp validation/normalisation and application
+    to user state (`active`, `userName`/`emails`, `displayName`/`name.*`,
+    `title`, `externalId`) and group state (`displayName`, `externalId`,
+    `members` add/replace/remove including `members[value eq "..."]`);
+    path-less object operations are expanded per attribute.
+- **Token management** (`src/lib/services/scim-tokens.ts` +
+  `GET/POST /api/manage/scim-tokens`, `GET/PATCH/DELETE /api/manage/
+  scim-tokens/{id}`): gated by `scim.view`/`scim.manage` with tenant scope;
+  revocation is soft (`status = revoked`, row and audit trail retained);
+  audit actions `scim_token.created/updated/revoked`; the full token appears
+  only in the create response.
+- **SCIM 2.0 API** (`/api/scim/v2`, pipeline in `src/lib/scim/http.ts`):
+  - Enforced order: bearer auth -> tenant `scim` flag -> 512 KiB body cap ->
+    RFC 7644 error envelope. Responses are `application/scim+json` with
+    `X-Request-Id`, `Cache-Control: no-store` and one structured `scim_request`
+    log line; `last_used_at` is touched at most every 15 seconds.
+  - Discovery: `GET /ServiceProviderConfig`, `/Schemas`, `/ResourceTypes`.
+  - Users: `GET/POST /Users` and `GET/PUT/PATCH/DELETE /Users/{id}` with
+    filter/sort/pagination. `userName` (case-insensitive email) and
+    `externalId` uniqueness -> 409 `uniqueness`. DELETE is a soft deactivation
+    (204, idempotent); the last-active-tenant-admin guard is inherited from
+    `deactivateUser`.
+  - Groups: `GET/POST /Groups` and `GET/PUT/PATCH/DELETE /Groups/{id}`. SCIM
+    groups map to `teams` in the default department; member reconciliation goes
+    through `setGroupMembers` (inactive users are excluded from the listing);
+    DELETE is a soft deactivation hidden from SCIM listings.
+  - Provisioned users get the legacy `agent` role, default-department
+    membership and an `own`-scope agent role assignment (least privilege);
+    re-assignment is done in the dashboard.
+  - Every SCIM mutation is audited (`scim.user.*`, `scim.group.*`) with the
+    SCIM token as the actor (`SCIM: <token name>`), so audit stays attributable
+    without impersonating a person.
+- **Feature flag `scim`** (`FEATURE_SCIM`, per-tenant
+  `settings.features.scim`): default off; enabled for new signups and the demo
+  seed. When off, every `/api/scim/v2` call returns 403 and token creation is
+  refused; existing tokens stay visible and revocable for incident response.
+- **UI** (Settings -> **SCIM** tab): base URL + bearer usage, token list with
+  prefix/status/last-used/expiry, one-time token reveal with copy, create form
+  (name/description/expiry) and revoke with confirmation. Gated by
+  `scim.view`/`scim.manage`. The existing customer import and public REST API
+  are untouched.
+
+### Tests
+
+- `tests/scim.test.ts` (19 unit tests, no DB/network): token
+  generation/parse/verify, filter parsing/evaluation/normalisation/rejection,
+  user and group PATCH/PUT handling (including path-less ops, member filters
+  and removals), pagination/sort bounds and the error/list envelopes.
+- `tests/scim-http.test.ts` (6 live-server scenarios, opt-in
+  `RBAC_E2E=1 RBAC_BASE_URL=http://localhost:3001`): token-management RBAC and
+  secret hiding, auth failures (missing/malformed/unknown/tampered/revoked/
+  expired), discovery endpoints, user CRUD + filter/sort/pagination +
+  uniqueness + tenant isolation + Entra-style PATCH/PUT/DELETE, group CRUD +
+  member reconciliation + soft delete, and the `scim` kill switch.
+
+### Migration & rollback
+
+- Apply with `npm run migrate -- up` (writes a pre-up snapshot to `backups/`).
+- Revert with `npm run migrate -- down 1` (`0016_phase2_scim.down.sql` drops
+  `scim_tokens`, the two `scim_external_id` columns + indexes and removes the
+  two permissions and their role grants). SCIM-provisioned users/groups remain
+  as ordinary workspace members/groups.
+- Turning the `scim` flag off is an instant rollback: all SCIM endpoints return
+  403, token creation is refused, and existing tokens can still be revoked from
+  Settings without touching data.
+
+### Not done yet
+
+- No bulk operations, ETag/`If-Match` concurrency or `changePassword` support
+  (all advertised as unsupported in `ServiceProviderConfig`).
+- No automatic role/department/group mapping from IdP claims beyond the
+  least-privilege defaults; Entra app-role -> RBAC role mapping stays a
+  deferred identity-workstream item.
+- SCIM-provisioned users have no `passwordHash`, so they cannot sign in until
+  an admin resets/invites them; deactivation is soft, so ticket history and
+  assignments are preserved.
+- Live round-trip against a real Entra ID / Okta tenant has not been tested;
+  the suite exercises the protocol surface (discovery, filters, PATCH ops)
+  those providers use.
+
+---
+
+## 2g - Workflow builder + approvals
+
+### What changed
+
+- **Migration `0017_phase2_workflows`** (additive, reversible):
+  - `workflow_rules` - the multi-step successor to `automation_rules`: a trigger
+    `event`, a nested `conditions` group (`jsonb`), an ordered `steps` list
+    (`jsonb`), `active`/`position`/`run_count` and optional department/group
+    scope.
+  - `workflow_runs` - one ledger row per matching rule execution: workflow +
+    ticket links, event, status (`completed`/`failed`/`skipped`), per-step
+    results (`jsonb`) and error text.
+  - `approval_requests` - ticket-linked approval requests (refunds,
+    concessions, priority overrides): title, reason, `numeric` amount, status
+    (`pending`/`approved`/`rejected`/`expired`/`cancelled`), requester,
+    optional `expires_at`, decider + decision note.
+  - RBAC backfill: permission catalogue rows `workflow.view`, `workflow.manage`,
+    `approval.view`, `approval.request`, `approval.decide`; granted to the
+    existing system roles (tenant_admin + department_manager get all five,
+    group_supervisor + agent get request/view, auditor gets the view pair).
+- **Pure rule definitions** (`src/lib/workflows/`):
+  - `conditions.ts` - nested `{ match: all|any, rules: [...] }` condition
+    groups with the legacy automation operators (`is`, `is_not`, `contains`,
+    `not_contains`, `in`), case-insensitive comparison, multi-value `tag`
+    semantics, depth/count limits and a human-readable summariser.
+  - `steps.ts` - the step registry (14 step types) with per-step config
+    validation, the 12-step cap and descriptions. `approvals.ts` holds the
+    status vocabulary and the expiry rule.
+- **Workflow service** (`src/lib/services/workflows.ts`):
+  - Scoped CRUD (`canViewScoped`/`canManageScoped`, department/group scope),
+    validated conditions + steps, audit (`workflow.created/updated/deleted`).
+    Deleting a workflow keeps its run history (`workflow_id` set null).
+  - `testWorkflow` dry run: evaluates a saved or inline definition against a
+    sample ticket context and reports the planned/skipped step plan - no
+    writes, no notifications, no ledger rows.
+  - `runWorkflows` engine: called from the shared ticket services (create +
+    update) and the SLA monitor (at-risk/breached). Applies steps to an
+    in-memory ticket, persists field changes first, then executes deferred
+    side effects (notifications, internal notes, customer email, approvals) so
+    a mid-run failure cannot notify for an unsaved change. Each matching rule
+    writes a `workflow_runs` ledger row and bumps `run_count`; a failing rule
+    is recorded and the remaining rules still run. The engine never throws
+    into the ticket operation and is a no-op when the flag is off.
+- **Approvals service** (`src/lib/services/approvals.ts`): request (requires
+  `approval.request` + ticket visibility), list/get/decide/cancel, lazy expiry
+  on read, approver discovery via the `approval.decide` permission, audit
+  (`approval.requested/approved/rejected/cancelled`), requester/approver
+  notifications and ticket timeline events. The workflow `create_approval`
+  step reuses `recordApprovalRequest`.
+- **API routes**: `/api/manage/workflows` (GET/POST),
+  `/api/manage/workflows/{id}` (GET/PATCH/DELETE),
+  `/api/manage/workflows/test` (POST dry run),
+  `/api/manage/workflows/runs` (GET ledger), `/api/approvals` (GET/POST),
+  `/api/approvals/{id}` (GET/DELETE cancel),
+  `/api/approvals/{id}/decide` (POST). All gated by `guardPermission`.
+- **Feature flag `workflowBuilder`** (`FEATURE_WORKFLOW_BUILDER`, per-tenant
+  `settings.features.workflowBuilder`): default off; enabled for new signups
+  and the demo seed. When off, management routes return 403 and the engine is
+  a no-op; existing rules/approvals stay readable in the ledger.
+- **UI**: `/dashboard/workflows` (sidebar **Workflows**) with a condition-group
+  editor, ordered step builder, department/group scope, a dry-run tester and a
+  run-history panel; `/dashboard/approvals` (sidebar **Approvals**) with
+  pending/decided tabs and approve/reject/cancel; a **Approvals** panel on the
+  ticket detail page to raise and decide requests in context. Timeline events
+  render dedicated workflow/approval icons.
+
+### Tests
+
+- `tests/workflows.test.ts` (15 unit tests, no DB/network): condition
+  evaluation (all/any, nesting, operators, tag multi-value, email domain),
+  condition validation + depth/count limits, condition descriptions, step
+  validation for every type + limits, step descriptions and approval expiry.
+- `tests/workflows-http.test.ts` (6 live-server scenarios, opt-in
+  `RBAC_E2E=1 RBAC_BASE_URL=http://localhost:3001`): workflow RBAC, definition
+  validation, dry-run without writes, runtime execution on ticket
+  create/update with the ledger + disable/delete behaviour, the full approval
+  request/decide/cancel/expiry flow, tenant isolation and the `workflowBuilder`
+  kill switch.
+
+### Migration & rollback
+
+- Apply with `npm run migrate -- up` (writes a pre-up snapshot to `backups/`).
+- Revert with `npm run migrate -- down 1` (`0017_phase2_workflows.down.sql`
+  drops `workflow_rules`, `workflow_runs`, `approval_requests` and removes the
+  five permissions and their role grants). Tickets, their history and any
+  approvals already actioned are untouched by the revert itself.
+- Turning the `workflowBuilder` flag off is an instant rollback: management
+  routes return 403 and the engine stops firing, without touching stored rules,
+  run history or approval records.
+
+### Not done yet
+
+- No visual drag-and-drop canvas or branching/loops - workflows are a linear
+  ordered step list with a single nested condition group.
+- No scheduled/cron workflows, no per-rule rate limiting or run concurrency
+  controls, and no workflow versioning/rollback.
+- Approvals do not yet block a downstream action automatically (e.g. pausing a
+  refund until approved); they are a tracked sign-off with notifications.
+- No customer/portal-facing approval flow; approvals are staff-only.
+
+---
+
+## 2l - Social channels (Facebook Pages, Instagram Business, X)
+
+Inbound social messaging turned into tickets, connected the way Zoho Social
+connects channels: the deployment owns one provider app per platform, an admin
+authorises it with OAuth, picks which Pages / Instagram Business accounts / X
+profile to add, and everything else (tokens, webhook subscriptions, signature
+verification) is handled server-side. No per-channel webhook URL or secret is
+ever pasted into the product.
+
+### What changed
+
+- **OAuth connection flow** (`src/lib/channels/social-oauth.ts`,
+  `src/lib/services/social-oauth.ts`):
+  - `POST /api/manage/channels/social/oauth/start` - creates a single-use,
+    hashed state row (`social_oauth_states`, migration `0024_social_oauth`)
+    plus an encrypted PKCE verifier for X, and returns the provider
+    authorization URL.
+  - `GET /api/manage/channels/social/oauth/callback` - exchanges the code
+    (Meta: short-lived -> long-lived user token -> `/me/accounts`; X: OAuth 2.0
+    PKCE + `/2/users/me`), normalises every eligible account, and either
+    auto-connects a single account or parks the encrypted grant for the
+    in-app account picker.
+  - `POST /api/manage/channels/social/oauth/complete` - turns the selected
+    accounts into `channel_connections` rows with AES-256-GCM encrypted token
+    grants, then subscribes the app webhook to each Page (Instagram follows
+    its linked Page) and to the X Account Activity environment when configured.
+  - Reconnect re-runs the same flow and updates the existing connection in
+    place; a cron helper (`/api/cron/social`) refreshes expiring X tokens.
+- **App-level webhooks** (`/api/inbound/social/meta`, `/api/inbound/social/x`):
+  one endpoint per provider authenticates with the deployment app secret
+  (Meta `x-hub-signature-256`, X `x-twitter-webhooks-signature` / CRC), then
+  routes each entry to the tenant connection whose provider account id matches.
+  The old per-connection `/api/inbound/social/[connectionId]` route is removed.
+- **Payload engine** (`src/lib/channels/social.ts`, unchanged shape): Facebook
+  Messenger DMs, Page post comments, Instagram DMs/comments and X DMs/mentions
+  normalise into the shared `GraphMessage` pipeline, so idempotency,
+  conversation threading, customer lookup and ticket creation match email and
+  WhatsApp. Own/echo messages and removals are skipped.
+- **Manual setup removed**: `POST /api/manage/channels` rejects social types,
+  and social `PATCH` accepts only `name`/`status` - credentials are managed
+  exclusively through OAuth reconnect. Secret rotation stays inbound-email only.
+- **Admin test message**: `POST /api/manage/channels/[id]/test-message` injects
+  a provider-shaped sample through the real ingest pipeline and links the
+  resulting ticket.
+- **UI** (`src/components/channels-manager.tsx`): Connect/Reconnect buttons per
+  platform with server-side "app not configured" hints, a multi-account picker
+  for pending handshakes, and status/error surfacing from the OAuth callback.
+
+### Configuration
+
+```bash
+# Meta app (Facebook Login + pages_messaging + Instagram messaging perms)
+META_APP_ID=""
+META_APP_SECRET=""
+META_VERIFY_TOKEN=""            # answers hub.challenge on /api/inbound/social/meta
+# META_GRAPH_BASE_URL / META_GRAPH_VERSION optional
+
+# X app (OAuth 2.0 PKCE; tweet.read users.read dm.read offline.access)
+X_CLIENT_ID=""
+X_CLIENT_SECRET=""
+# X_CONSUMER_SECRET defaults to X_CLIENT_SECRET (webhook signature/CRC)
+# X_WEBHOOK_ENV="prod"          # enables auto-subscription; optional
+# X_API_BASE_URL optional
+
+# FEATURE_SOCIAL_CHANNELS="1"   # env force-enable; per-tenant flag otherwise
+```
+
+### Tests
+
+- `tests/social.test.ts` (pure): payload extraction/normalisation for all
+  three platforms, skip rules, signature/CRC helpers, token-grant
+  serialisation, and the shared ingest orchestration with injected deps.
+- `tests/social-oauth.test.ts` (pure): config detection, authorization URLs,
+  PKCE pairs, Meta/X code exchanges with paging and linked-Instagram handling,
+  long-lived token fallback, token refresh and subscription field sets - all
+  against an injected fetch.
+- `tests/social-http.test.ts` (live, opt-in `RBAC_E2E=1`): the full OAuth flow
+  against an in-process mock Meta/X provider - start/callback/picker/complete,
+  single-use state, auto single-account connect, app-secret webhook auth,
+  threading, duplicates, unknown-account routing, CRC handshake, test message,
+  disable behaviour, tenant isolation and secret-free audit. Start the server
+  with the mock provider env inline for the test run (see the test header);
+  never save mock `META_APP_ID` values in `.env.local`, or the Connect button
+  will redirect the browser to Facebook with an invalid app ID.
+
+### Migration & rollback
+
+- Apply with `npm run migrate -- up` (`0024_social_oauth` adds
+  `social_oauth_states`; `0023_social_channels` added the ticket channel enum
+  values). Revert with `npm run migrate -- down 1`.
+- Turning the `socialChannels` flag off is an instant rollback: connect
+  buttons disappear, management routes 403 and webhooks for social entries are
+  ignored, without touching stored connections or tickets.
+
+### Not done yet
+
+- Outbound replies from the agent UI to Facebook/Instagram/X are not wired up
+  yet (inbound only), matching the current WhatsApp/Teams posture.
+- No live Meta/X app delivery test - the live suite runs against a mock
+  provider; real-app verification (App Review, production webhooks) is pending.
+- X token refresh is cron-driven only; there is no on-401 lazy refresh yet.
 
 ---
 

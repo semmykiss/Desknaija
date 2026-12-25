@@ -7,7 +7,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2 } from "lucide-react";
 
-export function InviteAcceptForm({ token, defaultName, email }: { token: string; defaultName: string; email: string }) {
+export function InviteAcceptForm({
+  token,
+  defaultName,
+  email,
+}: {
+  token: string;
+  defaultName: string;
+  email: string;
+}) {
   const router = useRouter();
   const [name, setName] = useState(defaultName);
   const [password, setPassword] = useState("");
@@ -50,18 +58,46 @@ export function InviteAcceptForm({ token, defaultName, email }: { token: string;
       </div>
       <div className="space-y-2">
         <Label htmlFor="i-name">Full name</Label>
-        <Input id="i-name" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} />
+        <Input
+          id="i-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          minLength={2}
+        />
       </div>
       <div className="space-y-2">
         <Label htmlFor="i-pass">Create a password</Label>
-        <Input id="i-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" minLength={8} required autoComplete="new-password" />
+        <Input
+          id="i-pass"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="At least 8 characters"
+          minLength={8}
+          required
+          autoComplete="new-password"
+        />
       </div>
       <div className="space-y-2">
         <Label htmlFor="i-confirm">Confirm password</Label>
-        <Input id="i-confirm" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} minLength={8} required autoComplete="new-password" />
+        <Input
+          id="i-confirm"
+          type="password"
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          minLength={8}
+          required
+          autoComplete="new-password"
+        />
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <Button type="submit" variant="brand" className="w-full" disabled={loading}>
+      <Button
+        type="submit"
+        variant="brand"
+        className="w-full"
+        disabled={loading}
+      >
         {loading && <Loader2 className="h-4 w-4 animate-spin" />} Join workspace
       </Button>
     </form>

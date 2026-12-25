@@ -23,6 +23,9 @@
       }
     ],
     "paths": {
+      "@/lib/*": [
+        "../desknaija-backend/src/lib/*"
+      ],
       "@/*": [
         "./src/*"
       ]
@@ -31,9 +34,9 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    ".next-build/types/**/*.ts",
     ".next/types/**/*.ts",
-    "next-env.d.ts",
-    ".next-build/types/**/*.ts"
+    "next-env.d.ts"
   ],
   "exclude": [
     "node_modules"

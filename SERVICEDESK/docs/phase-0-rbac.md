@@ -51,6 +51,50 @@ The catalogue lives in `src/lib/authz/permissions.ts`:
 | `auditor` | tenant | Read-only: view permissions including `audit.view`; no mutating permission |
 | `requester` | own | No dashboard permissions (portal customer) |
 
+### Per-agent module access (job descriptions)
+
+Roles remain the scope-carrying backbone, and agents can additionally be given
+a direct module profile tailored to their job description:
+
+- The catalogue lives in `src/lib/authz/modules.ts`: modules grouped into
+  Support, Customers, Content, Operations, Insights, People and Administration,
+  each assignable as `view` or `manage` (manage includes view; modules without
+  management actions are view-only).
+- Starter presets cover common job descriptions: Support Agent, Live Chat
+  Agent, Call Center Agent, Team Lead / Supervisor, Analyst / Auditor and
+  Workspace Admin. Presets are only starting points; every module can be
+  fine-tuned per agent.
+- A saved profile (`agent_access_profiles`, one row per tenant + user, plus an
+  optional job description) replaces the permission bundle of the user's active
+  role assignments while keeping every assignment's scope (`own`, `group`,
+  `department`, `tenant`), department/group memberships and role assignment
+  records intact. An agent with no profile keeps the role's existing
+  permissions, so the feature is purely additive.
+- Profiles can be captured on an invitation (`invite_tokens.modules` +
+  `job_description`) and are applied when the invite is accepted.
+- Guardrails: only tenant-scoped `user.manage` can assign modules; granters
+  without tenant `role.manage` can only grant permissions they hold
+  themselves, and cannot reset a profile if the role's defaults would restore
+  permissions they do not hold; the last active tenant admin must keep
+  `user.manage` + `role.manage`; tenant isolation and deactivated-member checks
+  apply. Updates and resets are written to the append-only audit log
+  (`agent.modules.updated`, `agent.modules.reset`).
+- API:
+  - `GET /api/org/modules` - module catalogue and presets (requires `user.view`).
+  - `GET /api/agents/[id]/modules` - current/derived module access and
+    effective permissions for a member.
+  - `PUT /api/agents/[id]/modules` - save `{ modules, jobDescription? }`.
+  - `DELETE /api/agents/[id]/modules` - remove the profile and return the
+    member to role defaults.
+  - `POST /api/agents/invite` accepts optional `modules` / `jobDescription`;
+    `GET /api/org/members` includes each member's `moduleAccess` summary.
+- UI: Agents & Teams has a **Modules** action per agent (preset selector,
+  job description, module Off/View/Manage toggles) and invite-time module
+  selection; Organisation > Roles & access links to it. Navigation and page
+  access update immediately because every request re-reads the profile.
+- Migration: `migrations/0031_agent_module_access.up.sql` adds the profile
+  table and invite token columns.
+
 ## Enforcement
 
 All enforcement is server-side in the central policy layer (`src/lib/authz/`):
@@ -174,7 +218,9 @@ for the mapping report and review list.
 
 - `tests/policy.test.ts` — pure role × scope × action matrix (allowed and
   refused cases), restricted departments, legacy fallback, scope helpers.
-- `tests/rbac-http.test.ts` — HTTP integration matrix against a live dev
+- `tests/modules.test.ts` - module catalogue/preset validation, view/manage
+  permission expansion, normalization and derivation from role permissions.
+- `tests/rbac-http.test.ts` - HTTP integration matrix against a live dev
   server: real signup, invite acceptance, logins as tenant admin, department
   manager, group supervisor, agents, auditor and requester, plus a second
   tenant for cross-tenant attempts, deactivation, last-admin guards, 409 group

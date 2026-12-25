@@ -15,10 +15,20 @@ export default async function KnowledgePage() {
   return (
     <KbManager
       articles={articles.map((a: any) => ({
-        id: a.id, title: a.title, slug: a.slug, body: a.body, category: a.category, categoryId: a.categoryId ?? null,
-        published: a.published, viewCount: a.viewCount, updatedAt: new Date(a.updatedAt).toISOString(),
+        id: a.id,
+        title: a.title,
+        slug: a.slug,
+        body: a.body,
+        category: a.category,
+        categoryId: a.categoryId ?? null,
+        published: a.published,
+        viewCount: a.viewCount,
+        updatedAt: new Date(a.updatedAt).toISOString(),
       }))}
-      categories={(categoryRows as any[]).map((c) => ({ id: c.id, name: c.name }))}
+      categories={(categoryRows as any[]).map((c) => ({
+        id: c.id,
+        name: c.name,
+      }))}
       canManage={hasPermission(actor, "kb.manage")}
     />
   );

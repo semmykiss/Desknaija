@@ -11,6 +11,7 @@ const config: Config = {
     extend: {
       colors: {
         border: "hsl(var(--border) / <alpha-value>)",
+        divider: "hsl(var(--divider) / <alpha-value>)",
         input: "hsl(var(--input) / <alpha-value>)",
         ring: "hsl(var(--ring) / <alpha-value>)",
         background: "hsl(var(--background) / <alpha-value>)",
@@ -18,15 +19,24 @@ const config: Config = {
         surface: "hsl(var(--surface) / <alpha-value>)",
         sidebar: {
           DEFAULT: "hsl(var(--sidebar) / <alpha-value>)",
+          active: "hsl(var(--sidebar-active) / <alpha-value>)",
           foreground: "hsl(var(--sidebar-foreground) / <alpha-value>)",
           muted: "hsl(var(--sidebar-muted) / <alpha-value>)",
+          label: "hsl(var(--sidebar-label) / <alpha-value>)",
           border: "hsl(var(--sidebar-border) / <alpha-value>)",
           accent: "hsl(var(--sidebar-accent) / <alpha-value>)",
+          "active-foreground": "hsl(var(--sidebar-active-foreground) / <alpha-value>)",
         },
         primary: {
           DEFAULT: "hsl(var(--primary) / <alpha-value>)",
           foreground: "hsl(var(--primary-foreground) / <alpha-value>)",
           strong: "hsl(var(--primary-strong) / <alpha-value>)",
+          soft: "hsl(var(--primary-soft) / <alpha-value>)",
+        },
+        brass: {
+          DEFAULT: "hsl(var(--brass) / <alpha-value>)",
+          foreground: "hsl(var(--brass-foreground) / <alpha-value>)",
+          text: "hsl(var(--brass-text) / <alpha-value>)",
         },
         secondary: {
           DEFAULT: "hsl(var(--secondary) / <alpha-value>)",
@@ -48,7 +58,24 @@ const config: Config = {
           DEFAULT: "hsl(var(--card) / <alpha-value>)",
           foreground: "hsl(var(--card-foreground) / <alpha-value>)",
         },
-        // Enterprise semantic tokens
+        status: {
+          open: {
+            DEFAULT: "hsl(var(--status-open) / <alpha-value>)",
+            soft: "hsl(var(--status-open-bg) / <alpha-value>)",
+          },
+          pending: {
+            DEFAULT: "hsl(var(--status-pending) / <alpha-value>)",
+            soft: "hsl(var(--status-pending-bg) / <alpha-value>)",
+          },
+          resolved: {
+            DEFAULT: "hsl(var(--status-resolved) / <alpha-value>)",
+            soft: "hsl(var(--status-resolved-bg) / <alpha-value>)",
+          },
+          breached: {
+            DEFAULT: "hsl(var(--status-breached) / <alpha-value>)",
+            soft: "hsl(var(--status-breached-bg) / <alpha-value>)",
+          },
+        },
         success: {
           DEFAULT: "hsl(var(--success) / <alpha-value>)",
           foreground: "hsl(var(--success-foreground) / <alpha-value>)",
@@ -70,11 +97,12 @@ const config: Config = {
         },
       },
       borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
-        xl: "calc(var(--radius) + 4px)",
-        "2xl": "calc(var(--radius) + 8px)",
+        DEFAULT: "var(--radius-badge)",
+        sm: "var(--radius-badge)",
+        md: "var(--radius-control)",
+        lg: "var(--radius-control)",
+        xl: "var(--radius-card)",
+        "2xl": "var(--radius-card)",
       },
       boxShadow: {
         xs: "var(--shadow-xs)",
@@ -84,7 +112,14 @@ const config: Config = {
         xl: "var(--shadow-xl)",
       },
       fontFamily: {
-        sans: ["var(--font-inter)", "system-ui", "sans-serif"],
+        sans: [
+          "var(--font-geist-sans)",
+          "ui-sans-serif",
+          "system-ui",
+          "-apple-system",
+          "Segoe UI",
+          "sans-serif",
+        ],
         mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
       },
       fontSize: {

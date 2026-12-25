@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutDashboard,
+  House,
   Ticket,
   Users,
   BarChart3,
@@ -22,11 +22,21 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Phone,
+  Database,
+  Workflow,
+  ClipboardCheck,
+  CreditCard,
+  Layers,
+  Palette,
+  FileText,
+  GitBranch,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DEFAULT_TERMINOLOGY, type Terminology } from "@/lib/terminology";
+import { signOut } from "next-auth/react";
 
 const iconMap = {
-  dashboard: LayoutDashboard,
+  dashboard: House,
   tickets: Ticket,
   customers: Users,
   analytics: BarChart3,
@@ -40,6 +50,15 @@ const iconMap = {
   calls: Phone,
   organisation: Building2,
   services: LifeBuoy,
+  data: Database,
+  workflows: Workflow,
+  approvals: ClipboardCheck,
+  billing: CreditCard,
+  modules: Layers,
+  workspace: Palette,
+  companies: Building2,
+  forms: FileText,
+  flows: GitBranch,
 } as const;
 
 type NavItem = {
@@ -57,60 +76,221 @@ export function AppSidebar({
   name,
   email,
   permissions = [],
-  workspaceName = "Workspace",
   mobileOpen = false,
   onMobileClose,
   collapsed = false,
   onToggleCollapse,
+  terminology,
+  brandLogoUrl = null,
 }: {
   role: string;
   name: string;
   email: string;
   permissions?: string[];
-  workspaceName?: string;
   mobileOpen?: boolean;
   onMobileClose?: () => void;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
+  terminology?: Terminology;
+  brandLogoUrl?: string | null;
 }) {
+  const t = terminology ?? DEFAULT_TERMINOLOGY;
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const pathname = usePathname();
   const router = useRouter();
-  const can = (anyOf?: string[]) => !anyOf || anyOf.some((p) => permissions.includes(p));
+  const can = (anyOf?: string[]) =>
+    !anyOf || anyOf.some((p) => permissions.includes(p));
 
   const workspaceItems: NavItem[] = useMemo(
     () =>
-      ([
-        { href: "/dashboard", label: "Overview", icon: "dashboard", description: "Workspace home and key metrics" },
-        { href: "/dashboard/tickets", label: "Tickets", icon: "tickets", anyOf: ["ticket.view"], description: "Queues, filters and ticket list" },
-        { href: "/dashboard/chat", label: "Live Chat", icon: "chat", anyOf: ["chat.view"], description: "Real-time visitor conversations" },
-        { href: "/dashboard/calls", label: "Call Center", icon: "calls", anyOf: ["call.view"], description: "Numbers, IVR and consented recordings" },
-        { href: "/dashboard/customers", label: "Customers", icon: "customers", anyOf: ["customer.view"], description: "Contacts and visitor intelligence" },
-        { href: "/dashboard/analytics", label: "Analytics", icon: "analytics", anyOf: ["report.view"], description: "SLA, CSAT and agent performance" },
-      ] as NavItem[]).filter((i) => can(i.anyOf)),
-    [permissions]
+      (
+        [
+          {
+            href: "/dashboard",
+            label: "Home",
+            icon: "dashboard",
+            description: "Workspace home and key metrics",
+          },
+          {
+            href: "/dashboard/tickets",
+            label: t.ticketPlural,
+            icon: "tickets",
+            anyOf: ["ticket.view"],
+            description: "Queues, filters and ticket list",
+          },
+          {
+            href: "/dashboard/chat",
+            label: t.chatLabel,
+            icon: "chat",
+            anyOf: ["chat.view"],
+            description: "Real-time visitor conversations",
+          },
+          {
+            href: "/dashboard/chat/routing",
+            label: "Chat Routing",
+            icon: "workflows",
+            anyOf: ["chat.view"],
+            description: "Route chats to online agents",
+          },
+          {
+            href: "/dashboard/chat/flows",
+            label: "Chat Flows",
+            icon: "flows",
+            anyOf: ["chat.view"],
+            description: "Guided chat walkthroughs and instant answers",
+          },
+          {
+            href: "/dashboard/calls",
+            label: "Call Center",
+            icon: "calls",
+            anyOf: ["call.view"],
+            description: "Numbers, IVR and consented recordings",
+          },
+          {
+            href: "/dashboard/customers",
+            label: t.customerPlural,
+            icon: "customers",
+            anyOf: ["customer.view"],
+            description: "Contacts and visitor intelligence",
+          },
+          {
+            href: "/dashboard/companies",
+            label: "Companies",
+            icon: "companies",
+            anyOf: ["company.view"],
+            description: "B2B accounts and linked contacts",
+          },
+          {
+            href: "/dashboard/forms",
+            label: "Web Forms",
+            icon: "forms",
+            anyOf: ["form.view", "form.manage"],
+            description: "Public intake forms that create tickets",
+          },
+          {
+            href: "/dashboard/modules",
+            label: "Modules",
+            icon: "modules",
+            anyOf: ["record.view", "customize.manage"],
+            description: "Custom registers and records",
+          },
+          {
+            href: "/dashboard/analytics",
+            label: "Analytics",
+            icon: "analytics",
+            anyOf: ["report.view"],
+            description: "SLA, CSAT and agent performance",
+          },
+        ] as NavItem[]
+      ).filter((i) => can(i.anyOf)),
+    [permissions, t],
   );
 
   const operationsItems: NavItem[] = useMemo(
     () =>
-      ([
-        { href: "/dashboard/knowledge", label: "Knowledge Base", icon: "knowledge", anyOf: ["kb.view"], description: "Help articles and categories" },
-        { href: "/dashboard/services", label: "Services", icon: "services", anyOf: ["kb.view"], description: "Service catalogue for the portal" },
-        { href: "/dashboard/canned", label: "Canned Replies", icon: "canned", anyOf: ["canned.view"], description: "Saved replies and macros" },
-        { href: "/dashboard/automations", label: "Automations", icon: "automations", anyOf: ["automation.view"], description: "Rules for routing and actions" },
-        { href: "/dashboard/sla", label: "SLA Policies", icon: "sla", anyOf: ["sla.view"], description: "Response and resolution targets" },
-        { href: "/dashboard/agents", label: "Agents", icon: "agents", anyOf: ["user.view"], description: "Agents, teams and availability" },
-        {
-          href: "/dashboard/organisation",
-          label: "Organisation",
-          icon: "organisation",
-          anyOf: ["department.view", "role.view", "group.view", "user.view", "audit.view"],
-          description: "Departments, roles, members and audit log",
-        },
-        { href: "/dashboard/settings", label: "Settings", icon: "settings", anyOf: ["settings.view"], description: "Profile, workspace, channels and API keys" },
-      ] as NavItem[]).filter((i) => can(i.anyOf)),
-    [permissions]
+      (
+        [
+          {
+            href: "/dashboard/knowledge",
+            label: t.kbLabel,
+            icon: "knowledge",
+            anyOf: ["kb.view"],
+            description: "Help articles and categories",
+          },
+          {
+            href: "/dashboard/services",
+            label: "Services",
+            icon: "services",
+            anyOf: ["kb.view"],
+            description: "Service catalogue for the portal",
+          },
+          {
+            href: "/dashboard/canned",
+            label: "Canned Replies",
+            icon: "canned",
+            anyOf: ["canned.view"],
+            description: "Saved replies and macros",
+          },
+          {
+            href: "/dashboard/automations",
+            label: "Automations",
+            icon: "automations",
+            anyOf: ["automation.view"],
+            description: "Rules for routing and actions",
+          },
+          {
+            href: "/dashboard/workflows",
+            label: "Workflows",
+            icon: "workflows",
+            anyOf: ["workflow.view"],
+            description: "Multi-step ticket workflows and run history",
+          },
+          {
+            href: "/dashboard/approvals",
+            label: "Approvals",
+            icon: "approvals",
+            anyOf: ["approval.view", "approval.request", "approval.decide"],
+            description: "Approval requests on tickets",
+          },
+          {
+            href: "/dashboard/sla",
+            label: "SLA Policies",
+            icon: "sla",
+            anyOf: ["sla.view"],
+            description: "Response and resolution targets",
+          },
+          {
+            href: "/dashboard/agents",
+            label: t.agentPlural,
+            icon: "agents",
+            anyOf: ["user.view"],
+            description: "Agents, teams and availability",
+          },
+          {
+            href: "/dashboard/workspace",
+            label: "Workspace Studio",
+            icon: "workspace",
+            anyOf: ["settings.view", "customize.manage"],
+            description: "Industry packs, terminology and customisation",
+          },
+          {
+            href: "/dashboard/data",
+            label: "Import / Export",
+            icon: "data",
+            anyOf: ["data.export", "data.import"],
+            description: "Bulk CSV/JSON export and CSV import",
+          },
+          {
+            href: "/dashboard/organisation",
+            label: "Organisation",
+            icon: "organisation",
+            anyOf: [
+              "department.view",
+              "role.view",
+              "group.view",
+              "user.view",
+              "audit.view",
+            ],
+            description: "Departments, roles, members and audit log",
+          },
+          {
+            href: "/dashboard/billing",
+            label: "Billing & Plan",
+            icon: "billing",
+            anyOf: ["billing.view"],
+            description: "Subscription, invoices and payment methods",
+          },
+          {
+            href: "/dashboard/settings",
+            label: "Settings",
+            icon: "settings",
+            anyOf: ["settings.view"],
+            description: "Profile, workspace, channels and API keys",
+          },
+        ] as NavItem[]
+      ).filter((i) => can(i.anyOf)),
+    [permissions, t],
   );
 
   const isActive = (href: string) =>
@@ -118,7 +298,9 @@ export function AppSidebar({
 
   const q = query.trim().toLowerCase();
   const matches = (item: NavItem) =>
-    !q || item.label.toLowerCase().includes(q) || (item.description ?? "").toLowerCase().includes(q);
+    !q ||
+    item.label.toLowerCase().includes(q) ||
+    (item.description ?? "").toLowerCase().includes(q);
   const filteredWorkspace = workspaceItems.filter(matches);
   const filteredOperations = operationsItems.filter(matches);
   const flatMatches = [...filteredWorkspace, ...filteredOperations];
@@ -139,7 +321,13 @@ export function AppSidebar({
     router.push(href);
   }
 
-  const NavLink = ({ item, forceExpanded = false }: { item: NavItem; forceExpanded?: boolean }) => {
+  const NavLink = ({
+    item,
+    forceExpanded = false,
+  }: {
+    item: NavItem;
+    forceExpanded?: boolean;
+  }) => {
     const Icon = iconMap[item.icon];
     const active = isActive(item.href);
     const showLabel = forceExpanded || !collapsed;
@@ -155,17 +343,17 @@ export function AppSidebar({
           aria-label={showLabel ? undefined : item.label}
           aria-current={active ? "page" : undefined}
           className={cn(
-            "group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--sidebar-accent))]/70",
+            "group relative flex items-center gap-2.5 rounded-md px-3 py-2 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--sidebar-accent))]",
             showLabel ? "justify-start" : "justify-center px-0",
             active
-              ? "bg-white/[0.09] text-white shadow-[inset_0_1px_0_0_rgb(255_255_255/0.06)] ring-1 ring-inset ring-white/[0.07]"
-              : "text-[hsl(var(--sidebar-muted))] hover:bg-white/[0.05] hover:text-white"
+              ? "bg-[hsl(var(--sidebar-active))] text-[hsl(var(--sidebar-active-foreground))]"
+              : "text-[hsl(var(--sidebar-foreground))] hover:bg-[hsl(var(--sidebar-active))]/60 hover:text-white",
           )}
         >
           {active && (
             <span
               aria-hidden="true"
-              className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[hsl(var(--sidebar-accent))] shadow-[0_0_12px_hsl(var(--sidebar-accent)/0.65)]"
+              className="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-[hsl(var(--sidebar-accent))]"
             />
           )}
           <Icon
@@ -173,7 +361,7 @@ export function AppSidebar({
               "h-[17px] w-[17px] shrink-0 transition-colors",
               active
                 ? "text-[hsl(var(--sidebar-accent))]"
-                : "text-[hsl(var(--sidebar-muted))] group-hover:text-white"
+                : "text-[hsl(var(--sidebar-muted))] group-hover:text-white",
             )}
           />
           {showLabel && <span className="truncate">{item.label}</span>}
@@ -186,11 +374,14 @@ export function AppSidebar({
     if (items.length === 0) return null;
     if (collapsed) {
       return (
-        <div className="mx-auto mb-2 h-px w-6 bg-[hsl(var(--sidebar-border))]" aria-hidden="true" />
+        <div
+          className="mx-auto mb-2 h-px w-6 bg-[hsl(var(--sidebar-border))]"
+          aria-hidden="true"
+        />
       );
     }
     return (
-      <p className="px-3 pb-1.5 pt-5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[hsl(var(--sidebar-muted))]/75">
+      <p className="px-3 pb-1.5 pt-5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[hsl(var(--sidebar-label))]">
         {title}
       </p>
     );
@@ -201,8 +392,8 @@ export function AppSidebar({
       {/* Mobile overlay */}
       <div
         className={cn(
-          "fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm transition-opacity duration-200 lg:hidden",
-          mobileOpen ? "opacity-100" : "pointer-events-none opacity-0"
+          "fixed inset-0 z-40 bg-[hsl(263_69%_14%/0.6)] backdrop-blur-sm transition-opacity duration-200 lg:hidden",
+          mobileOpen ? "opacity-100" : "pointer-events-none opacity-0",
         )}
         onClick={onMobileClose}
         aria-hidden="true"
@@ -211,28 +402,43 @@ export function AppSidebar({
       <aside
         aria-label="Primary navigation"
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-[272px] flex-col border-r border-[hsl(var(--sidebar-border))] bg-[hsl(var(--sidebar))] text-[hsl(var(--sidebar-foreground))] shadow-[var(--shadow-xl)] transition-[transform,width] duration-200 ease-out lg:sticky lg:top-0 lg:z-30 lg:h-screen lg:shrink-0 lg:translate-x-0 lg:shadow-none",
+          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-[hsl(var(--sidebar-border))] bg-[hsl(var(--sidebar))] text-[hsl(var(--sidebar-foreground))] shadow-[var(--shadow-xl)] transition-[transform,width] duration-200 ease-out lg:sticky lg:top-0 lg:z-30 lg:h-dvh lg:shrink-0 lg:translate-x-0 lg:shadow-none",
           mobileOpen ? "translate-x-0" : "-translate-x-full",
-          collapsed ? "lg:w-[76px]" : "lg:w-[272px]"
+          collapsed ? "lg:w-[40px]" : "lg:w-256",
         )}
       >
-        {/* Ambient glow */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(120%_80%_at_20%_0%,hsl(var(--sidebar-accent)/0.14),transparent_70%)]"
-        />
-
         {/* Brand */}
-        <div className={cn("relative flex h-16 shrink-0 items-center gap-3 border-b border-[hsl(var(--sidebar-border))]", collapsed ? "justify-center px-2" : "px-4")}>
-          <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--sidebar-accent))]/70">
-            <span className="gradient-brand flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-[0_6px_16px_-4px_hsl(var(--sidebar-accent)/0.55),inset_0_1px_0_0_rgb(255_255_255/0.25)] ring-1 ring-white/10">
-              <Headset className="h-[18px] w-[18px]" />
-            </span>
+        <div
+          className={cn(
+            "relative flex h-16 shrink-0 items-center gap-3 border-b border-[hsl(var(--sidebar-border))]",
+            collapsed ? "justify-center px-2" : "px-4",
+          )}
+        >
+          <Link
+            href="/dashboard"
+            className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--sidebar-accent))]"
+          >
+            {brandLogoUrl ? (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[hsl(var(--sidebar-border))] bg-white p-1">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={brandLogoUrl}
+                  alt="Workspace logo"
+                  className="h-full w-full object-contain"
+                />
+              </span>
+            ) : (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brass text-[hsl(var(--sidebar))]">
+                <Headset className="h-[18px] w-[18px]" />
+              </span>
+            )}
             {!collapsed && (
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-bold tracking-tight text-white">DeskNaija</span>
-                <span className="block text-[10px] font-medium uppercase tracking-[0.14em] text-[hsl(var(--sidebar-muted))]">
-                  Support Suite
+                <span className="block truncate text-[15px] font-bold tracking-tight text-white">
+                  DeskNaija
+                </span>
+                <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-[hsl(var(--sidebar-accent))]">
+                  Support desk
                 </span>
               </span>
             )}
@@ -243,7 +449,7 @@ export function AppSidebar({
               onClick={onToggleCollapse}
               aria-label="Collapse sidebar"
               title="Collapse sidebar"
-              className="ml-auto hidden h-8 w-8 items-center justify-center rounded-lg text-[hsl(var(--sidebar-muted))] transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--sidebar-accent))]/70 lg:inline-flex"
+              className="ml-auto hidden h-8 w-8 items-center justify-center rounded-lg text-[hsl(var(--sidebar-muted))] transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--sidebar-accent))] lg:inline-flex"
             >
               <PanelLeftClose className="h-4 w-4" />
             </button>
@@ -268,23 +474,6 @@ export function AppSidebar({
           >
             <PanelLeftOpen className="h-4 w-4" />
           </button>
-        )}
-
-        {/* Workspace card */}
-        {!collapsed && (
-          <div className="relative px-3.5 pt-4">
-            <div className="flex items-center gap-2.5 rounded-xl border border-[hsl(var(--sidebar-border))] bg-white/[0.035] px-3 py-2.5 shadow-[inset_0_1px_0_0_rgb(255_255_255/0.04)]">
-              <span className="gradient-brand flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold uppercase text-white ring-1 ring-white/10">
-                {workspaceName.charAt(0).toUpperCase()}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs font-semibold text-white">{workspaceName}</span>
-                <span className="block truncate text-[10px] capitalize text-[hsl(var(--sidebar-muted))]">
-                  {role} workspace
-                </span>
-              </span>
-            </div>
-          </div>
         )}
 
         {/* Search menu */}
@@ -324,15 +513,20 @@ export function AppSidebar({
         ) : null}
 
         {/* Nav */}
-        <nav aria-label="Workspace modules" className="scrollbar-thin relative flex-1 overflow-y-auto px-3.5 pb-4 pt-1">
+        <nav
+          aria-label="Workspace modules"
+          className="scrollbar-thin relative flex-1 overflow-y-auto px-3.5 pb-4 pt-1"
+        >
           {q && flatMatches.length === 0 ? (
             <div className="px-3 py-8 text-center">
               <p className="text-xs font-medium text-white">No modules found</p>
-              <p className="mt-1 text-[11px] text-[hsl(var(--sidebar-muted))]">Try “tickets”, “SLA” or “settings”.</p>
+              <p className="mt-1 text-[11px] text-[hsl(var(--sidebar-muted))]">
+                Try “tickets”, “SLA” or “settings”.
+              </p>
             </div>
           ) : q ? (
             <div className="pt-3">
-              <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[hsl(var(--sidebar-muted))]/75">
+              <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[hsl(var(--sidebar-label))]">
                 {flatMatches.length} result{flatMatches.length === 1 ? "" : "s"}
               </p>
               <ul className="space-y-0.5">
@@ -361,24 +555,34 @@ export function AppSidebar({
 
         {/* User footer */}
         <div className="relative border-t border-[hsl(var(--sidebar-border))] p-3">
-          <div className={cn("flex items-center gap-2.5 rounded-xl px-1.5 py-1.5", collapsed && "flex-col gap-2 px-0")}>
-            <div className="gradient-brand flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ring-2 ring-white/10">
+          <div
+            className={cn(
+              "flex items-center gap-2.5 rounded-xl px-1.5 py-1.5",
+              collapsed && "flex-col gap-2 px-0",
+            )}
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brass text-xs font-semibold text-[hsl(var(--sidebar))]">
               {name.charAt(0).toUpperCase()}
             </div>
             {!collapsed && (
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold text-white">{name}</p>
-                <p className="truncate text-[10px] text-[hsl(var(--sidebar-muted))]">{email}</p>
+                <p className="truncate text-xs font-semibold text-white">
+                  {name}
+                </p>
+                <p className="truncate text-[10px] text-[hsl(var(--sidebar-muted))]">
+                  {email}
+                </p>
               </div>
             )}
-            <a
-              href="/api/auth/signout"
+            <button
+              type="button"
+              onClick={() => void signOut({ callbackUrl: "/" })}
               aria-label="Sign out"
               title="Sign out"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[hsl(var(--sidebar-muted))] transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--sidebar-accent))]/70"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[hsl(var(--sidebar-muted))] transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--sidebar-accent))]"
             >
               <LogOut className="h-4 w-4" />
-            </a>
+            </button>
           </div>
         </div>
       </aside>

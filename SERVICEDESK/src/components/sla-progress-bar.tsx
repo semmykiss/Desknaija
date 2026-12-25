@@ -8,6 +8,7 @@ interface SlaProgressBarProps {
 
 export function SlaProgressBar({ compliance }: SlaProgressBarProps) {
   const compliantPercentage = Math.min(Math.max(compliance, 0), 100);
+  const breached = compliantPercentage < 50;
 
   return (
     <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
@@ -16,7 +17,7 @@ export function SlaProgressBar({ compliance }: SlaProgressBarProps) {
         <div
           className={cn(
             "h-full rounded-full transition-all duration-700",
-            compliantPercentage >= 80 ? "bg-success/80" : compliantPercentage >= 50 ? "bg-warning/80" : "bg-destructive/80"
+            breached ? "bg-status-breached" : "bg-primary",
           )}
           style={{ width: `${compliantPercentage}%` }}
         />
