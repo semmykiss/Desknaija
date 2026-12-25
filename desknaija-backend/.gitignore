@@ -1,0 +1,26 @@
+# dependencies
+node_modules
+
+# next.js
+.next
+.next-build
+out
+next-env.d.ts
+tsconfig.tsbuildinfo
+
+# env
+.env
+.env*.local
+
+# local database
+.pglite-data
+.pglite-data-corrupt-*
+
+# migration / db snapshots, coverage, test artifacts
+backups/
+coverage/
+test-results/
+*.log
+
+# local attachment storage (Phase 1c)
+uploads/
