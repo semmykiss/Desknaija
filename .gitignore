@@ -1,0 +1,25 @@
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.swp
+
+# Environment files (real values live locally or in deployment secrets)
+.env
+.env.local
+.env.*.local
+
+# Dependencies and build output
+node_modules/
+.next/
+.next-build/
+out/
+*.tsbuildinfo
+
+# Local runtime data
+.pglite-data/
+.pglite-data-corrupt-*/
+backups/
+uploads/
+coverage/
+test-results/
+*.log
