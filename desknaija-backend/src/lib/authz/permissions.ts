@@ -60,6 +60,17 @@ export const PERMISSIONS = {
     description: "Assign, resolve and convert live chat conversations",
   },
 
+  "monitor.view": {
+    category: "monitor",
+    description:
+      "Silently observe tickets and live chats in scope for quality assurance and training (no agent or customer-visible signals)",
+  },
+  "monitor.note": {
+    category: "monitor",
+    description:
+      "Leave staff-only internal notes on monitored live chats for the handling agent (never visible to the visitor; cannot send chat messages)",
+  },
+
   "channel.view": {
     category: "channels",
     description:
@@ -145,6 +156,11 @@ export const PERMISSIONS = {
     category: "reports",
     description: "View analytics and reports",
   },
+  "report.executive": {
+    category: "reports",
+    description:
+      "View the branded Executive Report and export it to PDF, Excel and PowerPoint",
+  },
   "audit.view": { category: "audit", description: "View the audit log" },
 
   "kb.view": {
@@ -197,6 +213,18 @@ export const PERMISSIONS = {
   "approval.decide": {
     category: "approvals",
     description: "Approve or reject approval requests",
+  },
+  "task.view": {
+    category: "tasks",
+    description: "View tasks in scope",
+  },
+  "task.create": {
+    category: "tasks",
+    description: "Create tasks",
+  },
+  "task.manage": {
+    category: "tasks",
+    description: "Edit, assign, complete and delete tasks",
   },
   "category.manage": {
     category: "taxonomy",
@@ -337,6 +365,7 @@ export const ROLE_DEFS = {
       "form.view",
       "form.manage",
       "report.view",
+      "report.executive",
       "data.export",
       "kb.view",
       "kb.manage",
@@ -353,6 +382,9 @@ export const ROLE_DEFS = {
       "approval.view",
       "approval.request",
       "approval.decide",
+      "task.view",
+      "task.create",
+      "task.manage",
       "category.manage",
       "tag.manage",
       "record.view",
@@ -381,12 +413,15 @@ export const ROLE_DEFS = {
       "chat.view",
       "chat.reply",
       "chat.manage",
+      "monitor.view",
+      "monitor.note",
       "call.view",
       "ai.use",
       "customer.view",
       "company.view",
       "form.view",
       "report.view",
+      "report.executive",
       "kb.view",
       "canned.view",
       "canned.manage",
@@ -399,6 +434,9 @@ export const ROLE_DEFS = {
       "record.manage",
       "approval.view",
       "approval.request",
+      "task.view",
+      "task.create",
+      "task.manage",
       "department.view",
       "group.view",
       "user.view",
@@ -436,6 +474,9 @@ export const ROLE_DEFS = {
       "record.manage",
       "approval.view",
       "approval.request",
+      "task.view",
+      "task.create",
+      "task.manage",
       "department.view",
       "group.view",
       "user.view",
@@ -453,6 +494,7 @@ export const ROLE_DEFS = {
       "company.view",
       "form.view",
       "report.view",
+      "report.executive",
       "audit.view",
       "channel.view",
       "webhook.view",
@@ -467,6 +509,7 @@ export const ROLE_DEFS = {
       "automation.view",
       "workflow.view",
       "approval.view",
+      "task.view",
       "billing.view",
       "record.view",
       "department.view",
@@ -502,8 +545,10 @@ export const ASSIGNABLE_ROLE_KEYS: SystemRoleKey[] = [
 export const DASHBOARD_ENTRY_PERMISSIONS: PermissionCode[] = [
   "ticket.view",
   "chat.view",
+  "monitor.view",
   "customer.view",
   "report.view",
+  "report.executive",
   "audit.view",
   "user.manage",
   "user.view",
@@ -520,6 +565,9 @@ export const DASHBOARD_ENTRY_PERMISSIONS: PermissionCode[] = [
   "approval.view",
   "approval.request",
   "approval.decide",
+  "task.view",
+  "task.create",
+  "task.manage",
   "billing.view",
   "billing.manage",
   "company.view",

@@ -30,6 +30,7 @@ import {
   headerValue,
   normalizeGraphMessage,
   normalizeMessageId,
+  parseAddressList,
   type GraphMessage,
 } from "./graph";
 import {
@@ -313,6 +314,33 @@ export function normalizeInboundEmailPayload(
   // Preserve provider headers (auto-reply markers etc.) and make sure the
   // threading headers are present for normalizeGraphMessage to parse.
   const graphHeaders: HeaderPair[] = [...headers];
+
+  // Some webhooks send recipients as plain fields instead of headers; surface
+  // them as To/Cc headers so normalization (and the ticket CC list) sees them.
+  const explicitTo = parseAddressList(
+    [
+      typeof p.to === "string" ? p.to : null,
+      typeof p.To === "string" ? p.To : null,
+      Array.isArray(p.to) ? (p.to as unknown[]).map(String).join(", ") : null,
+    ]
+      .filter(Boolean)
+      .join(", "),
+  );
+  if (explicitTo.length && !headerValue(headers, "to")) {
+    graphHeaders.push({ name: "To", value: explicitTo.join(", ") });
+  }
+  const explicitCc = parseAddressList(
+    [
+      typeof p.cc === "string" ? p.cc : null,
+      typeof p.Cc === "string" ? p.Cc : null,
+      Array.isArray(p.cc) ? (p.cc as unknown[]).map(String).join(", ") : null,
+    ]
+      .filter(Boolean)
+      .join(", "),
+  );
+  if (explicitCc.length && !headerValue(headers, "cc")) {
+    graphHeaders.push({ name: "Cc", value: explicitCc.join(", ") });
+  }
   if (internetMessageId && !headerMessageId) {
     graphHeaders.push({ name: "Message-ID", value: internetMessageId });
   }

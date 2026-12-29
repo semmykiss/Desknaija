@@ -60,6 +60,7 @@ export const CHANNEL_LABELS: Record<string, string> = {
   facebook: "Facebook",
   instagram: "Instagram",
   x: "X",
+  sms: "SMS",
 };
 
 export const TICKET_TYPE_LABELS: Record<string, string> = {

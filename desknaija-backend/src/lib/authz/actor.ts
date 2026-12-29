@@ -25,6 +25,7 @@ import {
   type ScopeType,
 } from "./permissions";
 import {
+  canUseSupervisorMonitor,
   hasPermission,
   hasTenantScope,
   type Actor,
@@ -289,6 +290,13 @@ export async function requirePermission(
 ): Promise<Actor> {
   const actor = await requireActor();
   if (!hasPermission(actor, permission)) denied(permission);
+  return actor;
+}
+
+/** For pages: Supervisor Monitor is only for supervisors and workspace admins. */
+export async function requireMonitorAccess(): Promise<Actor> {
+  const actor = await requireActor();
+  if (!canUseSupervisorMonitor(actor)) denied("monitor.view");
   return actor;
 }
 

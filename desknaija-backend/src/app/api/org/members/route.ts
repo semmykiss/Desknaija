@@ -1,9 +1,27 @@
 import { NextResponse } from "next/server";
-import { guardPermission } from "@/lib/authz/http";
+import { z } from "zod";
+import {
+  guardPermission,
+  guardTenantPermission,
+  readJson,
+  errorResponse,
+} from "@/lib/authz/http";
 import { db } from "@/lib/db";
 import { users, userDepartments, teamMembers, teams } from "@/lib/db/schema";
 import { listAgentModuleAccess } from "@/lib/services/rbac";
+import { createMember } from "@/lib/services/members";
 import { and, eq } from "drizzle-orm";
+
+const createSchema = z.object({
+  name: z.string().trim().min(2).max(200),
+  email: z.string().trim().email().max(320),
+  password: z.string().min(8).max(200),
+  role: z.enum(["admin", "agent", "customer"]),
+  title: z.string().max(150).nullable().optional(),
+  departmentId: z.string().uuid().nullable().optional(),
+  availability: z.enum(["online", "away", "offline"]).optional(),
+  isActive: z.boolean().optional(),
+});
 
 /** Workspace members (including deactivated ones so they can be reactivated). */
 export async function GET() {
@@ -22,6 +40,7 @@ export async function GET() {
         availability: users.availability,
         isActive: users.isActive,
         deactivatedAt: users.deactivatedAt,
+        mfaEnabledAt: users.mfaEnabledAt,
         createdAt: users.createdAt,
       })
       .from(users)
@@ -53,8 +72,9 @@ export async function GET() {
   ]);
 
   const moduleAccess = await listAgentModuleAccess(tenantId);
-  const members = memberRows.map((m) => ({
+  const members = memberRows.map(({ mfaEnabledAt, ...m }) => ({
     ...m,
+    mfaEnabled: Boolean(mfaEnabledAt),
     departmentIds: deptRows
       .filter((d) => d.userId === m.id)
       .map((d) => d.departmentId),
@@ -62,4 +82,22 @@ export async function GET() {
     moduleAccess: moduleAccess[m.id] ?? null,
   }));
   return NextResponse.json({ members });
+}
+
+/** Create a workspace user directly (admin user management). */
+export async function POST(req: Request) {
+  const guard = await guardTenantPermission("user.manage");
+  if (!guard.ok) return guard.response;
+  const parsed = createSchema.safeParse(await readJson(req));
+  if (!parsed.success)
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Invalid input" },
+      { status: 400 },
+    );
+  try {
+    const member = await createMember(guard.actor, parsed.data);
+    return NextResponse.json({ member }, { status: 201 });
+  } catch (e) {
+    return errorResponse(e);
+  }
 }

@@ -58,6 +58,7 @@ export const CHAT_EVENT_REPLAY_MAX = 200;
 const INBOX_PREFIX = "inbox:";
 const VISITOR_PREFIX = "visitor:";
 const NOTIFICATION_PREFIX = "notification:";
+const TENANT_CALL_PREFIX = "tenantcall:";
 
 function bus(): BusState {
   const g = globalThis as unknown as Record<string, BusState | undefined>;
@@ -155,6 +156,16 @@ export function conversationChannelKey(conversationId: string): string {
 
 export function notificationChannelKey(tenantId: string): string {
   return `${NOTIFICATION_PREFIX}${tenantId}`;
+}
+
+/**
+ * Buffered tenant-wide channel for live-chat call signaling. Unlike the
+ * ephemeral tenant bus, events here are replayable: an agent dashboard whose
+ * EventSource blipped can reconnect with its last event id and catch up on
+ * invites (and call lifecycle events) it missed instead of never ringing.
+ */
+export function tenantCallChannelKey(tenantId: string): string {
+  return `${TENANT_CALL_PREFIX}${tenantId}`;
 }
 
 function pruneChannel(channel: Channel, now: number) {

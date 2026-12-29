@@ -1,5 +1,5 @@
 import { Resend } from "resend";
-import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   channelConnections,
@@ -10,6 +10,8 @@ import {
 import { isFeatureEnabled } from "@/lib/features";
 import { decryptSecret } from "@/lib/crypto/secrets";
 import { resolveGraphConfig, sendGraphMail } from "@/lib/channels/graph";
+import { sendProviderMail } from "@/lib/channels/email-providers";
+import { resolveFreshEmailGrant } from "@/lib/channels/email-token";
 import {
   resolveSmtpConfig,
   resolveSmtpConnectionConfig,
@@ -21,6 +23,12 @@ import {
   type EmailSettings,
   type TenantSettings,
 } from "@/lib/settings";
+import {
+  renderBrandedEmail,
+  resolveEmailBrand,
+  type BrandedEmailContent,
+  type EmailBrand,
+} from "@/lib/email-templates";
 
 export type EmailKind =
   | "notification"
@@ -35,12 +43,20 @@ export type EmailKind =
 export type SendEmailInput = {
   tenantId: string;
   to: string;
+  /** Carbon-copy addresses (ticket Reply All). */
+  cc?: string[];
   subject: string;
-  body: string;
+  /** Plain-text body. Optional when `content` is supplied (text is derived). */
+  body?: string;
+  /** Structured content rendered into the branded HTML email. */
+  content?: BrandedEmailContent;
   kind?: EmailKind;
   ticketId?: string | null;
   replyTo?: string;
 };
+
+/** Internal email shape after branding/HTML rendering. */
+type RenderedEmail = SendEmailInput & { body: string; html: string };
 
 export type SendEmailResult = {
   status: "sent" | "stub" | "failed" | "skipped";
@@ -63,17 +79,36 @@ export function appUrl(): string {
   return process.env.NEXTAUTH_URL ?? "http://localhost:3000";
 }
 
-function toHtml(text: string): string {
-  const escaped = text.replace(
-    /[&<>]/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] as string,
-  );
-  return `<div style="font-family:\"Geist\",ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Arial,sans-serif;font-size:14px;line-height:1.6;color:#1C1230">${escaped
-    .split("\n")
-    .map((l) => `<p style="margin:0 0 10px">${l || "&nbsp;"}</p>`)
-    .join(
-      "",
-    )}<hr style="border:none;border-top:1px solid #E3DFEC;margin:18px 0"/><p style="color:#635B76;font-size:12px">Sent via DeskNaija</p></div>`;
+/**
+ * Resolve the email brand for a workspace: portal brand name, tagline, logo
+ * and accent colour, falling back to the workspace name and DeskNaija navy.
+ */
+export async function loadEmailBrand(tenantId: string): Promise<EmailBrand> {
+  const [tenant] = await db
+    .select({ name: tenants.name, settings: tenants.settings })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId))
+    .limit(1);
+  return resolveEmailBrand({
+    workspaceName: tenant?.name,
+    portal: getSettings(tenant?.settings).portal,
+    appUrl: appUrl(),
+  });
+}
+
+/**
+ * Turn a plain-text body into structured content for legacy callers that do
+ * not pass `content` (paragraphs separated by blank lines).
+ */
+export function legacyEmailContent(
+  subject: string,
+  body: string,
+): BrandedEmailContent {
+  const paragraphs = body
+    .split(/\r?\n\s*\r?\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return { heading: subject, paragraphs };
 }
 
 // ---------------------------------------------------------------------------
@@ -211,7 +246,7 @@ type GraphAttempt = {
  * Reply-To when the caller did not pass one.
  */
 async function tryGraphDelivery(
-  input: SendEmailInput,
+  input: RenderedEmail,
   tenant: TenantRow | undefined,
   replyTo: string | undefined,
 ): Promise<GraphAttempt | null> {
@@ -288,9 +323,10 @@ async function tryGraphDelivery(
   try {
     const { messageId } = await sendGraphMail(config, {
       to: input.to,
+      cc: input.cc,
       subject: input.subject,
       body: input.body,
-      html: toHtml(input.body),
+      html: input.html,
       replyTo,
       inReplyTo,
       references: inReplyTo ? [inReplyTo] : [],
@@ -309,6 +345,8 @@ async function tryGraphDelivery(
         ticketId: input.ticketId ?? null,
         fromAddress: config.mailbox.toLowerCase(),
         subject: input.subject.slice(0, 400),
+        toAddresses: [input.to],
+        ccAddresses: input.cc ?? [],
         status: "sent",
         receivedAt: new Date(),
       })
@@ -327,25 +365,144 @@ async function tryGraphDelivery(
   }
 }
 
+type OAuthMailboxAttempt = {
+  status: "sent" | "failed";
+  provider: string;
+  error?: string;
+};
+
 /**
- * Deliver through generic SMTP: first the workspace's active `smtp` channel
- * connection (credentials stored encrypted, configurable in Settings ->
- * Channels), otherwise `SMTP_HOST` etc. from server env (ZeptoMail, Brevo,
- * Mailgun, Postmark, SES, a local relay, ...). Returns null when neither is
- * configured so the caller can fall through to Resend/stub.
+ * Deliver through a workspace support mailbox connected via provider OAuth
+ * (Microsoft 365, Google / Google Workspace, Zoho Mail). Returns null when no
+ * active OAuth mailbox connection exists so the caller can fall through.
+ */
+async function tryOAuthMailboxDelivery(
+  input: RenderedEmail,
+  tenant: TenantRow | undefined,
+  replyTo: string | undefined,
+): Promise<OAuthMailboxAttempt | null> {
+  if (!tenant || !isFeatureEnabled("emailGraph", tenant.settings)) return null;
+
+  const [connection] = await db
+    .select()
+    .from(channelConnections)
+    .where(
+      and(
+        eq(channelConnections.tenantId, input.tenantId),
+        eq(channelConnections.type, "email_oauth"),
+        eq(channelConnections.status, "active"),
+      ),
+    )
+    .orderBy(channelConnections.createdAt)
+    .limit(1);
+  if (!connection) return null;
+
+  let provider = "email_oauth";
+  try {
+    const resolved = await resolveFreshEmailGrant(connection);
+    provider = resolved.provider;
+
+    // Thread replies onto the last message we handled for this ticket.
+    let inReplyTo: string | null = null;
+    let conversationId: string | null = null;
+    if (input.ticketId) {
+      const [last] = await db
+        .select({
+          internetMessageId: channelMessages.internetMessageId,
+          conversationId: channelMessages.conversationId,
+        })
+        .from(channelMessages)
+        .where(
+          and(
+            eq(channelMessages.tenantId, input.tenantId),
+            eq(channelMessages.ticketId, input.ticketId),
+            isNotNull(channelMessages.internetMessageId),
+          ),
+        )
+        .orderBy(desc(channelMessages.createdAt))
+        .limit(1);
+      if (last?.internetMessageId) {
+        inReplyTo = last.internetMessageId;
+        conversationId = last.conversationId ?? null;
+      }
+    }
+
+    const { messageId } = await sendProviderMail({
+      provider: resolved.provider,
+      config: resolved.config,
+      accessToken: resolved.grant.accessToken,
+      accountId: resolved.accountId,
+      mailbox: resolved.mailbox,
+      mail: {
+        from: formatFromAddress(connection.name, connection.address),
+        to: input.to,
+        cc: input.cc,
+        subject: input.subject,
+        text: input.body,
+        html: input.html,
+        replyTo,
+        inReplyTo,
+        references: inReplyTo ? [inReplyTo] : [],
+      },
+    });
+
+    await db
+      .insert(channelMessages)
+      .values({
+        tenantId: input.tenantId,
+        connectionId: connection.id,
+        externalId: `out:${messageId}`,
+        internetMessageId: messageId,
+        conversationId,
+        direction: "outbound",
+        ticketId: input.ticketId ?? null,
+        fromAddress: resolved.mailbox,
+        subject: input.subject.slice(0, 400),
+        toAddresses: [input.to],
+        ccAddresses: input.cc ?? [],
+        status: "sent",
+        receivedAt: new Date(),
+      })
+      .onConflictDoNothing();
+    await db
+      .update(channelConnections)
+      .set({ lastError: null, lastSyncAt: new Date(), updatedAt: new Date() })
+      .where(eq(channelConnections.id, connection.id));
+    return { status: "sent", provider };
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message.slice(0, 500)
+        : "Mailbox delivery failed";
+    await db
+      .update(channelConnections)
+      .set({ lastError: message, updatedAt: new Date() })
+      .where(eq(channelConnections.id, connection.id))
+      .catch(() => {});
+    return { status: "failed", provider, error: message };
+  }
+}
+
+/**
+ * Deliver through generic SMTP: first the workspace's active `smtp` or
+ * `email_imap` channel connection (credentials stored encrypted, configurable
+ * in Settings -> Channels), otherwise `SMTP_HOST` etc. from server env
+ * (ZeptoMail, Brevo, Mailgun, Postmark, SES, a local relay, ...). Returns null
+ * when neither is configured so the caller can fall through to Resend/stub.
  *
  * A workspace channel sends from its configured sender address; an env SMTP
  * setup uses the workspace/server sender identity. A connection that exists
- * but is misconfigured fails under `smtp` instead of silently falling back.
+ * but is misconfigured fails under its provider instead of silently falling
+ * back.
  */
 async function trySmtpDelivery(
-  input: SendEmailInput,
+  input: RenderedEmail,
   tenant: TenantRow | undefined,
   sender: { name: string | null; email: string; from: string },
   replyTo: string | undefined,
 ): Promise<{
   status: "sent" | "failed";
-  provider: "smtp";
+  provider: "smtp" | "email_imap";
   error?: string;
 } | null> {
   const [connection] = await db
@@ -354,12 +511,14 @@ async function trySmtpDelivery(
     .where(
       and(
         eq(channelConnections.tenantId, input.tenantId),
-        eq(channelConnections.type, "smtp"),
+        inArray(channelConnections.type, ["smtp", "email_imap"]),
         eq(channelConnections.status, "active"),
       ),
     )
     .orderBy(channelConnections.createdAt)
     .limit(1);
+  const providerName: "smtp" | "email_imap" =
+    connection?.type === "email_imap" ? "email_imap" : "smtp";
 
   let config: ReturnType<typeof resolveSmtpConfig>["config"] = null;
   let from = sender.from;
@@ -375,23 +534,39 @@ async function trySmtpDelivery(
       } catch (error) {
         return {
           status: "failed",
-          provider: "smtp",
+          provider: providerName,
           error:
             error instanceof Error
               ? error.message.slice(0, 500)
-              : "SMTP password could not be decrypted",
+              : "Mailbox password could not be decrypted",
         };
       }
     }
-    const resolved = resolveSmtpConnectionConfig(
-      (connection.config ?? {}) as Record<string, unknown>,
-      password,
-    );
+    const connectionConfig = (connection.config ?? {}) as Record<
+      string,
+      unknown
+    >;
+    const resolved =
+      connection.type === "email_imap"
+        ? resolveSmtpConnectionConfig(
+            {
+              host: connectionConfig.smtpHost,
+              port: connectionConfig.smtpPort,
+              secure: connectionConfig.smtpSecure,
+              username: connectionConfig.username,
+            },
+            password,
+          )
+        : resolveSmtpConnectionConfig(connectionConfig, password);
     if (!resolved.config) {
       return {
         status: "failed",
-        provider: "smtp",
-        error: resolved.error ?? "SMTP channel is not fully configured",
+        provider: providerName,
+        error:
+          resolved.error ??
+          (connection.type === "email_imap"
+            ? "IMAP/SMTP channel is not fully configured"
+            : "SMTP channel is not fully configured"),
       };
     }
     config = resolved.config;
@@ -413,9 +588,10 @@ async function trySmtpDelivery(
     const built = await sendSmtpMail(config, {
       from,
       to: input.to,
+      cc: input.cc,
       subject: input.subject,
       text: input.body,
-      html: toHtml(input.body),
+      html: input.html,
       ...(replyTo ? { replyTo } : {}),
     });
     if (connectionId && connection) {
@@ -431,6 +607,8 @@ async function trySmtpDelivery(
           ticketId: input.ticketId ?? null,
           fromAddress: connection.address.toLowerCase(),
           subject: input.subject.slice(0, 400),
+          toAddresses: [input.to],
+          ccAddresses: input.cc ?? [],
           status: "sent",
           receivedAt: new Date(),
         })
@@ -440,7 +618,7 @@ async function trySmtpDelivery(
         .set({ lastError: null, lastSyncAt: new Date(), updatedAt: new Date() })
         .where(eq(channelConnections.id, connectionId));
     }
-    return { status: "sent", provider: "smtp" };
+    return { status: "sent", provider: providerName };
   } catch (error) {
     const message =
       error instanceof Error
@@ -455,14 +633,14 @@ async function trySmtpDelivery(
     }
     return {
       status: "failed",
-      provider: "smtp",
+      provider: providerName,
       error: message,
     };
   }
 }
 
 async function recordEmailLog(
-  input: SendEmailInput,
+  input: RenderedEmail,
   kind: EmailKind,
   status: string,
   provider: string,
@@ -487,12 +665,13 @@ async function recordEmailLog(
 
 /**
  * Sends an email through the tenant's Graph channel when connected, otherwise
- * via generic SMTP when `SMTP_HOST` is configured, otherwise via Resend
- * (using the workspace sender + support Reply-To) when a real API key is
- * configured. Notification emails respect the workspace notification
- * switches from Settings -> Email. Every attempt, including suppressed ones,
- * is recorded in the outbox; with no provider it is logged as `stub` so
- * nothing is lost in demo/dev mode.
+ * through a connected OAuth support mailbox (Microsoft 365, Google / Google
+ * Workspace, Zoho Mail), otherwise via SMTP / IMAP+SMTP channel or the
+ * `SMTP_HOST` environment, then Resend when a real API key is configured.
+ * Notification emails respect the workspace notification switches from
+ * Settings -> Email. Every attempt, including suppressed ones, is recorded in
+ * the outbox; with no provider it is logged as `stub` so nothing is lost in
+ * demo/dev mode.
  */
 export async function sendEmail(
   input: SendEmailInput,
@@ -505,9 +684,25 @@ export async function sendEmail(
   const settings = getSettings(tenant?.settings);
   const kind = input.kind ?? "notification";
 
+  // Render the branded HTML once; all providers and the outbox share it.
+  const brand = resolveEmailBrand({
+    workspaceName: tenant?.name,
+    portal: settings.portal,
+    appUrl: appUrl(),
+  });
+  const content =
+    input.content ??
+    legacyEmailContent(input.subject, input.body ?? "");
+  const rendered = renderBrandedEmail({ brand, content, subject: input.subject });
+  const email: RenderedEmail = {
+    ...input,
+    body: input.body ?? rendered.text,
+    html: rendered.html,
+  };
+
   if (!isEmailNotificationEnabled(kind, settings.email.notifications)) {
     const error = "Email notifications are disabled in workspace settings";
-    await recordEmailLog(input, kind, "skipped", "disabled", error);
+    await recordEmailLog(email, kind, "skipped", "disabled", error);
     return { status: "skipped", provider: "disabled", error };
   }
 
@@ -516,7 +711,7 @@ export async function sendEmail(
   let provider = "stub";
   let error: string | undefined;
 
-  const graph = await tryGraphDelivery(input, tenant, replyTo).catch((e) => ({
+  const graph = await tryGraphDelivery(email, tenant, replyTo).catch((e) => ({
     status: "failed" as const,
     provider: "graph" as const,
     error: e instanceof Error ? e.message : "Graph delivery failed",
@@ -527,42 +722,58 @@ export async function sendEmail(
     provider = graph.provider;
     error = graph.error;
   } else {
-    const sender = resolveEmailSender(settings.email);
-    const smtp = await trySmtpDelivery(input, tenant, sender, replyTo);
-    if (smtp) {
-      status = smtp.status;
-      provider = smtp.provider;
-      error = smtp.error;
+    const oauthMailbox = await tryOAuthMailboxDelivery(
+      email,
+      tenant,
+      replyTo,
+    ).catch((e) => ({
+      status: "failed" as const,
+      provider: "email_oauth",
+      error: e instanceof Error ? e.message : "Mailbox delivery failed",
+    }));
+    if (oauthMailbox) {
+      status = oauthMailbox.status;
+      provider = oauthMailbox.provider;
+      error = oauthMailbox.error;
     } else {
-      const apiKey = process.env.RESEND_API_KEY;
-      provider = "resend";
-      if (apiKey && !apiKey.startsWith("re_placeholder")) {
-        try {
-          const resend = new Resend(apiKey);
-          const result = await resend.emails.send({
-            from: sender.from,
-            to: input.to,
-            subject: input.subject,
-            html: toHtml(input.body),
-            ...(replyTo ? { replyTo } : {}),
-          });
-          if (result.error) {
-            status = "failed";
-            error = result.error.message;
-          } else {
-            status = "sent";
-          }
-        } catch (e) {
-          status = "failed";
-          error = e instanceof Error ? e.message : "Unknown email error";
-        }
+      const sender = resolveEmailSender(settings.email);
+      const smtp = await trySmtpDelivery(email, tenant, sender, replyTo);
+      if (smtp) {
+        status = smtp.status;
+        provider = smtp.provider;
+        error = smtp.error;
       } else {
-        // No provider: keep the stub outbox behaviour but label it honestly.
-        provider = "stub";
+        const apiKey = process.env.RESEND_API_KEY;
+        provider = "resend";
+        if (apiKey && !apiKey.startsWith("re_placeholder")) {
+          try {
+            const resend = new Resend(apiKey);
+            const result = await resend.emails.send({
+              from: sender.from,
+              to: email.to,
+              ...(email.cc?.length ? { cc: email.cc } : {}),
+              subject: email.subject,
+              html: email.html,
+              ...(replyTo ? { replyTo } : {}),
+            });
+            if (result.error) {
+              status = "failed";
+              error = result.error.message;
+            } else {
+              status = "sent";
+            }
+          } catch (e) {
+            status = "failed";
+            error = e instanceof Error ? e.message : "Unknown email error";
+          }
+        } else {
+          // No provider: keep the stub outbox behaviour but label it honestly.
+          provider = "stub";
+        }
       }
     }
   }
 
-  await recordEmailLog(input, kind, status, provider, error);
+  await recordEmailLog(email, kind, status, provider, error);
   return { status, provider, error };
 }

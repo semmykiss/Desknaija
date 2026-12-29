@@ -101,6 +101,47 @@ describe("normalizeInboundEmailPayload", () => {
     }
   });
 
+  it("surfaces To/Cc from payload fields and headers for the ticket CC list", () => {
+    const result = normalizeInboundEmailPayload(
+      {
+        from: "ada@customer.ng",
+        to: ["support@desknaija.ng"],
+        cc: "boss@acme.ng, ops@acme.ng",
+        subject: "Group thread",
+        text: "Hello all",
+        messageId: "<group@customer.ng>",
+      },
+      opts
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const normalized = normalizeGraphMessage(result.message, ["support@desknaija.ng"]);
+    expect(normalized.ok).toBe(true);
+    if (normalized.ok) {
+      expect(normalized.message.toAddresses).toEqual(["support@desknaija.ng"]);
+      expect(normalized.message.ccAddresses).toEqual(["boss@acme.ng", "ops@acme.ng"]);
+    }
+
+    const headered = normalizeInboundEmailPayload(
+      {
+        from: "ada@customer.ng",
+        subject: "Headers win",
+        text: "Hi",
+        headers: { To: "support@desknaija.ng", Cc: "boss@acme.ng" },
+      },
+      opts
+    );
+    expect(headered.ok).toBe(true);
+    if (headered.ok) {
+      const viaHeaders = normalizeGraphMessage(headered.message, ["support@desknaija.ng"]);
+      expect(viaHeaders.ok).toBe(true);
+      if (viaHeaders.ok) {
+        expect(viaHeaders.message.toAddresses).toEqual(["support@desknaija.ng"]);
+        expect(viaHeaders.message.ccAddresses).toEqual(["boss@acme.ng"]);
+      }
+    }
+  });
+
   it("falls back to the Message-ID when no provider id is present", () => {
     const result = normalizeInboundEmailPayload(
       { from: "ada@customer.ng", subject: "Hi", text: "Hello", messageId: "<only-msgid@customer.ng>" },

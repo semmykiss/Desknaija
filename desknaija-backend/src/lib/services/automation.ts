@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import {
   automationRules,
+  departments,
   tickets,
   users,
   teamMembers,
@@ -12,10 +13,12 @@ import {
 } from "@/lib/db/schema";
 import { and, eq, sql, inArray, desc } from "drizzle-orm";
 import { addTicketEvent, notifyUsers } from "./events";
-import { sendEmail } from "./email";
+import { appUrl, sendEmail } from "./email";
 import { PRIORITY_LABELS, CHANNEL_LABELS } from "@/lib/utils";
 import { listActiveTicketStatuses } from "./ticket-statuses";
 import { statusLabelFromList } from "@/lib/ticket-statuses";
+import { broadcastCallSignal } from "./chat-call-signals";
+import { latestCallForTenant } from "./chat-call-log";
 
 export type AutomationContext = {
   subject: string;
@@ -189,6 +192,65 @@ export async function runAutomations(params: {
           }
           break;
         }
+        case "route_to_department": {
+          if (!action.value) break;
+          const [department] = await db
+            .select({ id: departments.id, name: departments.name })
+            .from(departments)
+            .where(eq(departments.id, action.value))
+            .limit(1);
+          if (department) {
+            current = { ...current, departmentId: department.id };
+            changed = true;
+            parts.push(`routed to department ${department.name}`);
+          }
+          break;
+        }
+        case "route_to_group": {
+          if (!action.value) break;
+          const [group] = await db
+            .select({ id: teams.id, name: teams.name })
+            .from(teams)
+            .where(eq(teams.id, action.value))
+            .limit(1);
+          if (group) {
+            current = { ...current, groupId: group.id };
+            changed = true;
+            parts.push(`routed to group ${group.name}`);
+          }
+          break;
+        }
+        case "transfer_call": {
+          // Transfer the most recent live-chat voice call for this tenant to
+          // another agent. `action.value` optionally scopes the target search
+          // to a team. No-ops when there is no recent call.
+          const call = latestCallForTenant(tenantId);
+          if (!call) break;
+          const pick = await leastLoadedAgent(
+            tenantId,
+            action.value || undefined,
+          );
+          if (pick) {
+            broadcastCallSignal({
+              tenantId,
+              conversationId: call.conversationId,
+              callId: call.callId,
+              payload: {
+                action: "transfer",
+                targetAgent: pick.id,
+                targetUserId: pick.id,
+                targetAgentName: pick.name,
+                from: "automation" as const,
+              },
+              tenant: true,
+            });
+            current = { ...current, assigneeId: pick.id };
+            changed = true;
+            assignmentTargets.push(pick.id);
+            parts.push(`transferred the live call to ${pick.name}`);
+          }
+          break;
+        }
         case "assign_user": {
           if (!action.value) break;
           const [u] = await db
@@ -323,13 +385,31 @@ export async function runAutomations(params: {
             .limit(1)
         : [];
       if (customer?.email) {
+        const trackUrl = `${appUrl()}/portal/tickets/${current.id}?token=${current.portalToken ?? ""}`;
         await sendEmail({
           tenantId,
           to: customer.email,
           subject: `We've received your request · ${ticket.number} - ${ticket.subject}`,
-          body: replyText,
+          content: {
+            eyebrow: `Received · Ticket #${current.number}`,
+            heading: "We've received your request",
+            preheader: `Thanks ${customer.name || "for reaching out"} — here's a confirmation of “${current.subject}”.`,
+            greeting: `Hi ${customer.name || "there"},`,
+            paragraphs: [
+              "Thanks for reaching out. We've logged your request and shared a confirmation from our team below:",
+            ],
+            quote: replyText,
+            details: [
+              { label: "Ticket", value: `#${current.number}` },
+              { label: "Subject", value: current.subject },
+              { label: "Status", value: "Open" },
+            ],
+            cta: { label: "Track your request", url: trackUrl },
+            footnote:
+              "We'll email you as soon as there's an update. You can also reply to this email to add more details.",
+          },
           kind: "acknowledgement",
-          ticketId: ticket.id,
+          ticketId: current.id,
         });
       }
     }
@@ -356,6 +436,7 @@ export async function runAutomations(params: {
       .update(tickets)
       .set({
         assigneeId: current.assigneeId,
+        departmentId: current.departmentId,
         teamId: current.teamId,
         groupId: current.groupId,
         priority: current.priority,

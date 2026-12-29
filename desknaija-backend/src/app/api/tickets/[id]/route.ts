@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { guardPermission, readJson, errorResponse } from "@/lib/authz/http";
 import { getTicket } from "@/lib/services/tickets";
+import { describeWhatsAppWindowForTicket } from "@/lib/channels/whatsapp-outbound";
 import {
   addStaffTicketMessage,
   updateStaffTicket,
@@ -24,6 +25,10 @@ const patchSchema = z.object({
   customFields: z.record(z.unknown()).optional(),
   /** link/unlink a parent ticket (ticketLinks flag). */
   parentTicketId: z.string().uuid().nullable().optional(),
+  /** Per-ticket requester email override; null falls back to the customer. */
+  requesterEmail: z.string().email().max(320).nullable().optional(),
+  /** Ticket CC list used by Reply All. */
+  ccs: z.array(z.string().email().max(320)).optional(),
 });
 
 /** Ticket detail (staff). Only visible tickets are returned. */
@@ -37,11 +42,23 @@ export async function GET(
   const data = await getTicket(guard.actor.tenantId, id, guard.actor);
   if (!data)
     return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+  const whatsappWindow = await describeWhatsAppWindowForTicket(
+    data.ticket,
+  ).catch(() => null);
   return NextResponse.json({
     ticket: data.ticket,
     customer: data.customer,
     messages: data.messages,
     events: data.events,
+    whatsappWindow: whatsappWindow
+      ? {
+          open: whatsappWindow.open,
+          remainingMs: whatsappWindow.remainingMs,
+          lastInboundAt: whatsappWindow.lastInboundAt,
+          expiresAt: whatsappWindow.expiresAt,
+          serverNow: whatsappWindow.serverNow,
+        }
+      : null,
   });
 }
 
@@ -73,6 +90,8 @@ const replySchema = z.object({
   body: z.string().min(1),
   isInternal: z.boolean().default(false),
   resolve: z.boolean().optional(),
+  /** "reply" (default) emails the requester; "replyAll" also emails ticket CCs. */
+  replyMode: z.enum(["reply", "replyAll"]).optional(),
 });
 
 export async function POST(
@@ -92,9 +111,11 @@ export async function POST(
       body: parsed.data.body,
       isInternal: parsed.data.isInternal,
       resolve: parsed.data.resolve,
+      replyMode: parsed.data.replyMode,
     });
     return NextResponse.json({ message }, { status: 201 });
   } catch (e) {
     return errorResponse(e);
   }
 }
+

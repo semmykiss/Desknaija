@@ -62,7 +62,7 @@ describe("social OAuth configuration", () => {
       appId: "123456789012345",
       appSecret: "meta-secret",
       verifyToken: "verify-token",
-      graphVersion: "v21.0",
+      graphVersion: "v27.0",
       graphBaseUrl: "https://graph.facebook.com",
     });
     expect(metaOAuthConfigured(meta)).toBe(true);
@@ -105,12 +105,29 @@ describe("social OAuth configuration", () => {
         redirectUri: "https://desk.example/cb",
       })
     );
-    expect(`${metaUrl.origin}${metaUrl.pathname}`).toBe("https://www.facebook.com/v21.0/dialog/oauth");
+    expect(`${metaUrl.origin}${metaUrl.pathname}`).toBe("https://www.facebook.com/v27.0/dialog/oauth");
     expect(metaUrl.searchParams.get("client_id")).toBe("123456789012345");
     expect(metaUrl.searchParams.get("state")).toBe("state-1");
     expect(metaUrl.searchParams.get("redirect_uri")).toBe("https://desk.example/cb");
-    expect(metaUrl.searchParams.get("scope")).toContain("pages_messaging");
-    expect(metaUrl.searchParams.get("scope")).toContain("instagram_manage_messages");
+    expect(metaUrl.searchParams.get("config_id")).toBeNull();
+    const metaScopes = metaUrl.searchParams.get("scope")?.split(",") ?? [];
+    expect(metaScopes).toContain("pages_messaging");
+    expect(metaScopes).toContain("instagram_manage_messages");
+    expect(metaScopes).toContain("instagram_manage_comments");
+    expect(metaScopes).toContain("pages_read_engagement");
+    // Scopes the connector does not use should not be requested (fewer app-review requirements).
+    expect(metaScopes).not.toContain("business_management");
+
+    const configuredUrl = new URL(
+      buildMetaAuthorizationUrl({
+        config: getMetaOAuthConfig({ ...META_ENV, META_LOGIN_CONFIG_ID: "987654321098" }),
+        state: "state-3",
+        redirectUri: "https://desk.example/cb",
+      })
+    );
+    expect(configuredUrl.searchParams.get("config_id")).toBe("987654321098");
+    expect(configuredUrl.searchParams.get("scope")).toBeNull();
+    expect(configuredUrl.searchParams.get("response_type")).toBe("code");
 
     const xUrl = new URL(
       buildXAuthorizationUrl({
@@ -156,7 +173,7 @@ describe("Meta OAuth exchange", () => {
               },
             ],
             paging: {
-              next: "https://graph.facebook.com/v21.0/me/accounts?after=cursor-2",
+              next: "https://graph.facebook.com/v27.0/me/accounts?after=cursor-2",
             },
           });
         }
@@ -266,12 +283,12 @@ describe("Meta OAuth exchange", () => {
     await subscribeMetaPage({ config, account: page, accessToken: "tok", fetchImpl });
     await subscribeMetaPage({ config, account: ig, accessToken: "tok", fetchImpl });
 
-    expect(calls[0].url).toBe("https://graph.facebook.com/v21.0/page-1/subscribed_apps");
+    expect(calls[0].url).toBe("https://graph.facebook.com/v27.0/page-1/subscribed_apps");
     expect(calls[0].init?.method).toBe("POST");
     expect(String(calls[0].init?.body)).toContain("messages");
     expect(String(calls[0].init?.body)).toContain("access_token=tok");
     // Instagram messaging and comments are subscribed on the linked Page.
-    expect(calls[1].url).toBe("https://graph.facebook.com/v21.0/page-1/subscribed_apps");
+    expect(calls[1].url).toBe("https://graph.facebook.com/v27.0/page-1/subscribed_apps");
     expect(String(calls[1].init?.body)).toContain("comments");
     expect(String(calls[1].init?.body)).toContain("mentions");
 

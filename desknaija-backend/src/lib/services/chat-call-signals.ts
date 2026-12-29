@@ -7,7 +7,11 @@
  * call signal is therefore also given a monotonic sequence number and kept for
  * a couple of minutes so clients can catch up with `after=<lastSeq>`.
  */
-import { publish, publishTenant } from "@/lib/chat-events";
+import {
+  publish,
+  publishChannel,
+  tenantCallChannelKey,
+} from "@/lib/chat-events";
 
 export type BufferedCallSignal = {
   seq: number;
@@ -97,13 +101,21 @@ export function broadcastCallSignal(params: {
   conversationId: string;
   callId: string;
   payload: Record<string, unknown>;
-  /** Also publish on the tenant-wide call channel (ringers, lifecycle events). */
+  /**
+   * Also publish on the tenant-wide call channel (ringers, lifecycle events).
+   * Buffered + replayable: a dashboard that reconnects after a blip catches up
+   * on missed invites instead of never ringing.
+   */
   tenant?: boolean;
 }): BufferedCallSignal {
   const buffered = recordCallSignal(params.callId, params.payload);
   publish(params.conversationId, "call", buffered.payload);
   if (params.tenant) {
-    publishTenant(params.tenantId, "call", buffered.payload);
+    publishChannel(
+      tenantCallChannelKey(params.tenantId),
+      "call",
+      buffered.payload,
+    );
   }
   return buffered;
 }

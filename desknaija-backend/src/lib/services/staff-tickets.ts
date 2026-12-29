@@ -446,7 +446,13 @@ export async function updateStaffTicket(
 export async function addStaffTicketMessage(
   actor: Actor,
   ticketId: string,
-  input: { body: string; isInternal: boolean; resolve?: boolean },
+  input: {
+    body: string;
+    isInternal: boolean;
+    resolve?: boolean;
+    /** "reply" emails the requester only; "replyAll" also emails the ticket CCs. */
+    replyMode?: "reply" | "replyAll";
+  },
 ): Promise<Message> {
   const target = await authorizeTicket(
     actor,
@@ -459,6 +465,11 @@ export async function addStaffTicketMessage(
   ) {
     throw new ServiceError(403, "Missing permission: ticket.close");
   }
+  if (!input.isInternal) {
+    // Durable collision guard: do not let two agents talk over each other.
+    const { assertNoReplyingPeer } = await import("@/lib/ticket-presence");
+    await assertNoReplyingPeer(actor.tenantId, ticketId, actor.userId);
+  }
   return addMessage({
     tenantId: actor.tenantId,
     ticketId,
@@ -467,5 +478,7 @@ export async function addStaffTicketMessage(
     body: input.body,
     isInternal: input.isInternal,
     resolve: input.resolve,
+    replyMode: input.replyMode,
   });
 }
+

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { guardTenantPermission } from "@/lib/authz/http";
-import { sendEmail } from "@/lib/services/email";
+import { appUrl, sendEmail } from "@/lib/services/email";
 import { writeAudit } from "@/lib/audit";
 
 /**
@@ -17,7 +17,23 @@ export async function POST() {
     tenantId: actor.tenantId,
     to: actor.email,
     subject: "DeskNaija email test",
-    body: `Hi ${actor.name},\n\nThis is a test email from your DeskNaija workspace. If you received it, outgoing email is configured.\n\nReply to this message to check that your support address receives replies.`,
+    content: {
+      eyebrow: "Email test",
+      heading: "Your email setup is working",
+      preheader:
+        "This is a test email from your DeskNaija workspace. If you received it, outgoing email delivery is configured.",
+      greeting: `Hi ${actor.name},`,
+      paragraphs: [
+        "This is a test email from your DeskNaija workspace. If you received it, outgoing email delivery is configured correctly.",
+        "Reply to this message to check that your support address receives replies.",
+      ],
+      cta: {
+        label: "Open email settings",
+        url: `${appUrl()}/dashboard/settings`,
+      },
+      footnote:
+        "You're receiving this because a workspace admin sent a test email from Settings → Email.",
+    },
     kind: "test",
   });
 

@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { tenants } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { getSettings } from "@/lib/settings";
+import { mergeWhatsAppSettings } from "@/lib/channels/whatsapp-settings";
 import { writeAudit } from "@/lib/audit";
 import { FEATURE_FLAGS, type FeatureFlag } from "@/lib/features";
 import {
@@ -124,6 +125,45 @@ const schema = z.object({
         .optional(),
     })
     .optional(),
+  /** WhatsApp service desk routing, business hours and after-hours reply. */
+  whatsapp: z
+    .object({
+      assignment: z.enum(["manual", "round_robin"]).optional(),
+      businessHours: z
+        .object({
+          days: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+          start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+          end: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+          timezone: z.string().min(1).max(80).optional(),
+        })
+        .optional(),
+      afterHoursMessage: z.string().max(600).nullable().optional(),
+      afterHoursAutoReply: z.boolean().optional(),
+      /** Phase 5: bot triage menu. */
+      bot: z
+        .object({
+          enabled: z.boolean().optional(),
+          menu: z
+            .array(
+              z.object({
+                key: z.string().min(1).max(20),
+                label: z.string().min(1).max(80),
+              }),
+            )
+            .max(9)
+            .optional(),
+          handoverKeywords: z.array(z.string().min(1).max(40)).max(9).optional(),
+          unrecognizedLimit: z.number().int().min(1).max(5).optional(),
+        })
+        .optional(),
+      /** Phase 5: data retention (months after resolution). */
+      retention: z
+        .object({
+          months: z.number().int().min(1).max(120).optional(),
+        })
+        .optional(),
+    })
+    .optional(),
 });
 
 export async function GET() {
@@ -150,6 +190,7 @@ export async function GET() {
       sla: settings.sla,
       widget: settings.widget ?? {},
       email: settings.email,
+      whatsapp: settings.whatsapp,
       features:
         (tenant.settings as { features?: Record<string, unknown> } | null)
           ?.features ?? {},
@@ -184,6 +225,7 @@ export async function PATCH(req: Request) {
     features,
     widget,
     email,
+    whatsapp,
   } = parsed.data;
 
   let nextEmail: Record<string, unknown> | null = null;
@@ -259,8 +301,13 @@ export async function PATCH(req: Request) {
     }
   }
 
+  const nextWhatsApp = whatsapp
+    ? mergeWhatsAppSettings(current.whatsapp, whatsapp)
+    : null;
+
   const nextSettings = {
     ...((tenant.settings as Record<string, unknown>) ?? {}),
+    ...(nextWhatsApp ? { whatsapp: nextWhatsApp } : {}),
     ...(businessHours ? { businessHours } : {}),
     ...(holidays ? { holidays } : {}),
     ...(nextPortal ? { portal: nextPortal } : {}),
@@ -279,7 +326,9 @@ export async function PATCH(req: Request) {
     })
     .where(eq(tenants.id, tenant.id));
 
-  const action = features
+  const action = whatsapp
+    ? "settings.whatsapp.updated"
+    : features
     ? "settings.features.updated"
     : widget
       ? "settings.widget.updated"
@@ -302,6 +351,8 @@ export async function PATCH(req: Request) {
       widget: widget ?? undefined,
       email: nextEmail ?? undefined,
       portal: portal ?? undefined,
+      whatsappChanged: Boolean(nextWhatsApp),
+      whatsapp: nextWhatsApp ?? undefined,
       businessHoursChanged: Boolean(businessHours),
       holidaysChanged: Boolean(holidays),
       portalChanged: Boolean(portal),
@@ -313,6 +364,8 @@ export async function PATCH(req: Request) {
     ok: true,
     features: nextFeatures,
     email: getSettings(nextSettings).email,
+    whatsapp: getSettings(nextSettings).whatsapp,
     portal: getSettings(nextSettings).portal,
   });
 }
+

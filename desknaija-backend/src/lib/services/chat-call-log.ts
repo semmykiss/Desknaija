@@ -88,6 +88,37 @@ export function isCallAccepted(tenantId: string, callId: string): boolean {
   return !!meta && meta.tenantId === tenantId && meta.accepted;
 }
 
+/**
+ * Most recent call registered for a tenant, preferring an answered call over
+ * a still-ringing one. Used by the automation engine's `transfer_call` action;
+ * returns null when the tenant has no recent call.
+ */
+export function latestCallForTenant(
+  tenantId: string,
+): { callId: string; conversationId: string; accepted: boolean } | null {
+  const calls = state().calls;
+  pruneOld(calls);
+  let latest: CallLogMeta | null = null;
+  let latestAnswered: CallLogMeta | null = null;
+  for (const meta of calls.values()) {
+    if (meta.tenantId !== tenantId) continue;
+    if (!latest || meta.createdAt > latest.createdAt) latest = meta;
+    if (
+      meta.accepted &&
+      (!latestAnswered || meta.createdAt > latestAnswered.createdAt)
+    )
+      latestAnswered = meta;
+  }
+  const best = latestAnswered ?? latest;
+  return best
+    ? {
+        callId: best.callId,
+        conversationId: best.conversationId,
+        accepted: best.accepted,
+      }
+    : null;
+}
+
 function missedCallBody(
   direction: CallDirection,
   reason: MissedCallReason,

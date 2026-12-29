@@ -3,6 +3,11 @@ import {
   DEFAULT_PORTAL_WELCOME,
   normalizeAccentColor,
 } from "./portal-shared";
+import {
+  normalizeWhatsAppSettings,
+  type WhatsAppBusinessHours,
+  type WhatsAppSettings,
+} from "./channels/whatsapp-settings";
 
 export type BusinessHours = {
   /** 0 = Sunday … 6 = Saturday */
@@ -98,7 +103,12 @@ export type TenantSettings = {
   widget?: WidgetSettings;
   email?: EmailSettings;
   customization?: CustomizationSettings;
+  whatsapp?: Partial<Omit<WhatsAppSettings, "businessHours">> & {
+    businessHours?: Partial<WhatsAppBusinessHours>;
+  };
 };
+
+export type { WhatsAppSettings };
 
 export type NormalizedPortalSettings = {
   welcome: string;
@@ -147,6 +157,7 @@ export function getSettings(raw: unknown): TenantSettings & {
     fromEmail?: string;
     notifications: Required<EmailNotificationSettings>;
   };
+  whatsapp: WhatsAppSettings;
 } {
   const s = (raw ?? {}) as TenantSettings;
   const slaRaw = s.sla ?? {};
@@ -174,6 +185,7 @@ export function getSettings(raw: unknown): TenantSettings & {
     ...s,
     businessHours: s.businessHours ?? DEFAULT_BUSINESS_HOURS,
     holidays: s.holidays ?? NIGERIAN_HOLIDAYS_2026,
+    whatsapp: normalizeWhatsAppSettings(s.whatsapp),
     sla: {
       warningsEnabled:
         slaRaw.warningsEnabled ?? DEFAULT_SLA_MONITOR.warningsEnabled,

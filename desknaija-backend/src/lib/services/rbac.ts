@@ -101,6 +101,7 @@ export async function provisionTenantRbac(
       .from(roles)
       .where(and(eq(roles.tenantId, tenantId), eq(roles.key, key)))
       .limit(1);
+    const created = !role;
     if (!role) {
       [role] = await db
         .insert(roles)
@@ -113,7 +114,9 @@ export async function provisionTenantRbac(
         })
         .returning({ id: roles.id });
     }
-    if (def.permissions.length) {
+    // Only seed defaults when the role is first provisioned. Existing roles
+    // may have been customised by the workspace, so never overwrite them.
+    if (created && def.permissions.length) {
       await db
         .insert(rolePermissions)
         .values(
@@ -190,11 +193,23 @@ export async function ensurePermissionsCatalogue(): Promise<
  */
 export async function syncSystemRolePermissions(): Promise<number> {
   const roleRows = await db
-    .select({ id: roles.id, key: roles.key })
+    .select({
+      id: roles.id,
+      key: roles.key,
+      createdAt: roles.createdAt,
+      updatedAt: roles.updatedAt,
+    })
     .from(roles)
     .where(eq(roles.isSystem, true));
   let inserted = 0;
   for (const r of roleRows) {
+    // Roles edited in the workspace are intentionally customised; do not
+    // re-add default permissions the admin removed.
+    if (
+      new Date(r.updatedAt).getTime() > new Date(r.createdAt).getTime()
+    ) {
+      continue;
+    }
     const def = ROLE_DEFS[r.key as SystemRoleKey];
     if (!def || def.permissions.length === 0) continue;
     const existing = await db
@@ -203,6 +218,45 @@ export async function syncSystemRolePermissions(): Promise<number> {
       .where(eq(rolePermissions.roleId, r.id));
     const have = new Set(existing.map((e) => e.code));
     const missing = def.permissions.filter((p) => !have.has(p));
+    if (missing.length === 0) continue;
+    await db
+      .insert(rolePermissions)
+      .values(missing.map((code) => ({ roleId: r.id, permissionCode: code })))
+      .onConflictDoNothing();
+    inserted += missing.length;
+  }
+  return inserted;
+}
+
+/**
+ * Newly introduced permissions that must roll out to existing system roles
+ * even when an admin has customised that role (because the permission did not
+ * exist when they customised it). Kept separate from default-role syncing so
+ * permissions an admin deliberately removed after rollout are not re-added.
+ */
+const NEW_PERMISSION_BACKFILL: Partial<Record<SystemRoleKey, PermissionCode[]>> = {
+  group_supervisor: ["monitor.view", "monitor.note"],
+  tenant_admin: ["monitor.view", "monitor.note"],
+};
+
+/** Grant newly introduced permissions to existing system roles missing them. */
+export async function backfillNewSystemPermissions(): Promise<number> {
+  const roleRows = await db
+    .select({ id: roles.id, key: roles.key })
+    .from(roles)
+    .where(eq(roles.isSystem, true));
+  let inserted = 0;
+  for (const r of roleRows) {
+    const target = NEW_PERMISSION_BACKFILL[r.key as SystemRoleKey];
+    if (!target || target.length === 0) continue;
+    const existing = await db
+      .select({ code: rolePermissions.permissionCode })
+      .from(rolePermissions)
+      .where(eq(rolePermissions.roleId, r.id));
+    const have = new Set(existing.map((e) => e.code));
+    const missing = target.filter(
+      (p) => !have.has(p) && isPermissionCode(p),
+    );
     if (missing.length === 0) continue;
     await db
       .insert(rolePermissions)
@@ -1023,8 +1077,6 @@ export async function updateRole(
     .where(and(eq(roles.id, id), eq(roles.tenantId, actor.tenantId)))
     .limit(1);
   if (!role) throw new ServiceError(404, "Role not found");
-  if (role.isSystem)
-    throw new ServiceError(400, "Default system roles cannot be modified");
 
   const patch: Partial<typeof roles.$inferInsert> = { updatedAt: new Date() };
   if (input.name !== undefined) {
@@ -1035,7 +1087,6 @@ export async function updateRole(
   }
   if (input.description !== undefined)
     patch.description = input.description?.trim() || null;
-  if (input.isActive !== undefined) patch.isActive = Boolean(input.isActive);
 
   let permissions: string[] | undefined;
   if (input.permissions !== undefined) {
@@ -1053,6 +1104,38 @@ export async function updateRole(
         `You cannot grant permissions you do not hold: ${missing.join(", ")}`,
       );
   }
+
+  if (input.isActive === false && role.isActive) {
+    const [{ n }] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(roleAssignments)
+      .where(
+        and(
+          eq(roleAssignments.roleId, id),
+          eq(roleAssignments.isActive, true),
+        ),
+      );
+    if (Number(n) > 0)
+      throw new ServiceError(
+        409,
+        "This role is still assigned. Revoke its assignments first before deactivating it.",
+      );
+  }
+  if (
+    role.key === "tenant_admin" &&
+    permissions !== undefined &&
+    (await activeTenantAdminCount(actor.tenantId)) > 0
+  ) {
+    if (
+      !permissions.includes("user.manage") ||
+      !permissions.includes("role.manage")
+    )
+      throw new ServiceError(
+        400,
+        "The Tenant admin role must keep member and role management access while it is assigned.",
+      );
+  }
+  if (input.isActive !== undefined) patch.isActive = Boolean(input.isActive);
 
   const [updated] = await db
     .update(roles)
@@ -1077,8 +1160,16 @@ export async function updateRole(
     entityType: "role",
     entityId: id,
     details: {
-      before: { name: role.name, description: role.description },
-      after: { name: updated.name, description: updated.description },
+      before: {
+        name: role.name,
+        description: role.description,
+        isActive: role.isActive,
+      },
+      after: {
+        name: updated.name,
+        description: updated.description,
+        isActive: updated.isActive,
+      },
       permissions,
     },
   });
@@ -1095,8 +1186,6 @@ export async function deleteRole(actor: Actor, id: string) {
     .where(and(eq(roles.id, id), eq(roles.tenantId, actor.tenantId)))
     .limit(1);
   if (!role) throw new ServiceError(404, "Role not found");
-  if (role.isSystem)
-    throw new ServiceError(400, "Default system roles cannot be deleted");
   const [{ n }] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(roleAssignments)

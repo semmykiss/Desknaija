@@ -26,6 +26,10 @@ export type GraphConfig = {
   loginBaseUrl?: string;
 };
 
+export type GraphRecipient = {
+  emailAddress?: { address?: string | null; name?: string | null };
+};
+
 export type GraphMessage = {
   id: string;
   internetMessageId?: string | null;
@@ -34,6 +38,8 @@ export type GraphMessage = {
   from?: {
     emailAddress?: { address?: string | null; name?: string | null };
   } | null;
+  toRecipients?: GraphRecipient[] | null;
+  ccRecipients?: GraphRecipient[] | null;
   receivedDateTime?: string | null;
   body?: { contentType?: string | null; content?: string | null } | null;
   bodyPreview?: string | null;
@@ -50,6 +56,10 @@ export type NormalizedInboundMessage = {
   conversationId: string | null;
   fromAddress: string;
   fromName: string | null;
+  /** To addresses observed on the inbound mail (lowercased, deduped). */
+  toAddresses: string[];
+  /** Cc addresses observed on the inbound mail (lowercased, deduped). */
+  ccAddresses: string[];
   subject: string;
   body: string;
   receivedAt: Date | null;
@@ -184,6 +194,44 @@ export function normalizeMessageId(
   return trimmed || null;
 }
 
+const ADDRESS_IN_TEXT_RE = /[^\s<>(),;]+@[^\s<>(),;]+\.[^\s<>(),;]+/g;
+
+/**
+ * Pull every email address out of a comma/semicolon-separated address list
+ * such as `Ada <ada@x.ng>, support@y.ng`. Lowercased and deduped, order kept.
+ */
+export function parseAddressList(
+  value: string | null | undefined,
+): string[] {
+  if (!value) return [];
+  const matches = value.match(ADDRESS_IN_TEXT_RE) ?? [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const match of matches) {
+    const email = match.toLowerCase();
+    if (seen.has(email)) continue;
+    seen.add(email);
+    out.push(email);
+  }
+  return out;
+}
+
+/** Flatten Graph recipient collections (toRecipients / ccRecipients). */
+export function recipientAddresses(
+  recipients: GraphRecipient[] | null | undefined,
+): string[] {
+  if (!Array.isArray(recipients)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const recipient of recipients) {
+    const address = recipient?.emailAddress?.address?.trim().toLowerCase();
+    if (!address || seen.has(address)) continue;
+    seen.add(address);
+    out.push(address);
+  }
+  return out;
+}
+
 function isAutoReply(
   headers:
     Array<{ name?: string | null; value?: string | null }> | null | undefined,
@@ -239,6 +287,24 @@ export function normalizeGraphMessage(
     .map((v) => normalizeMessageId(v))
     .filter((v): v is string => Boolean(v));
 
+  // To/Cc: prefer structured Graph recipients, fall back to raw To/Cc headers
+  // (Gmail, Zoho, IMAP and webhook payloads all carry them as headers).
+  const toAddresses = recipientAddresses(message.toRecipients);
+  const ccAddresses = recipientAddresses(message.ccRecipients);
+  if (!toAddresses.length) {
+    const fromHeader = parseAddressList(
+      headerValue(message.internetMessageHeaders, "to"),
+    ).filter((a) => a !== fromAddress);
+    toAddresses.push(...fromHeader);
+  }
+  if (!ccAddresses.length) {
+    ccAddresses.push(
+      ...parseAddressList(
+        headerValue(message.internetMessageHeaders, "cc"),
+      ).filter((a) => a !== fromAddress),
+    );
+  }
+
   return {
     ok: true,
     message: {
@@ -247,6 +313,8 @@ export function normalizeGraphMessage(
       conversationId: message.conversationId?.trim() || null,
       fromAddress,
       fromName: message.from?.emailAddress?.name?.trim() || null,
+      toAddresses,
+      ccAddresses,
       subject: message.subject?.trim() || "(no subject)",
       body,
       receivedAt: message.receivedDateTime
@@ -386,6 +454,8 @@ async function graphFetch(
 
 export type SendGraphMailInput = {
   to: string;
+  /** Carbon-copy addresses (Reply All). */
+  cc?: string[];
   subject: string;
   body: string;
   /** Optional pre-rendered HTML body; defaults to escaped plain text. */
@@ -423,47 +493,158 @@ function angle(value: string): string {
   return normalized.startsWith("<") ? normalized : `<${normalized}>`;
 }
 
-/** Send a message through Graph sendMail. Returns the Message-ID we set. */
+async function readJsonObject(
+  res: Response,
+): Promise<Record<string, any>> {
+  try {
+    const data = await res.json();
+    return data && typeof data === "object" ? (data as Record<string, any>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Send a message through Graph.
+ *
+ * Exchange rejects custom `Message-ID`, `In-Reply-To` and `References`
+ * headers on sendMail ("InvalidInternetMessageHeader") because only `x-`
+ * headers are allowed through internetMessageHeaders. Instead we create a
+ * draft (or reply draft when threading onto a known parent), let Exchange
+ * assign the real RFC Message-ID, and then send that draft. The returned
+ * messageId is the actual internetMessageId so inbound replies thread back.
+ */
 export async function sendGraphMail(
   config: GraphConfig,
   input: SendGraphMailInput,
   fetchImpl: FetchLike = fetch,
 ): Promise<{ messageId: string }> {
-  const messageId =
+  const fallbackId =
     normalizeMessageId(input.messageId) ??
     `${globalThis.crypto.randomUUID()}@desknaija.local`;
-  const headers: Array<{ name: string; value: string }> = [
-    { name: "Message-ID", value: angle(messageId) },
-  ];
-  if (input.inReplyTo)
-    headers.push({ name: "In-Reply-To", value: angle(input.inReplyTo) });
-  if (input.references?.length) {
-    headers.push({
-      name: "References",
-      value: input.references.map(angle).join(" "),
-    });
-  }
-
-  const payload = {
-    message: {
-      subject: input.subject,
-      body: {
-        contentType: "HTML",
-        content: input.html ?? bodyToHtml(input.body),
-      },
-      toRecipients: [{ emailAddress: { address: input.to } }],
-      ...(input.replyTo
-        ? { replyTo: [{ emailAddress: { address: input.replyTo } }] }
-        : {}),
-      internetMessageHeaders: headers,
+  const mailboxPath = `/users/${encodeURIComponent(config.mailbox)}`;
+  const messageBody = {
+    subject: input.subject,
+    body: {
+      contentType: "HTML",
+      content: input.html ?? bodyToHtml(input.body),
     },
-    saveToSentItems: true,
+    toRecipients: [{ emailAddress: { address: input.to } }],
+    ...(input.cc?.length
+      ? {
+          ccRecipients: input.cc.map((address) => ({
+            emailAddress: { address },
+          })),
+        }
+      : {}),
+    ...(input.replyTo
+      ? { replyTo: [{ emailAddress: { address: input.replyTo } }] }
+      : {}),
   };
 
+  // Preferred: create a reply draft on the parent message so Exchange sets
+  // In-Reply-To/References and conversationId correctly.
+  if (input.inReplyTo) {
+    let draftId: string | null = null;
+    let draftMessageId: string | null = null;
+    try {
+      const escaped = input.inReplyTo.replace(/'/g, "''");
+      const filter = encodeURIComponent(`internetMessageId eq '${escaped}'`);
+      const findRes = await graphFetch(
+        config,
+        `${mailboxPath}/messages?$filter=${filter}&$select=id&$top=1`,
+        {},
+        fetchImpl,
+      );
+      if (findRes.ok) {
+        const found = await readJsonObject(findRes);
+        const parentId = Array.isArray(found.value)
+          ? (found.value[0]?.id as string | undefined)
+          : undefined;
+        if (parentId) {
+          const draftRes = await graphFetch(
+            config,
+            `${mailboxPath}/messages/${encodeURIComponent(parentId)}/createReply`,
+            { method: "POST" },
+            fetchImpl,
+          );
+          if (draftRes.ok) {
+            const draft = await readJsonObject(draftRes);
+            const id = typeof draft.id === "string" ? draft.id : null;
+            if (id) {
+              const patchRes = await graphFetch(
+                config,
+                `${mailboxPath}/messages/${encodeURIComponent(id)}`,
+                { method: "PATCH", body: JSON.stringify(messageBody) },
+                fetchImpl,
+              );
+              if (patchRes.ok) {
+                draftId = id;
+                draftMessageId =
+                  normalizeMessageId(draft.internetMessageId as string) ?? null;
+              }
+            }
+          }
+        }
+      }
+    } catch {
+      draftId = null;
+    }
+    if (draftId) {
+      const sendRes = await graphFetch(
+        config,
+        `${mailboxPath}/messages/${encodeURIComponent(draftId)}/send`,
+        { method: "POST" },
+        fetchImpl,
+      );
+      if (!sendRes.ok) {
+        const detail = await sendRes.text().catch(() => "");
+        throw new Error(
+          `Graph sendMail failed (${sendRes.status})${detail ? `: ${detail.slice(0, 300)}` : ""}`,
+        );
+      }
+      return { messageId: draftMessageId ?? fallbackId };
+    }
+  }
+
+  // Plain new message: create a draft so Exchange assigns the real Message-ID.
+  const createRes = await graphFetch(
+    config,
+    `${mailboxPath}/messages`,
+    { method: "POST", body: JSON.stringify(messageBody) },
+    fetchImpl,
+  );
+  if (createRes.ok) {
+    const draft = await readJsonObject(createRes);
+    const draftId = typeof draft.id === "string" ? draft.id : null;
+    if (draftId) {
+      const sendRes = await graphFetch(
+        config,
+        `${mailboxPath}/messages/${encodeURIComponent(draftId)}/send`,
+        { method: "POST" },
+        fetchImpl,
+      );
+      if (!sendRes.ok) {
+        const detail = await sendRes.text().catch(() => "");
+        throw new Error(
+          `Graph sendMail failed (${sendRes.status})${detail ? `: ${detail.slice(0, 300)}` : ""}`,
+        );
+      }
+      const actual =
+        normalizeMessageId(draft.internetMessageId as string) ?? fallbackId;
+      return { messageId: actual };
+    }
+  }
+
+  // Fallback for app registrations without draft permissions: sendMail with
+  // no custom headers (Exchange would reject non x- headers).
   const res = await graphFetch(
     config,
-    `/users/${encodeURIComponent(config.mailbox)}/sendMail`,
-    { method: "POST", body: JSON.stringify(payload) },
+    `${mailboxPath}/sendMail`,
+    {
+      method: "POST",
+      body: JSON.stringify({ message: messageBody, saveToSentItems: true }),
+    },
     fetchImpl,
   );
   if (!res.ok) {
@@ -472,7 +653,7 @@ export async function sendGraphMail(
       `Graph sendMail failed (${res.status})${detail ? `: ${detail.slice(0, 300)}` : ""}`,
     );
   }
-  return { messageId };
+  return { messageId: fallbackId };
 }
 
 // ---------------------------------------------------------------------------
@@ -485,6 +666,8 @@ const DELTA_SELECT = [
   "conversationId",
   "subject",
   "from",
+  "toRecipients",
+  "ccRecipients",
   "receivedDateTime",
   "body",
   "bodyPreview",

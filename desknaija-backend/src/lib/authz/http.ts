@@ -5,7 +5,12 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { resolveActor } from "./actor";
-import { hasPermission, hasTenantScope, type Actor } from "./policy";
+import {
+  canUseSupervisorMonitor,
+  hasPermission,
+  hasTenantScope,
+  type Actor,
+} from "./policy";
 import type { PermissionCode } from "./permissions";
 import { ServiceError } from "@/lib/services/errors";
 
@@ -59,6 +64,28 @@ export async function guardPermission(
     return {
       ok: false,
       response: forbidden(`Missing permission: ${permission}`),
+    };
+  return { ok: true, actor };
+}
+
+/**
+ * Requires the Supervisor Monitor feature: a supervisor/admin role that
+ * actively carries `monitor.view`.
+ */
+export async function guardMonitorPermission(): Promise<Guard<void>> {
+  const actor = await getApiActor();
+  if (!actor) return { ok: false, response: unauthorized() };
+  if (!hasPermission(actor, "monitor.view"))
+    return {
+      ok: false,
+      response: forbidden("Missing permission: monitor.view"),
+    };
+  if (!canUseSupervisorMonitor(actor))
+    return {
+      ok: false,
+      response: forbidden(
+        "Supervisor Monitor is restricted to supervisors and admins",
+      ),
     };
   return { ok: true, actor };
 }

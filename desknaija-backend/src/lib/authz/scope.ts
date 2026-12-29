@@ -6,6 +6,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { departments, tickets } from "@/lib/db/schema";
 import type { Actor } from "./policy";
+import type { PermissionCode } from "./permissions";
 
 function memberDepartmentClause(actor: Actor): SQL {
   if (actor.departmentIds.length === 0) return sql`false`;
@@ -21,13 +22,16 @@ function memberDepartmentClause(actor: Actor): SQL {
  * Restricted departments are visible only to their active members; everything
  * else requires a `ticket.view` assignment whose scope covers the ticket.
  */
-export function visibleTicketSql(actor: Actor): SQL {
+export function visibleTicketSqlFor(
+  actor: Actor,
+  permission: PermissionCode,
+): SQL {
   const unrestricted = sql`not exists (select 1 from ${departments} d where d.id = ${tickets.departmentId} and d.is_restricted = true)`;
   const restrictedClause = sql`(${unrestricted} or (${tickets.departmentId} is not null and ${memberDepartmentClause(actor)}))`;
 
   const scopeClauses: SQL[] = [];
   for (const a of actor.assignments) {
-    if (!a.permissions.includes("ticket.view")) continue;
+    if (!a.permissions.includes(permission)) continue;
     if (a.scopeType === "tenant") {
       scopeClauses.push(sql`true`);
     } else if (a.scopeType === "department") {
@@ -40,6 +44,15 @@ export function visibleTicketSql(actor: Actor): SQL {
   }
   if (scopeClauses.length === 0) return sql`false`;
   return sql`(${restrictedClause} and (${sql.join(scopeClauses, sql` or `)}))`;
+}
+
+/**
+ * SQL predicate: the ticket row (table `tickets`) is visible to the actor.
+ * Restricted departments are visible only to their active members; everything
+ * else requires a `ticket.view` assignment whose scope covers the ticket.
+ */
+export function visibleTicketSql(actor: Actor): SQL {
+  return visibleTicketSqlFor(actor, "ticket.view");
 }
 
 /** SQL predicate for alias `t` of tickets (raw analytics queries). */

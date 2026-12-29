@@ -64,6 +64,7 @@ export async function POST(req: Request) {
             whatsapp: true,
             teams: true,
             socialChannels: true,
+            sms: true,
             webhooks: true,
             restApi: true,
             liveChat: true,

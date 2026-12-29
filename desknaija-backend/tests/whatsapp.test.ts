@@ -82,16 +82,18 @@ describe("normalizeWhatsAppMessage", () => {
 
 describe("listWhatsAppMessages", () => {
   it("returns messages and the next cursor", async () => {
-    const calls: string[] = [];
-    const fetchImpl = fakeFetch(async (url) => {
-      calls.push(url);
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchImpl = fakeFetch(async (url, init) => {
+      calls.push({ url, init });
       return jsonResponse({ data: [{ id: "m1", timestamp: null, text: { body: "hi" } }], paging: { next: { c: "abc" } } });
     });
     const page = await listWhatsAppMessages(CONFIG, {}, fetchImpl);
     expect(page.messages.length).toBe(1);
     expect(page.nextCursor).toBe("abc");
-    expect(calls[0]).toContain("/123456789/messages?limit=100");
-    expect(calls[0]).toContain("access_token=token-abc");
+    expect(calls[0].url).toContain("/v27.0/123456789/messages?limit=100");
+    // Access tokens must not leak into URLs/logs; Meta accepts a bearer header.
+    expect(calls[0].url).not.toContain("access_token");
+    expect((calls[0].init?.headers as Record<string, string>).Authorization).toBe("Bearer token-abc");
   });
 
   it("follows the cursor for the next page", async () => {
@@ -119,14 +121,17 @@ describe("sendWhatsAppMessage", () => {
     let captured: any = null;
     const fetchImpl = fakeFetch(async (url, init) => {
       captured = { url: String(url), init };
-      return jsonResponse({});
+      return jsonResponse({ messages: [{ id: "wamid.out.1" }] });
     });
-    await sendWhatsAppMessage(CONFIG, { to: "+2348012345678", type: "text", text: "Hello" }, fetchImpl);
+    const result = await sendWhatsAppMessage(CONFIG, { to: "+2348012345678", type: "text", text: "Hello" }, fetchImpl);
     const body = JSON.parse(captured.init.body);
     expect(body.messaging_product).toBe("whatsapp");
     expect(body.type).toBe("text");
     expect(body.text.body).toBe("Hello");
-    expect(captured.url).toContain("/123456789/messages?");
+    expect(captured.url).toContain("/v27.0/123456789/messages");
+    expect(captured.url).not.toContain("access_token");
+    expect(captured.init.headers.Authorization).toBe("Bearer token-abc");
+    expect(result.messageId).toBe("wamid.out.1");
   });
 
   it("rejects text messages without body", async () => {

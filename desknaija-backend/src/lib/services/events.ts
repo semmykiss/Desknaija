@@ -122,19 +122,34 @@ async function emailAgentNotifications(
     for (const recipient of recipients) {
       if (!recipient.email) continue;
       const subject = `[${workspace}] ${payload.title}`.slice(0, 400);
-      const body = [
-        `Hi ${recipient.name || "there"},`,
-        "",
-        payload.title,
-        ...(payload.body ? ["", payload.body] : []),
-        "",
-        `Open in DeskNaija: ${link}`,
-      ].join("\n");
+      const eyebrow =
+        ({
+          reply: "New reply",
+          assignment: "Ticket assigned",
+          automation: "Automation",
+          workflow: "Workflow",
+          ticket: "Ticket update",
+          task: "Task update",
+          mention: "Mention",
+        })[payload.type ?? ""] ?? "New notification";
       await sendEmail({
         tenantId,
         to: recipient.email,
         subject,
-        body,
+        content: {
+          eyebrow,
+          heading: payload.title,
+          preheader: payload.body
+            ? `${payload.title} — ${payload.body}`
+            : payload.title,
+          greeting: `Hi ${recipient.name || "there"},`,
+          paragraphs: payload.body
+            ? [payload.body]
+            : ["There's a new update waiting for you in your workspace."],
+          cta: { label: "Open in DeskNaija", url: link },
+          footnote:
+            "You're receiving this because email notifications for agents are enabled in your workspace settings.",
+        },
         kind: "agent_notification",
       });
     }

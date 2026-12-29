@@ -21,6 +21,12 @@ export type MetaOAuthConfig = {
   appId: string | null;
   appSecret: string | null;
   verifyToken: string | null;
+  /**
+   * Facebook Login for Business configuration id. When set, the login dialog
+   * is opened with `config_id` (permissions come from the Meta dashboard
+   * configuration) instead of passing a `scope` list.
+   */
+  loginConfigId: string | null;
   graphVersion: string;
   graphBaseUrl: string;
 };
@@ -50,7 +56,10 @@ export function getMetaOAuthConfig(
     verifyToken:
       envValue(env, "META_VERIFY_TOKEN") ??
       envValue(env, "META_WEBHOOK_VERIFY_TOKEN"),
-    graphVersion: envValue(env, "META_GRAPH_VERSION") ?? "v21.0",
+    loginConfigId:
+      envValue(env, "META_LOGIN_CONFIG_ID") ??
+      envValue(env, "META_FB_LOGIN_CONFIG_ID"),
+    graphVersion: envValue(env, "META_GRAPH_VERSION") ?? "v27.0",
     graphBaseUrl: (
       envValue(env, "META_GRAPH_BASE_URL") ?? "https://graph.facebook.com"
     ).replace(/\/+$/, ""),
@@ -175,6 +184,24 @@ export function createPkcePair(): { verifier: string; challenge: string } {
   return { verifier, challenge };
 }
 
+/**
+ * Permissions requested when the Meta app is not driven by a Facebook Login
+ * for Business configuration. Kept to what the Pages + Instagram messaging
+ * connector actually uses: page discovery, Page metadata/webhook subscription,
+ * Messenger DMs, linked Instagram Business account discovery, Instagram DMs
+ * and comment/mention webhooks. `business_management` is intentionally omitted
+ * because no Business Manager endpoints are called.
+ */
+export const META_OAUTH_SCOPES = [
+  "pages_show_list",
+  "pages_read_engagement",
+  "pages_manage_metadata",
+  "pages_messaging",
+  "instagram_basic",
+  "instagram_manage_messages",
+  "instagram_manage_comments",
+] as const;
+
 export function buildMetaAuthorizationUrl(input: {
   config: MetaOAuthConfig;
   state: string;
@@ -190,19 +217,13 @@ export function buildMetaAuthorizationUrl(input: {
   url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("state", state);
   url.searchParams.set("response_type", "code");
-  url.searchParams.set(
-    "scope",
-    [
-      "pages_show_list",
-      "pages_read_engagement",
-      "pages_manage_metadata",
-      "pages_messaging",
-      "instagram_basic",
-      "instagram_manage_messages",
-      "instagram_manage_comments",
-      "business_management",
-    ].join(","),
-  );
+  if (config.loginConfigId) {
+    // Facebook Login for Business apps reject bare scope lists; the saved
+    // configuration defines the permissions and assets the dialog presents.
+    url.searchParams.set("config_id", config.loginConfigId);
+  } else {
+    url.searchParams.set("scope", META_OAUTH_SCOPES.join(","));
+  }
   return url.toString();
 }
 

@@ -21,6 +21,7 @@ export type FeatureFlag =
   | "whatsapp"
   | "teams"
   | "socialChannels"
+  | "sms"
   | "webhooks"
   | "restApi"
   | "liveChat"
@@ -61,7 +62,7 @@ export const FEATURE_FLAGS: Record<
   emailGraph: {
     env: "FEATURE_EMAIL_GRAPH",
     description:
-      "Outbound email channels - Microsoft Graph mailboxes and generic SMTP connections (ZeptoMail, Brevo, ...), plus Graph inbound ingestion",
+      "Email channels - OAuth support mailboxes (Microsoft 365 / Outlook, Google / Google Workspace, Zoho Mail), IMAP/SMTP mailboxes, Microsoft Graph app mailboxes and generic SMTP connections (ZeptoMail, Brevo, ...), plus inbound ingestion",
   },
   emailInbound: {
     env: "FEATURE_EMAIL_INBOUND",
@@ -82,6 +83,11 @@ export const FEATURE_FLAGS: Record<
     env: "FEATURE_SOCIAL_CHANNELS",
     description:
       "Facebook, Instagram and X channels - webhook delivery turns customer messages into tickets",
+  },
+  sms: {
+    env: "FEATURE_SMS",
+    description:
+      "SMS gateways - TextBee Android devices and generic HTTP SMS providers for inbound tickets and outbound replies",
   },
   webhooks: {
     env: "FEATURE_WEBHOOKS",

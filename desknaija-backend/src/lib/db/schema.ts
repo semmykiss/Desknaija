@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   uuid,
@@ -43,6 +44,7 @@ export const ticketChannelEnum = pgEnum("ticket_channel", [
   "facebook",
   "instagram",
   "x",
+  "sms",
 ]);
 export const messageAuthorEnum = pgEnum("message_author", [
   "agent",
@@ -100,6 +102,16 @@ export const users = pgTable(
       .default("online")
       .notNull(),
     avatarUrl: text("avatar_url"),
+    /** Self-service profile fields (editable from /dashboard/profile). */
+    displayName: varchar("display_name", { length: 120 }),
+    pronouns: varchar("pronouns", { length: 40 }),
+    bio: varchar("bio", { length: 600 }),
+    phone: varchar("phone", { length: 40 }),
+    location: varchar("location", { length: 120 }),
+    timezone: varchar("timezone", { length: 80 }),
+    locale: varchar("locale", { length: 20 }),
+    profileColor: varchar("profile_color", { length: 20 }),
+    signature: varchar("signature", { length: 1000 }),
     emailVerified: timestamp("email_verified", { withTimezone: true }),
     twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
     /** TOTP MFA (base32 secret; enforced once mfaEnabledAt is set). */
@@ -628,6 +640,10 @@ export const tickets = pgTable(
     csatSentAt: timestamp("csat_sent_at", { withTimezone: true }),
     portalToken: varchar("portal_token", { length: 64 }),
     reopenedCount: integer("reopened_count").default(0).notNull(),
+    /** Per-ticket requester email override; falls back to the customer's email. */
+    requesterEmail: varchar("requester_email", { length: 320 }),
+    /** CC addresses kept on the ticket for Reply All. */
+    ccs: jsonb("ccs").$type<string[]>().default([]).notNull(),
     followers: jsonb("followers").$type<string[]>().default([]).notNull(),
     customFields: jsonb("custom_fields")
       .$type<Record<string, unknown>>()
@@ -681,6 +697,10 @@ export const messages = pgTable(
     authorName: varchar("author_name", { length: 200 }).notNull(),
     body: text("body").notNull(),
     isInternal: boolean("is_internal").default(false).notNull(),
+    /** Recipient snapshot for public replies (requester address(es)). */
+    toAddresses: jsonb("to_addresses").$type<string[]>().default([]).notNull(),
+    /** CC snapshot for public replies (Reply All / inbound CC). */
+    ccAddresses: jsonb("cc_addresses").$type<string[]>().default([]).notNull(),
     attachments: jsonb("attachments")
       .$type<Array<{ name: string; url: string; size: number }>>()
       .default([])
@@ -920,7 +940,7 @@ export type AutomationCondition = {
   value: string;
 };
 
-export type AutomationAction =
+export type AutomationAction = 
   | { type: "assign_least_loaded"; value?: string } // optional teamId
   | { type: "assign_user"; value: string }
   | { type: "assign_team"; value: string }
@@ -929,7 +949,11 @@ export type AutomationAction =
   | { type: "add_tag"; value: string }
   | { type: "set_type"; value: string }
   | { type: "notify_team"; value?: string }
-  | { type: "auto_reply"; value: string };
+  | { type: "auto_reply"; value: string }
+  | { type: "route_to_department"; value: string } // route to department by ID
+  | { type: "route_to_group"; value: string } // route to group by ID
+  | { type: "transfer_call"; value?: string } // transfer call to another agent;
+                                                 // value optional teamId for least-loaded target
 
 export const automationRules = pgTable(
   "automation_rules",
@@ -1905,6 +1929,48 @@ export const socialOAuthStates = pgTable(
   ],
 );
 
+// --------------------------- Email OAuth handshakes ---------------------
+// Single-use OAuth state for support mailbox connections (Microsoft 365,
+// Google / Google Workspace, Zoho Mail). Mirrors social_oauth_states but holds
+// one mailbox per handshake.
+export const emailOAuthStates = pgTable(
+  "email_oauth_states",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tenantId: uuid("tenant_id")
+      .references(() => tenants.id, { onDelete: "cascade" })
+      .notNull(),
+    userId: uuid("user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    /** microsoft | google | google_workspace | zoho */
+    provider: varchar("provider", { length: 30 }).notNull(),
+    stateHash: varchar("state_hash", { length: 64 }).notNull(),
+    codeVerifier: text("code_verifier"),
+    account: jsonb("account")
+      .$type<Record<string, unknown>>()
+      .default({})
+      .notNull(),
+    tokenSecret: text("token_secret"),
+    status: varchar("status", { length: 20 }).default("pending").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("email_oauth_states_state_hash_uq").on(t.stateHash),
+    index("email_oauth_states_tenant_idx").on(
+      t.tenantId,
+      t.status,
+      t.createdAt,
+    ),
+  ],
+);
+
 export const channelMessages = pgTable(
   "channel_messages",
   {
@@ -1925,6 +1991,9 @@ export const channelMessages = pgTable(
     }),
     fromAddress: varchar("from_address", { length: 320 }),
     subject: varchar("subject", { length: 400 }),
+    /** To / Cc addresses observed on inbound mail or used on outbound mail. */
+    toAddresses: jsonb("to_addresses").$type<string[]>().default([]).notNull(),
+    ccAddresses: jsonb("cc_addresses").$type<string[]>().default([]).notNull(),
     status: varchar("status", { length: 20 }).default("processed").notNull(),
     error: text("error"),
     receivedAt: timestamp("received_at", { withTimezone: true }),
@@ -1945,6 +2014,438 @@ export const channelMessages = pgTable(
       t.connectionId,
       t.externalId,
     ),
+  ],
+);
+
+// --------------------------- WhatsApp service desk ----------------------
+// Raw webhook deliveries. Written before acknowledging Meta (fast 200) and
+// processed asynchronously by the worker, which makes Redis restarts safe.
+export const whatsappWebhookEvents = pgTable(
+  "whatsapp_webhook_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    object: varchar("object", { length: 40 }),
+    field: varchar("field", { length: 80 }),
+    phoneNumberId: varchar("phone_number_id", { length: 200 }),
+    payloadSha256: varchar("payload_sha256", { length: 64 }).notNull(),
+    rawBody: text("raw_body").notNull(),
+    /** pending | processing | processed | ignored | failed */
+    status: varchar("status", { length: 20 }).default("pending").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    error: text("error"),
+    receivedAt: timestamp("received_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("whatsapp_webhook_events_status_idx").on(t.status, t.receivedAt),
+    index("whatsapp_webhook_events_phone_idx").on(t.phoneNumberId),
+    uniqueIndex("whatsapp_webhook_events_payload_uq").on(t.payloadSha256),
+  ],
+);
+
+// Per-tenant WhatsApp message ledger (inbound and outbound) linked to the
+// shared tickets/messages tables. Provider ids are unique per connection so
+// webhook retries and polling can never create duplicate tickets/replies.
+export const whatsappMessages = pgTable(
+  "whatsapp_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tenantId: uuid("tenant_id")
+      .references(() => tenants.id, { onDelete: "cascade" })
+      .notNull(),
+    connectionId: uuid("connection_id")
+      .references(() => channelConnections.id, { onDelete: "cascade" })
+      .notNull(),
+    ticketId: uuid("ticket_id").references(() => tickets.id, {
+      onDelete: "set null",
+    }),
+    webhookEventId: uuid("webhook_event_id").references(
+      () => whatsappWebhookEvents.id,
+      { onDelete: "set null" },
+    ),
+    /** Internal ticket message id (messages.id) for UI/status correlation. */
+    messageId: uuid("message_id").references(() => messages.id, {
+      onDelete: "set null",
+    }),
+    /** Provider message id (wamid). Null for queued outbound rows. */
+    externalId: varchar("external_id", { length: 512 }),
+    /** inbound | outbound */
+    direction: varchar("direction", { length: 10 }).notNull(),
+    /** text | image | document | audio | video | location | interactive | ... */
+    messageType: varchar("message_type", { length: 30 })
+      .default("text")
+      .notNull(),
+    fromWaId: varchar("from_wa_id", { length: 50 }),
+    toWaId: varchar("to_wa_id", { length: 50 }),
+    /** Business-scoped user id (BSUID) when Meta provides it. */
+    bsuid: varchar("bsuid", { length: 120 }),
+    body: text("body"),
+    /**
+     * Inbound: received | processed | failed.
+     * Outbound: queued | sent | delivered | read | failed.
+     */
+    status: varchar("status", { length: 20 }).default("received").notNull(),
+    error: text("error"),
+    /** Delivery attempts (outbound sends). */
+    attempts: integer("attempts").default(0).notNull(),
+    replyToExternalId: varchar("reply_to_external_id", { length: 512 }),
+    waTimestamp: timestamp("wa_timestamp", { withTimezone: true }),
+    pricing: jsonb("pricing").$type<Record<string, unknown>>(),
+    raw: jsonb("raw").$type<Record<string, unknown>>(),
+    templateId: uuid("template_id").references(() => whatsappTemplates.id, {
+      onDelete: "set null",
+    }),
+    templateName: varchar("template_name", { length: 512 }),
+    templateLanguage: varchar("template_language", { length: 32 }),
+    templateParameters: jsonb("template_parameters").$type<unknown[]>(),
+    mediaAttachmentId: uuid("media_attachment_id").references(
+      () => attachments.id,
+      { onDelete: "set null" },
+    ),
+    mediaStatus: varchar("media_status", { length: 20 }),
+    mediaError: varchar("media_error", { length: 500 }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("whatsapp_messages_tenant_ticket_idx").on(
+      t.tenantId,
+      t.ticketId,
+      t.createdAt,
+    ),
+    index("whatsapp_messages_tenant_from_idx").on(
+      t.tenantId,
+      t.connectionId,
+      t.fromWaId,
+      t.createdAt,
+    ),
+    uniqueIndex("whatsapp_messages_connection_external_uq").on(
+      t.connectionId,
+      t.externalId,
+    ),
+    index("whatsapp_messages_outbound_queue_idx")
+      .on(t.status, t.createdAt)
+      .where(sql`direction = 'outbound' and status = 'queued'`),
+  ],
+);
+
+// Cached Meta message templates per tenant + business-number connection.
+// Synced on demand from the official Graph API; sending uses the cached
+// approved template name/language and only passes approved body parameters.
+export const whatsappTemplates = pgTable(
+  "whatsapp_templates",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tenantId: uuid("tenant_id")
+      .references(() => tenants.id, { onDelete: "cascade" })
+      .notNull(),
+    connectionId: uuid("connection_id")
+      .references(() => channelConnections.id, { onDelete: "cascade" })
+      .notNull(),
+    externalId: varchar("external_id", { length: 200 }),
+    name: varchar("name", { length: 512 }).notNull(),
+    language: varchar("language", { length: 32 }).notNull(),
+    category: varchar("category", { length: 60 }),
+    status: varchar("status", { length: 40 }).default("pending").notNull(),
+    parameterFormat: varchar("parameter_format", { length: 20 }),
+    components: jsonb("components")
+      .$type<Array<Record<string, unknown>>>()
+      .default([])
+      .notNull(),
+    rejectedReason: text("rejected_reason"),
+    qualityScore: jsonb("quality_score").$type<Record<string, unknown>>(),
+    isActive: boolean("is_active").default(true).notNull(),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("whatsapp_templates_name_uq").on(
+      t.tenantId,
+      t.connectionId,
+      t.name,
+      t.language,
+    ),
+    index("whatsapp_templates_tenant_idx").on(
+      t.tenantId,
+      t.isActive,
+      t.status,
+      t.name,
+    ),
+  ],
+);
+
+// Durable inbound media download/storage jobs (processed by the whatsapp-media
+// worker queue). Unique per connection + provider message id absorbs retries.
+export const whatsappMediaJobs = pgTable(
+  "whatsapp_media_jobs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tenantId: uuid("tenant_id")
+      .references(() => tenants.id, { onDelete: "cascade" })
+      .notNull(),
+    connectionId: uuid("connection_id")
+      .references(() => channelConnections.id, { onDelete: "cascade" })
+      .notNull(),
+    ticketId: uuid("ticket_id").references(() => tickets.id, {
+      onDelete: "set null",
+    }),
+    messageId: uuid("message_id").references(() => messages.id, {
+      onDelete: "set null",
+    }),
+    whatsappMessageId: uuid("whatsapp_message_id").references(
+      () => whatsappMessages.id,
+      { onDelete: "set null" },
+    ),
+    externalMessageId: varchar("external_message_id", { length: 512 }).notNull(),
+    mediaId: varchar("media_id", { length: 512 }).notNull(),
+    mediaType: varchar("media_type", { length: 30 }).notNull(),
+    mimeType: varchar("mime_type", { length: 150 }),
+    fileName: varchar("file_name", { length: 255 }),
+    fileSize: integer("file_size"),
+    caption: text("caption"),
+    /** pending | processing | processed | failed */
+    status: varchar("status", { length: 20 }).default("pending").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    error: varchar("error", { length: 500 }),
+    attachmentId: uuid("attachment_id").references(() => attachments.id, {
+      onDelete: "set null",
+    }),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("whatsapp_media_jobs_message_uq").on(
+      t.connectionId,
+      t.externalMessageId,
+    ),
+    index("whatsapp_media_jobs_queue_idx").on(t.status, t.createdAt),
+    index("whatsapp_media_jobs_tenant_idx").on(t.tenantId, t.ticketId),
+  ],
+);
+
+// Idempotent ledger of provider delivery status transitions. The unique key
+// (connection, provider message id, status) absorbs duplicate webhooks/failures.
+export const whatsappStatusUpdates = pgTable(
+  "whatsapp_status_updates",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tenantId: uuid("tenant_id")
+      .references(() => tenants.id, { onDelete: "cascade" })
+      .notNull(),
+    connectionId: uuid("connection_id")
+      .references(() => channelConnections.id, { onDelete: "cascade" })
+      .notNull(),
+    webhookEventId: uuid("webhook_event_id").references(
+      () => whatsappWebhookEvents.id,
+      { onDelete: "set null" },
+    ),
+    messageExternalId: varchar("message_external_id", { length: 512 }).notNull(),
+    status: varchar("status", { length: 20 }).notNull(),
+    eventTimestamp: timestamp("event_timestamp", { withTimezone: true }),
+    recipientId: varchar("recipient_id", { length: 50 }),
+    errors: jsonb("errors"),
+    raw: jsonb("raw").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("whatsapp_status_updates_uq").on(
+      t.connectionId,
+      t.messageExternalId,
+      t.status,
+    ),
+    index("whatsapp_status_updates_tenant_idx").on(
+      t.tenantId,
+      t.messageExternalId,
+      t.createdAt,
+    ),
+  ],
+);
+// Active WhatsApp conversation slot: exactly one non-resolved ticket per
+// (tenant, business-number connection, customer wa_id). Durable unique key is
+// what prevents duplicate tickets when Meta retries or workers race.
+export const whatsappActiveConversations = pgTable(
+  "whatsapp_active_conversations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tenantId: uuid("tenant_id")
+      .references(() => tenants.id, { onDelete: "cascade" })
+      .notNull(),
+    connectionId: uuid("connection_id")
+      .references(() => channelConnections.id, { onDelete: "cascade" })
+      .notNull(),
+    waId: varchar("wa_id", { length: 50 }).notNull(),
+    ticketId: uuid("ticket_id").references(() => tickets.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("whatsapp_active_conversations_key_uq").on(
+      t.tenantId,
+      t.connectionId,
+      t.waId,
+    ),
+    uniqueIndex("whatsapp_active_conversations_ticket_uq")
+      .on(t.ticketId)
+      .where(sql`${t.ticketId} is not null`),
+    index("whatsapp_active_conversations_ticket_idx").on(t.ticketId),
+  ],
+);
+
+// Durable round-robin cursor per tenant + business-number connection.
+export const whatsappRoutingCursors = pgTable(
+  "whatsapp_routing_cursors",
+  {
+    tenantId: uuid("tenant_id")
+      .references(() => tenants.id, { onDelete: "cascade" })
+      .notNull(),
+    connectionId: uuid("connection_id")
+      .references(() => channelConnections.id, { onDelete: "cascade" })
+      .notNull(),
+    lastAssignedUserId: uuid("last_assigned_user_id").references(
+      () => users.id,
+      { onDelete: "set null" },
+    ),
+    lastAssignedAt: timestamp("last_assigned_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.connectionId] })],
+);
+
+// Append-only log of WhatsApp assignment decisions (assigned / unassigned and
+// the reason: after_hours, no_online_agent, manual_mode, ...).
+export const whatsappRoutingDecisions = pgTable(
+  "whatsapp_routing_decisions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tenantId: uuid("tenant_id")
+      .references(() => tenants.id, { onDelete: "cascade" })
+      .notNull(),
+    connectionId: uuid("connection_id")
+      .references(() => channelConnections.id, { onDelete: "cascade" })
+      .notNull(),
+    ticketId: uuid("ticket_id").references(() => tickets.id, {
+      onDelete: "set null",
+    }),
+    strategy: varchar("strategy", { length: 20 }).notNull(),
+    outcome: varchar("outcome", { length: 20 }).notNull(),
+    reason: varchar("reason", { length: 40 }).notNull(),
+    assigneeId: uuid("assignee_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .default({})
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("whatsapp_routing_decisions_tenant_idx").on(
+      t.tenantId,
+      t.createdAt,
+    ),
+    index("whatsapp_routing_decisions_ticket_idx").on(
+      t.ticketId,
+      t.createdAt,
+    ),
+  ],
+);
+
+// WhatsApp marketing consent (Phase 5). One row per contact per business
+// number. A whole-message STOP / UNSUBSCRIBE / OPT OUT inbound sets
+// opted_out_at; business-initiated sends are blocked while it is set.
+export const whatsappConsents = pgTable(
+  "whatsapp_consents",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tenantId: uuid("tenant_id")
+      .references(() => tenants.id, { onDelete: "cascade" })
+      .notNull(),
+    connectionId: uuid("connection_id")
+      .references(() => channelConnections.id, { onDelete: "cascade" })
+      .notNull(),
+    waId: varchar("wa_id", { length: 50 }).notNull(),
+    optedOutAt: timestamp("opted_out_at", { withTimezone: true }),
+    optedOutMessageId: varchar("opted_out_message_id", { length: 512 }),
+    restoredAt: timestamp("restored_at", { withTimezone: true }),
+    restoredBy: uuid("restored_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("whatsapp_consents_uq").on(
+      t.tenantId,
+      t.connectionId,
+      t.waId,
+    ),
+    index("whatsapp_consents_tenant_idx").on(t.tenantId, t.optedOutAt),
+  ],
+);
+
+// Durable per-ticket staff presence: who is viewing / typing right now. Used
+// to prevent two agents replying at once across restarts or multiple nodes.
+export const ticketPresence = pgTable(
+  "ticket_presence",
+  {
+    ticketId: uuid("ticket_id")
+      .references(() => tickets.id, { onDelete: "cascade" })
+      .notNull(),
+    userId: uuid("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    tenantId: uuid("tenant_id")
+      .references(() => tenants.id, { onDelete: "cascade" })
+      .notNull(),
+    userName: varchar("user_name", { length: 200 }).notNull(),
+    replying: boolean("replying").default(false).notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ticketId, t.userId] }),
+    index("ticket_presence_ticket_seen_idx").on(t.ticketId, t.lastSeenAt),
   ],
 );
 
@@ -2390,6 +2891,31 @@ export const platformAuditLogs = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Deployment-level OAuth provider apps (see 0038)
+// ---------------------------------------------------------------------------
+export const platformProviderApps = pgTable("platform_provider_apps", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  /** meta (Facebook + Instagram) | x */
+  provider: varchar("provider", { length: 20 }).notNull().unique(),
+  clientId: varchar("client_id", { length: 500 }).notNull(),
+  /** AES-256-GCM encrypted with APP_ENCRYPTION_KEY; never returned by the API. */
+  clientSecret: text("client_secret").notNull(),
+  /** Meta webhook verification token, encrypted when present. */
+  verifyToken: text("verify_token"),
+  /** Optional Facebook Login for Business configuration id (Meta only). */
+  loginConfigId: varchar("login_config_id", { length: 500 }),
+  updatedBy: uuid("updated_by").references(() => platformOwners.id, {
+    onDelete: "set null",
+  }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+// ---------------------------------------------------------------------------
 // Self-serve billing & subscriptions (see 0020)
 // ---------------------------------------------------------------------------
 export const billingCustomers = pgTable("billing_customers", {
@@ -2691,6 +3217,106 @@ export const ticketTasks = pgTable(
   ],
 );
 
+export type TaskChecklistItem = {
+  id: string;
+  text: string;
+  done: boolean;
+};
+
+/** Workspace-wide tasks (Tasks module): linkable to tickets/customers/companies. */
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tenantId: uuid("tenant_id")
+      .references(() => tenants.id, { onDelete: "cascade" })
+      .notNull(),
+    title: varchar("title", { length: 300 }).notNull(),
+    description: text("description"),
+    status: varchar("status", { length: 20 }).default("open").notNull(),
+    priority: varchar("priority", { length: 20 }).default("medium").notNull(),
+    caseType: varchar("case_type", { length: 30 }).default("general").notNull(),
+    ticketId: uuid("ticket_id").references(() => tickets.id, {
+      onDelete: "set null",
+    }),
+    customerId: uuid("customer_id").references(() => customers.id, {
+      onDelete: "set null",
+    }),
+    companyId: uuid("company_id").references(() => companies.id, {
+      onDelete: "set null",
+    }),
+    assigneeId: uuid("assignee_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    departmentId: uuid("department_id").references(() => departments.id, {
+      onDelete: "set null",
+    }),
+    groupId: uuid("group_id").references(() => teams.id, {
+      onDelete: "set null",
+    }),
+    checklist: jsonb("checklist")
+      .$type<TaskChecklistItem[]>()
+      .default([])
+      .notNull(),
+    dueAt: timestamp("due_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    completedBy: uuid("completed_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    updatedBy: uuid("updated_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("tasks_tenant_idx").on(t.tenantId),
+    index("tasks_status_idx").on(t.tenantId, t.status),
+    index("tasks_assignee_idx").on(t.tenantId, t.assigneeId),
+    index("tasks_department_idx").on(t.tenantId, t.departmentId),
+    index("tasks_due_idx").on(t.tenantId, t.dueAt),
+    index("tasks_ticket_idx").on(t.ticketId),
+    index("tasks_customer_idx").on(t.customerId),
+    index("tasks_company_idx").on(t.companyId),
+  ],
+);
+
+export const taskComments = pgTable(
+  "task_comments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tenantId: uuid("tenant_id")
+      .references(() => tenants.id, { onDelete: "cascade" })
+      .notNull(),
+    taskId: uuid("task_id")
+      .references(() => tasks.id, { onDelete: "cascade" })
+      .notNull(),
+    authorId: uuid("author_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    authorName: varchar("author_name", { length: 200 }),
+    body: text("body").notNull(),
+    isSystem: boolean("is_system").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("task_comments_task_idx").on(t.taskId, t.createdAt),
+    index("task_comments_tenant_idx").on(t.tenantId),
+  ],
+);
+
+export type Task = typeof tasks.$inferSelect;
+export type TaskComment = typeof taskComments.$inferSelect;
+
 export const ticketTimeEntries = pgTable(
   "ticket_time_entries",
   {
@@ -2956,6 +3582,8 @@ export type BillingCheckoutSession =
   typeof billingCheckoutSessions.$inferSelect;
 
 export type ScimToken = typeof scimTokens.$inferSelect;
+
+export type WhatsAppConsent = typeof whatsappConsents.$inferSelect;
 
 export type Tenant = typeof tenants.$inferSelect;
 export type NewTenant = typeof tenants.$inferInsert;

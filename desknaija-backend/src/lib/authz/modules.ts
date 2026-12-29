@@ -52,6 +52,17 @@ export const ACCESS_MODULES: AccessModuleDef[] = [
     manage: ["chat.reply", "chat.manage"],
   },
   {
+    key: "supervisor_monitor",
+    label: "Supervisor Monitor",
+    description:
+      "Silently observe in-scope tickets and live chats for quality assurance and training, and leave staff-only internal notes for the handling agent.",
+    category: "Support",
+    view: ["monitor.view"],
+    manage: ["monitor.note"],
+  },
+  // Note: monitor.view and monitor.note are also backfilled to existing
+  // group_supervisor and tenant_admin system roles by services/rbac.ts.
+  {
     key: "call_center",
     label: "Call Center",
     description: "Use the dialer, softphone, numbers, IVR menus and voicemail.",
@@ -109,10 +120,11 @@ export const ACCESS_MODULES: AccessModuleDef[] = [
   },
   {
     key: "analytics",
-    label: "Analytics",
-    description: "View reports, SLA performance and CSAT analytics.",
+    label: "Reports & Analytics",
+    description:
+      "View standard reports, the branded Executive Report with PDF/Excel/PowerPoint exports, SLA performance and CSAT analytics.",
     category: "Insights",
-    view: ["report.view"],
+    view: ["report.view", "report.executive"],
   },
   {
     key: "automations",
@@ -378,6 +390,7 @@ export const MODULE_PRESETS: {
     modules: [
       { key: "tickets", level: "manage" },
       { key: "live_chat", level: "manage" },
+      { key: "supervisor_monitor", level: "manage" },
       { key: "call_center", level: "manage" },
       { key: "customers", level: "manage" },
       { key: "companies", level: "view" },
@@ -399,6 +412,7 @@ export const MODULE_PRESETS: {
     modules: [
       { key: "tickets", level: "view" },
       { key: "live_chat", level: "view" },
+      { key: "supervisor_monitor", level: "view" },
       { key: "call_center", level: "view" },
       { key: "customers", level: "view" },
       { key: "companies", level: "view" },

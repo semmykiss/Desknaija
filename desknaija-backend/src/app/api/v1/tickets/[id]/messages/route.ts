@@ -16,6 +16,8 @@ const messageSchema = z
   .object({
     body: z.string().min(1).max(20_000),
     internal: z.boolean().optional(),
+    /** "reply" (default) emails the requester; "replyAll" also emails ticket CCs. */
+    replyMode: z.enum(["reply", "replyAll"]).optional(),
   })
   .strict();
 
@@ -34,6 +36,7 @@ export async function POST(req: Request, { params }: Params) {
     const message = await addStaffTicketMessage(ctx.actor, id, {
       body: input.body,
       isInternal,
+      replyMode: input.replyMode,
     });
     return { status: 201, body: { data: serializeApiMessage(message) } };
   });

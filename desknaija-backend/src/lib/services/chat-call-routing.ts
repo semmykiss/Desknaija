@@ -16,7 +16,12 @@ import { isAvailabilityOnline } from "@/lib/chat-engagement";
 import { logMissedCall } from "@/lib/services/chat-call-log";
 import { broadcastCallSignal } from "@/lib/services/chat-call-signals";
 
-export const CALL_RING_TIMEOUT_MS = 60_000;
+/**
+ * How long one agent gets to answer before the call advances to the next
+ * agent in the rotation. Kept short so a missed/absent ring does not leave
+ * the visitor hanging on hold for a minute.
+ */
+export const CALL_RING_TIMEOUT_MS = 30_000;
 
 export type RoutedCall = {
   callId: string;
@@ -51,15 +56,27 @@ function state(): RoutingState {
 type PresenceState = {
   /** tenantId -> userId -> number of open dashboard call streams. */
   connections: Map<string, Map<string, number>>;
+  /** tenantId -> userId -> timestamp (ms) the last stream closed. */
+  dropped: Map<string, Map<string, number>>;
 };
 
 function presenceState(): PresenceState {
   const g = globalThis as unknown as Record<string, PresenceState | undefined>;
   if (!g[PRESENCE_KEY]) {
-    g[PRESENCE_KEY] = { connections: new Map() };
+    g[PRESENCE_KEY] = { connections: new Map(), dropped: new Map() };
   }
-  return g[PRESENCE_KEY]!;
+  const s = g[PRESENCE_KEY]!;
+  if (!s.dropped) s.dropped = new Map();
+  return s;
 }
+
+/**
+ * Reconnect grace window: an agent whose dashboard stream just blipped (dev
+ * reload, laptop wake, network switch) stays ringable for this long, so an
+ * invite arriving mid-blip is still routed to them and replayed when their
+ * EventSource reconnects - instead of dying instantly as "no agents".
+ */
+const PRESENCE_GRACE_MS = 20_000;
 
 /**
  * Mark an agent's dashboard call stream as connected. Returns an idempotent
@@ -69,13 +86,16 @@ export function markCallAgentConnected(
   tenantId: string,
   userId: string,
 ): () => void {
-  const connections = presenceState().connections;
+  const presence = presenceState();
+  const connections = presence.connections;
   let users = connections.get(tenantId);
   if (!users) {
     users = new Map();
     connections.set(tenantId, users);
   }
   users.set(userId, (users.get(userId) ?? 0) + 1);
+  // A fresh connection cancels any pending grace window.
+  presence.dropped.get(tenantId)?.delete(userId);
   let cleaned = false;
   return () => {
     if (cleaned) return;
@@ -85,6 +105,13 @@ export function markCallAgentConnected(
     const next = (map.get(userId) ?? 1) - 1;
     if (next <= 0) {
       map.delete(userId);
+      // Remember the drop time so brief disconnects stay ringable (grace).
+      let dropped = presence.dropped.get(tenantId);
+      if (!dropped) {
+        dropped = new Map();
+        presence.dropped.set(tenantId, dropped);
+      }
+      dropped.set(userId, Date.now());
       // If the agent's last dashboard stream closed, release any call they had
       // accepted so they are not treated as busy forever.
       for (const [callId, call] of state().calls) {
@@ -102,12 +129,25 @@ export function markCallAgentConnected(
   };
 }
 
-/** True when the agent currently has at least one dashboard call stream open. */
+/**
+ * True when the agent has a dashboard call stream open, or dropped one within
+ * the reconnect grace window (their ringing client is expected to be back).
+ */
 export function isCallAgentConnected(
   tenantId: string,
   userId: string,
 ): boolean {
-  return (presenceState().connections.get(tenantId)?.get(userId) ?? 0) > 0;
+  const presence = presenceState();
+  const open = presence.connections.get(tenantId)?.get(userId) ?? 0;
+  if (open > 0) return true;
+  const droppedAt = presence.dropped.get(tenantId)?.get(userId) ?? 0;
+  if (!droppedAt) return false;
+  if (Date.now() - droppedAt > PRESENCE_GRACE_MS) {
+    // Grace expired: forget the drop so the map cannot grow unbounded.
+    presence.dropped.get(tenantId)?.delete(userId);
+    return false;
+  }
+  return true;
 }
 
 function clearTimer(call: RoutedCall) {

@@ -1,12 +1,15 @@
-/**
- * Lightweight in-memory presence for ticket detail pages.
- *
- * Staff viewing the same ticket register a heartbeat every ~15s; entries
- * expire after 45s so a closed tab or crashed browser never sticks around.
- * This lives per server process (sufficient for collision warnings in the
- * single-node deployment) and is keyed by tenant + ticket.
- */
+import { and, eq, inArray } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { ticketPresence } from "@/lib/db/schema";
+import { ServiceError } from "@/lib/services/errors";
 
+/**
+ * Durable per-ticket presence (Phase 3).
+ *
+ * Backed by the `ticket_presence` table so collision warnings survive server
+ * restarts and work across multiple app instances. Entries expire after the
+ * TTL and are pruned lazily on read.
+ */
 export type PresencePeer = {
   userId: string;
   name: string;
@@ -14,93 +17,168 @@ export type PresencePeer = {
   lastSeenAt: number;
 };
 
-type Entry = { name: string; replying: boolean; lastSeenAt: number };
+export const PRESENCE_TTL_MS = 45_000;
 
-const TTL_MS = 45_000;
-const MAX_PER_TICKET = 25;
-
-const registry = new Map<string, Map<string, Entry>>();
-
-function key(tenantId: string, ticketId: string): string {
-  return `${tenantId}:${ticketId}`;
+export function activeReplyingPeer(
+  rows: PresencePeer[],
+  excludeUserId: string,
+  now: number = Date.now(),
+  ttlMs: number = PRESENCE_TTL_MS,
+): PresencePeer | null {
+  return (
+    rows.find(
+      (row) =>
+        row.userId !== excludeUserId &&
+        row.replying &&
+        now - row.lastSeenAt <= ttlMs,
+    ) ?? null
+  );
 }
 
-function prune(ticketKey: string, now = Date.now()): Map<string, Entry> {
-  const map = registry.get(ticketKey);
-  if (!map) return new Map();
-  for (const [userId, entry] of map) {
-    if (now - entry.lastSeenAt > TTL_MS) map.delete(userId);
+export function filterActivePeers(
+  rows: PresencePeer[],
+  excludeUserId: string,
+  now: number = Date.now(),
+  ttlMs: number = PRESENCE_TTL_MS,
+): PresencePeer[] {
+  return rows
+    .filter(
+      (row) => row.userId !== excludeUserId && now - row.lastSeenAt <= ttlMs,
+    )
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function readPresence(
+  tenantId: string,
+  ticketId: string,
+): Promise<PresencePeer[]> {
+  const cutoff = new Date(Date.now() - PRESENCE_TTL_MS);
+  const rows = await db
+    .select({
+      userId: ticketPresence.userId,
+      name: ticketPresence.userName,
+      replying: ticketPresence.replying,
+      lastSeenAt: ticketPresence.lastSeenAt,
+    })
+    .from(ticketPresence)
+    .where(
+      and(
+        eq(ticketPresence.tenantId, tenantId),
+        eq(ticketPresence.ticketId, ticketId),
+      ),
+    );
+  const expired = rows.filter((r) => r.lastSeenAt < cutoff);
+  if (expired.length) {
+    await db
+      .delete(ticketPresence)
+      .where(
+        and(
+          eq(ticketPresence.tenantId, tenantId),
+          eq(ticketPresence.ticketId, ticketId),
+          inArray(
+            ticketPresence.userId,
+            expired.map((r) => r.userId),
+          ),
+        ),
+      )
+      .catch(() => {});
   }
-  if (map.size === 0) registry.delete(ticketKey);
-  return map;
+  return rows.map((r) => ({
+    userId: r.userId,
+    name: r.name,
+    replying: r.replying,
+    lastSeenAt: r.lastSeenAt.getTime(),
+  }));
 }
 
-export function heartbeatPresence(
+export async function heartbeatPresence(
   tenantId: string,
   ticketId: string,
   user: { userId: string; name: string },
   replying = false,
-): PresencePeer[] {
-  const now = Date.now();
-  const k = key(tenantId, ticketId);
-  let map = registry.get(k);
-  if (!map) {
-    map = new Map();
-    registry.set(k, map);
-  }
-  map.set(user.userId, {
-    name: user.name,
-    replying: Boolean(replying),
-    lastSeenAt: now,
-  });
-  // Bound memory per ticket: drop the stalest non-self entry if over cap.
-  if (map.size > MAX_PER_TICKET) {
-    const sorted = [...map.entries()].sort(
-      (a, b) => a[1].lastSeenAt - b[1].lastSeenAt,
-    );
-    for (const [id] of sorted) {
-      if (id === user.userId) continue;
-      map.delete(id);
-      if (map.size <= MAX_PER_TICKET) break;
-    }
-  }
+): Promise<PresencePeer[]> {
+  const now = new Date();
+  await db
+    .insert(ticketPresence)
+    .values({
+      ticketId,
+      userId: user.userId,
+      tenantId,
+      userName: user.name.slice(0, 200),
+      replying: Boolean(replying),
+      lastSeenAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [ticketPresence.ticketId, ticketPresence.userId],
+      set: {
+        userName: user.name.slice(0, 200),
+        replying: Boolean(replying),
+        lastSeenAt: now,
+      },
+    });
   return listPresence(tenantId, ticketId, user.userId);
 }
 
-export function listPresence(
+export async function listPresence(
   tenantId: string,
   ticketId: string,
   excludeUserId?: string,
-): PresencePeer[] {
-  const now = Date.now();
-  const map = prune(key(tenantId, ticketId), now);
-  const peers: PresencePeer[] = [];
-  for (const [userId, entry] of map) {
-    if (userId === excludeUserId) continue;
-    peers.push({
-      userId,
-      name: entry.name,
-      replying: entry.replying,
-      lastSeenAt: entry.lastSeenAt,
-    });
-  }
-  return peers.sort((a, b) => a.name.localeCompare(b.name));
+): Promise<PresencePeer[]> {
+  const rows = await readPresence(tenantId, ticketId);
+  return filterActivePeers(rows, excludeUserId ?? "");
 }
 
-/** Remove a user's presence immediately (e.g. when navigating away). */
-export function leavePresence(
+export async function leavePresence(
   tenantId: string,
   ticketId: string,
   userId: string,
-): void {
-  const k = key(tenantId, ticketId);
-  const map = registry.get(k);
-  if (!map) return;
-  map.delete(userId);
-  if (map.size === 0) registry.delete(k);
+): Promise<void> {
+  await db
+    .delete(ticketPresence)
+    .where(
+      and(
+        eq(ticketPresence.tenantId, tenantId),
+        eq(ticketPresence.ticketId, ticketId),
+        eq(ticketPresence.userId, userId),
+      ),
+    );
 }
 
-/** Test helper: clear the whole registry. */
-export function clearPresenceRegistry(): void {
-  registry.clear();
+/**
+ * Durable collision guard: throw 409 when another agent currently has an
+ * active "replying" presence on this ticket. The ticket's own assignee may
+ * still reply (they own it), while a second agent must wait for the typing
+ * claim to expire or be released.
+ */
+export async function assertNoReplyingPeer(
+  tenantId: string,
+  ticketId: string,
+  userId: string,
+  now: number = Date.now(),
+): Promise<void> {
+  const rows = await readPresence(tenantId, ticketId);
+  const peer = activeReplyingPeer(rows, userId, now);
+  if (!peer) return;
+  throw new ServiceError(
+    409,
+    `${peer.name} is currently replying to this ticket. Wait for them to send or stop typing.`,
+  );
 }
+
+/** Clean up all presence rows for a deleted ticket (defensive helper). */
+export async function clearTicketPresence(
+  tenantId: string,
+  ticketId: string,
+): Promise<void> {
+  await db
+    .delete(ticketPresence)
+    .where(
+      and(
+        eq(ticketPresence.tenantId, tenantId),
+        eq(ticketPresence.ticketId, ticketId),
+      ),
+    );
+}
+
+
+

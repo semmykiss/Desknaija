@@ -8,11 +8,19 @@
  *
  * Run: npx tsx --env-file-if-exists=.env.local scripts/backfill-permissions.ts
  */
-import { syncSystemRolePermissions } from "../src/lib/services/rbac";
+import {
+  backfillNewSystemPermissions,
+  ensurePermissionsCatalogue,
+  syncSystemRolePermissions,
+} from "../src/lib/services/rbac";
 
 async function main() {
+  await ensurePermissionsCatalogue();
   const inserted = await syncSystemRolePermissions();
-  console.log(`Backfilled ${inserted} system-role permission row(s).`);
+  const newPermissions = await backfillNewSystemPermissions();
+  console.log(
+    `Backfilled ${inserted} system-role permission row(s) and ${newPermissions} newly introduced permission row(s).`,
+  );
 }
 
 main()

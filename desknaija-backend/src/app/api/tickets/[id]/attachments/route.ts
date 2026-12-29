@@ -46,6 +46,7 @@ export async function GET(
         sizeBytes: r.sizeBytes,
         scanStatus: r.scanStatus,
         uploaderId: r.uploaderId,
+        messageId: r.messageId ?? null,
         createdAt: r.createdAt,
       })),
     });

@@ -50,6 +50,10 @@ import {
 } from "@/lib/channels/social";
 import { serializeConnection, type ConnectionView } from "./channels";
 import { ServiceError } from "./errors";
+import {
+  resolveMetaOAuthConfig,
+  resolveXOAuthConfig,
+} from "./provider-apps";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -151,11 +155,11 @@ export async function startSocialOAuth(
   let codeVerifier: string | null = null;
   const state = randomToken(32);
   if (platform === "x") {
-    const config = getXOAuthConfig();
+    const config = await resolveXOAuthConfig();
     if (!xOAuthConfigured(config)) {
       throw new ServiceError(
         503,
-        "X OAuth is not configured. Set X_CLIENT_ID and X_CLIENT_SECRET.",
+        "X sign-in is not enabled yet. Ask the platform owner to add the X provider app in the owner console.",
       );
     }
     const pkce = createPkcePair();
@@ -167,14 +171,14 @@ export async function startSocialOAuth(
       codeChallenge: pkce.challenge,
     });
   } else {
-    const config = getMetaOAuthConfig();
+    const config = await resolveMetaOAuthConfig();
     if (!metaOAuthConfigured(config)) {
       const invalidAppId = Boolean(config.appId && !/^\d+$/.test(config.appId));
       throw new ServiceError(
         503,
         invalidAppId
-          ? "META_APP_ID is not a valid Facebook App ID. Copy the numeric App ID from the Meta app dashboard (Settings > Basic)."
-          : "Meta OAuth is not configured. Set META_APP_ID and META_APP_SECRET.",
+          ? "The saved Meta App ID is invalid. Ask the platform owner to update it in the owner console."
+          : "Meta sign-in is not enabled yet. Ask the platform owner to add the Meta provider app in the owner console.",
       );
     }
     authorizationUrl = buildMetaAuthorizationUrl({
@@ -280,7 +284,7 @@ export async function handleSocialOAuthCallback(
     const exchange =
       platform === "x"
         ? await exchangeXAuthorizationCode({
-            config: getXOAuthConfig(),
+            config: await resolveXOAuthConfig(),
             code,
             redirectUri,
             codeVerifier: pending.codeVerifier
@@ -289,7 +293,7 @@ export async function handleSocialOAuthCallback(
             fetchImpl,
           })
         : await exchangeMetaAuthorizationCode({
-            config: getMetaOAuthConfig(),
+            config: await resolveMetaOAuthConfig(),
             code,
             redirectUri,
             fetchImpl,
@@ -459,6 +463,10 @@ export async function completeSocialOAuth(
       throw new ServiceError(500, "Stored OAuth grant could not be read");
     }
 
+    const [metaOAuthConfig, xOAuthConfig] = await Promise.all([
+      resolveMetaOAuthConfig(),
+      resolveXOAuthConfig(),
+    ]);
     const connected: ConnectionView[] = [];
     for (const key of keys) {
       const account = byKey.get(key)!;
@@ -521,13 +529,13 @@ export async function completeSocialOAuth(
       try {
         if (account.type === "x") {
           await subscribeXAccount({
-            config: getXOAuthConfig(),
+            config: xOAuthConfig,
             accessToken: grant.accessToken,
             fetchImpl,
           });
         } else {
           await subscribeMetaPage({
-            config: getMetaOAuthConfig(),
+            config: metaOAuthConfig,
             account,
             accessToken: grant.accessToken,
             fetchImpl,
@@ -615,6 +623,7 @@ export async function refreshExpiringSocialConnections(
     .select()
     .from(channelConnections)
     .where(eq(channelConnections.type, "x"));
+  const xConfig = await resolveXOAuthConfig();
   let refreshed = 0;
   let failed = 0;
   const horizon = Date.now() + 10 * 60_000;
@@ -634,7 +643,7 @@ export async function refreshExpiringSocialConnections(
     if (!grant.refreshToken) continue;
     try {
       const next = await refreshXAccessToken({
-        config: getXOAuthConfig(),
+        config: xConfig,
         refreshToken: grant.refreshToken,
         fetchImpl,
       });

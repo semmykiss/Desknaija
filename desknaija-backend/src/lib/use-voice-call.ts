@@ -13,15 +13,18 @@ export type CallSignal = {
     | "answer"
     | "ice"
     | "end"
-    | "claimed";
+    | "claimed"
+    | "transfer";
   callId: string;
   conversationId?: string;
   targetUserId?: string;
+  targetAgent?: string;
+  targetAgentName?: string;
   sdp?: string;
   candidate?: RTCIceCandidateInit | null;
   candidates?: RTCIceCandidateInit[];
   iceRestart?: boolean;
-  from?: CallRole | "system";
+  from?: CallRole | "system" | "automation";
   reason?: string;
   durationSec?: number;
   seq?: number;
@@ -41,8 +44,13 @@ const ICE_SERVERS: RTCIceServer[] = [
 ];
 
 const RING_TIMEOUT_MS = 60_000;
-/** How long to wait for ICE gathering before sending SDP (candidates are embedded). */
-const ICE_GATHER_TIMEOUT_MS = 1_500;
+/**
+ * How long to wait for ICE gathering before sending SDP (candidates are
+ * embedded). Host candidates are instant and STUN usually answers well under
+ * this; anything left over trickles in via the batched ICE path, so a short
+ * window keeps call setup fast without hurting reachability.
+ */
+const ICE_GATHER_TIMEOUT_MS = 800;
 /** Give up if the peer connection never reaches "connected". */
 const CONNECT_TIMEOUT_MS = 20_000;
 /** Batch trickled candidates left over after the gather timeout. */
@@ -91,9 +99,12 @@ function waitForIceGathering(
 export function useVoiceCall({
   role,
   sendSignal,
+  currentUserId,
 }: {
   role: CallRole;
   sendSignal: (signal: CallSignal) => void | Promise<void>;
+  /** Agent id, used to recognise transfer signals addressed to this client. */
+  currentUserId?: string | null;
 }) {
   const [phase, setPhase] = useState<CallPhase>("idle");
   const [muted, setMuted] = useState(false);
@@ -125,6 +136,10 @@ export function useVoiceCall({
   sendRef.current = sendSignal;
   const roleRef = useRef(role);
   roleRef.current = role;
+  const currentUserIdRef = useRef(currentUserId ?? null);
+  currentUserIdRef.current = currentUserId ?? null;
+  /** Call ids this client was transferred away from (never re-join them). */
+  const transferredAwayRef = useRef<Set<string>>(new Set());
 
   const updatePhase = useCallback((next: CallPhase) => {
     phaseRef.current = next;
@@ -516,6 +531,44 @@ export function useVoiceCall({
       if (signal.action === "claimed") {
         if (currentPhase === "incoming" && signal.callId === activeId) {
           finish(null);
+        }
+        return;
+      }
+
+      if (signal.action === "transfer") {
+        const me = currentUserIdRef.current;
+        if (activeId === signal.callId && currentPhase !== "idle") {
+          // I am on this call and it is being moved to someone else: leave
+          // quietly. No "end" signal is sent - the visitor re-offers to the
+          // new agent, and ending here would hang up on them.
+          transferredAwayRef.current.add(signal.callId);
+          finish(
+            signal.targetAgentName
+              ? `Call transferred to ${signal.targetAgentName}.`
+              : "Call transferred.",
+          );
+          return;
+        }
+        const isTarget =
+          !!me &&
+          (signal.targetUserId === me || signal.targetAgent === me);
+        if (
+          isTarget &&
+          currentPhase === "idle" &&
+          !transferredAwayRef.current.has(signal.callId)
+        ) {
+          // I am the transfer target: stand by on this call id so the
+          // visitor's re-offer is answered instead of dropped.
+          callIdRef.current = signal.callId;
+          setCallId(signal.callId);
+          callConversationRef.current = signal.conversationId ?? null;
+          offererRef.current = false;
+          restartAttemptedRef.current = false;
+          lastOfferSdpRef.current = null;
+          lastAnswerSdpRef.current = null;
+          setError(null);
+          updatePhase("connecting");
+          startConnectTimer(signal.callId);
         }
         return;
       }

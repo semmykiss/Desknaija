@@ -37,7 +37,23 @@ export async function POST(req: Request) {
     tenantId: user.tenantId,
     to: user.email,
     subject: "Reset your DeskNaija password",
-    body: `Hi ${user.name},\n\nWe received a request to reset your password. Use the link below within the next hour:\n${link}\n\nIf you didn't request this, you can safely ignore this email.`,
+    content: {
+      eyebrow: "Password reset",
+      heading: "Reset your password",
+      preheader:
+        "We received a request to reset your DeskNaija password. This link is valid for the next hour.",
+      greeting: `Hi ${user.name},`,
+      paragraphs: [
+        "We received a request to reset the password for your DeskNaija account.",
+        "Click the button below to choose a new password. For your security, this link expires in 1 hour and can only be used once.",
+      ],
+      cta: { label: "Reset password", url: link },
+      callout: {
+        title: "Didn't request this?",
+        body: "You can safely ignore this email — your password will stay the same unless you use the link above.",
+        tone: "info",
+      },
+    },
     kind: "password_reset",
   });
 

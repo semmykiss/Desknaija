@@ -3,13 +3,21 @@ import { guardPermission, readJson, errorResponse } from "@/lib/authz/http";
 import { transferTicket } from "@/lib/services/tickets";
 import { z } from "zod";
 
-const schema = z.object({
-  toDepartmentId: z.string().uuid(),
-  toGroupId: z.string().uuid().nullable().optional(),
-  reason: z.string().max(500).nullable().optional(),
-});
+const schema = z
+  .object({
+    toDepartmentId: z.string().uuid().optional(),
+    toGroupId: z.string().uuid().nullable().optional(),
+    toAssigneeId: z.string().uuid().optional(),
+    reason: z.string().max(500).nullable().optional(),
+  })
+  .refine(
+    (v) =>
+      Boolean(v.toDepartmentId || v.toAssigneeId) &&
+      !(v.toDepartmentId && v.toAssigneeId),
+    { message: "Choose either toDepartmentId or toAssigneeId" },
+  );
 
-/** Transfer a ticket to another department / group. Logged in ticket_transfers + audit_logs. */
+/** Transfer a ticket to another department/group or another agent. Logged in ticket_transfers + audit_logs. */
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -27,6 +35,7 @@ export async function POST(
       ticketId: id,
       toDepartmentId: parsed.data.toDepartmentId,
       toGroupId: parsed.data.toGroupId ?? null,
+      toAssigneeId: parsed.data.toAssigneeId,
       reason: parsed.data.reason ?? null,
     });
     return NextResponse.json({ ticket });
@@ -34,3 +43,4 @@ export async function POST(
     return errorResponse(e);
   }
 }
+

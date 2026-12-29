@@ -39,7 +39,7 @@ import {
 import { writeAudit } from "@/lib/audit";
 import { ServiceError } from "./errors";
 import { addTicketEvent, notifyUsers } from "./events";
-import { sendEmail } from "./email";
+import { appUrl, sendEmail } from "./email";
 import { leastLoadedAgent } from "./automation";
 import {
   describeWorkflowConditions,
@@ -1180,7 +1180,7 @@ export async function runWorkflows(params: {
         } else if (action.kind === "email") {
           if (current.customerId) {
             const [customer] = await db
-              .select({ email: customers.email })
+              .select({ email: customers.email, name: customers.name })
               .from(customers)
               .where(
                 and(
@@ -1190,11 +1190,23 @@ export async function runWorkflows(params: {
               )
               .limit(1);
             if (customer?.email) {
+              const portalUrl = `${appUrl()}/portal/tickets/${current.id}?token=${current.portalToken ?? ""}`;
               await sendEmail({
                 tenantId,
                 to: customer.email,
                 subject: `Re: ${current.subject} · Ticket #${current.number}`,
-                body: action.text,
+                content: {
+                  eyebrow: `Ticket #${current.number} · Update`,
+                  heading: current.subject,
+                  preheader: `An update from our team on your request: ${action.text}`,
+                  greeting: `Hi ${customer.name || "there"},`,
+                  paragraphs: ["Our team has an update on your request:"],
+                  quote: action.text,
+                  details: [{ label: "Status", value: "Updated" }],
+                  cta: { label: "View your request", url: portalUrl },
+                  footnote:
+                    "Reply to this email or answer in the customer portal to continue the conversation.",
+                },
                 kind: "reply",
                 ticketId: current.id,
               });

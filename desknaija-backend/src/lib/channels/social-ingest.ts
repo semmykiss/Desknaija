@@ -37,7 +37,10 @@ import {
   xWebhookCrcResponse,
   type SocialPlatform,
 } from "./social";
-import { getMetaOAuthConfig, getXOAuthConfig } from "./social-oauth";
+import {
+  resolveMetaOAuthConfig,
+  resolveXOAuthConfig,
+} from "@/lib/services/provider-apps";
 
 export type SocialOutcome =
   "created" | "reply" | "skipped" | "duplicate" | "failed";
@@ -314,7 +317,7 @@ export async function receiveMetaWebhook(
   rawBody: string,
   signatureHeader: string | null | undefined,
 ): Promise<SocialWebhookResult[]> {
-  const config = getMetaOAuthConfig();
+  const config = await resolveMetaOAuthConfig();
   if (!config.appSecret)
     throw new ServiceError(503, "Meta app secret is not configured");
   if (!verifyMetaSignature(rawBody, signatureHeader, config.appSecret)) {
@@ -358,7 +361,7 @@ export async function receiveXWebhook(
   rawBody: string,
   signatureHeader: string | null | undefined,
 ): Promise<SocialWebhookResult[]> {
-  const config = getXOAuthConfig();
+  const config = await resolveXOAuthConfig();
   if (!config.consumerSecret)
     throw new ServiceError(503, "X consumer secret is not configured");
   if (!verifyXSignature(rawBody, signatureHeader, config.consumerSecret)) {
@@ -394,7 +397,7 @@ export type SocialVerification = {
 export async function verifyMetaWebhook(
   params: URLSearchParams,
 ): Promise<SocialVerification> {
-  const config = getMetaOAuthConfig();
+  const config = await resolveMetaOAuthConfig();
   if (!config.verifyToken) {
     return {
       status: 503,
@@ -423,7 +426,7 @@ export async function verifyXWebhook(
       contentType: "text/plain",
       body: "Missing crc_token",
     };
-  const config = getXOAuthConfig();
+  const config = await resolveXOAuthConfig();
   if (!config.consumerSecret) {
     return {
       status: 503,

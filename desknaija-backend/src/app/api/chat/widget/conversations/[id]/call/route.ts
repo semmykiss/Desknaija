@@ -32,6 +32,7 @@ const signalBody = z.object({
     "answer",
     "ice",
     "end",
+    "transfer",
   ]),
   callId: z.string().min(1).max(100),
   sdp: z.string().max(100_000).optional(),
@@ -40,6 +41,7 @@ const signalBody = z.object({
   iceRestart: z.boolean().optional(),
   reason: z.string().max(100).optional(),
   durationSec: z.number().int().min(0).max(86_400).optional(),
+  targetAgent: z.string().optional(),
 });
 
 function formatDuration(total: number): string {
@@ -101,6 +103,40 @@ export async function POST(
 
   const { sessionId: _sessionId, ...payload } = parsed.data;
   const visitorName = visitor.name ?? "Visitor";
+
+  if (payload.action === "transfer") {
+    // Handle call transfer to target agent
+    const targetAgentId = payload.targetAgent;
+    if (!targetAgentId) {
+      return NextResponse.json(
+        { error: "Target agent ID is required for call transfer" },
+        { status: 400 },
+      );
+    }
+    // Log the transfer event
+    await createMessage({
+      tenantId,
+      conversationId: id,
+      authorType: "system",
+      authorId: visitor.id,
+      authorName: visitorName,
+      body: `Call transferred to agent ${targetAgentId}`,
+      isInternal: true,
+    });
+    // Broadcast the transfer signal to all connected agents
+    broadcastCallSignal({
+      tenantId,
+      conversationId: id,
+      callId: payload.callId,
+      payload: {
+        ...payload,
+        targetAgent: targetAgentId,
+        from: "system" as const,
+      },
+      tenant: true,
+    });
+    return NextResponse.json({ ok: true });
+  }
 
   if (payload.action === "invite") {
     registerCall({

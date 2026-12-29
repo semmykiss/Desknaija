@@ -131,9 +131,17 @@ export async function GET(
 
       // Buffered subscription replays missed events synchronously before
       // attaching the live listener, so nothing slips through the reconnect gap.
+      // Widget visitors never receive internal staff notes, even transiently.
+      const isWidgetVisitor = !actorId;
       const sub = subscribeConversation(
         id,
-        (evt) => send(evt.type, evt.payload, evt.id),
+        (evt) => {
+          if (isWidgetVisitor && evt.type === "message") {
+            const payload = evt.payload as { isInternal?: boolean } | null;
+            if (payload?.isInternal) return;
+          }
+          send(evt.type, evt.payload, evt.id);
+        },
         afterId ?? undefined,
       );
       unsubscribeConversation = sub.unsubscribe;

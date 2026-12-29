@@ -20,6 +20,7 @@ import {
   listGraphDelta,
   normalizeGraphMessage,
   normalizeMessageId,
+  parseAddressList,
   resolveGraphConfig,
   sendGraphMail,
   threadParentId,
@@ -130,6 +131,51 @@ describe("Graph message normalization", () => {
     expect(m.references).toEqual(["root@desknaija.local", "parent@desknaija.local"]);
     expect(threadParentId(m)).toBe("parent@desknaija.local");
     expect(m.receivedAt?.toISOString()).toBe("2026-12-18T09:00:00.000Z");
+    expect(m.toAddresses).toEqual([]);
+    expect(m.ccAddresses).toEqual([]);
+  });
+
+  it("captures To/Cc from structured recipients and falls back to headers", () => {
+    const structured = normalizeGraphMessage({
+      id: "g-rc",
+      from: { emailAddress: { address: "ada@customer.ng" } },
+      body: { contentType: "text", content: "Body" },
+      toRecipients: [
+        { emailAddress: { address: "support@desknaija.ng" } },
+        { emailAddress: { address: "Ada@Customer.NG" } },
+      ],
+      ccRecipients: [{ emailAddress: { address: "BOSS@Acme.NG" } }],
+    });
+    expect(structured.ok).toBe(true);
+    if (structured.ok) {
+      expect(structured.message.toAddresses).toEqual(["support@desknaija.ng", "ada@customer.ng"]);
+      expect(structured.message.ccAddresses).toEqual(["boss@acme.ng"]);
+    }
+
+    const headerFallback = normalizeGraphMessage({
+      id: "g-hdr",
+      from: { emailAddress: { address: "ada@customer.ng" } },
+      body: { contentType: "text", content: "Body" },
+      internetMessageHeaders: [
+        { name: "To", value: "support@desknaija.ng <support@desknaija.ng>, ada@customer.ng" },
+        { name: "Cc", value: "boss@acme.ng; ops@acme.ng" },
+      ],
+    });
+    expect(headerFallback.ok).toBe(true);
+    if (headerFallback.ok) {
+      expect(headerFallback.message.toAddresses).toEqual(["support@desknaija.ng"]);
+      expect(headerFallback.message.ccAddresses).toEqual(["boss@acme.ng", "ops@acme.ng"]);
+    }
+  });
+
+  it("parseAddressList pulls emails out of mixed address lists", () => {
+    expect(parseAddressList("Ada <ada@x.ng>, support@y.ng;BOSS@acme.ng")).toEqual([
+      "ada@x.ng",
+      "support@y.ng",
+      "boss@acme.ng",
+    ]);
+    expect(parseAddressList(null)).toEqual([]);
+    expect(parseAddressList("no emails here")).toEqual([]);
   });
 
   it("falls back to the last References id when In-Reply-To is missing", () => {
@@ -245,6 +291,9 @@ describe("Graph client with an injected fetch", () => {
       const auth = new Headers(init.headers).get("authorization");
       if (auth === "Bearer token-1") return new Response("expired", { status: 401 });
       expect(auth).toBe(`Bearer token-${tokenCalls}`);
+      if (init.method === "POST" && url.endsWith("/messages")) {
+        return jsonResponse({ id: "draft-1", internetMessageId: "<real-1@outlook.com>" });
+      }
       return new Response(null, { status: 202 });
     });
 
@@ -254,19 +303,27 @@ describe("Graph client with an injected fetch", () => {
     expect(tokenCalls).toBe(1);
 
     const result = await sendGraphMail(CONFIG, { to: "ada@customer.ng", subject: "Hello", body: "Line" }, fetchImpl);
-    expect(result.messageId).toMatch(/@/);
-    expect(sendCalls).toBe(2);
+    expect(result.messageId).toBe("real-1@outlook.com");
+    expect(sendCalls).toBe(3); // 401, draft create retry, draft send
     expect(tokenCalls).toBe(2); // 401 triggered exactly one refresh
   });
 
-  it("builds a sendMail payload with threading headers and HTML body", async () => {
+  it("sends through a draft without forbidden Message-ID headers and keeps threading", async () => {
     clearGraphTokenCache();
-    let sent: any = null;
-    let sentUrl = "";
+    const requests: Array<{ url: string; method: string; body: any }> = [];
     const fetchImpl = fakeGraphFetch(async (url, init) => {
       if (url.includes("/oauth2/v2.0/token")) return jsonResponse({ access_token: "tok", expires_in: 3600 });
-      sentUrl = url;
-      sent = JSON.parse(String(init.body));
+      const body = init.body ? JSON.parse(String(init.body)) : null;
+      requests.push({ url, method: init.method ?? "GET", body });
+      if (url.includes("/messages?")) {
+        return jsonResponse({ value: [{ id: "parent-1" }] });
+      }
+      if (url.endsWith("/parent-1/createReply")) {
+        return jsonResponse({ id: "draft-1", internetMessageId: "<draft-1@outlook.com>" });
+      }
+      if (url.endsWith("/messages/draft-1")) {
+        return jsonResponse({ id: "draft-1" });
+      }
       return new Response(null, { status: 202 });
     });
 
@@ -274,7 +331,8 @@ describe("Graph client with an injected fetch", () => {
       CONFIG,
       {
         to: "ada@customer.ng",
-        subject: "Re: #42 — Refund",
+        cc: ["boss@acme.ng", "ops@acme.ng"],
+        subject: "Re: #42 - Refund",
         body: "We are on it",
         inReplyTo: "<inbound@customer.ng>",
         references: ["<root@desknaija.local>", "<inbound@customer.ng>"],
@@ -283,17 +341,21 @@ describe("Graph client with an injected fetch", () => {
       fetchImpl
     );
 
-    expect(messageId).toBe("out-1@desknaija.local");
-    expect(sentUrl).toBe("https://graph.microsoft.com/v1.0/users/support%40example.ng/sendMail");
-    expect(sent.saveToSentItems).toBe(true);
-    expect(sent.message.subject).toBe("Re: #42 — Refund");
-    expect(sent.message.toRecipients[0].emailAddress.address).toBe("ada@customer.ng");
-    expect(sent.message.body.contentType).toBe("HTML");
-    expect(sent.message.body.content).toContain("We are on it");
-    const headers = Object.fromEntries(sent.message.internetMessageHeaders.map((h: any) => [h.name, h.value]));
-    expect(headers["Message-ID"]).toBe("<out-1@desknaija.local>");
-    expect(headers["In-Reply-To"]).toBe("<inbound@customer.ng>");
-    expect(headers["References"]).toBe("<root@desknaija.local> <inbound@customer.ng>");
+    expect(messageId).toBe("draft-1@outlook.com");
+    const patch = requests.find((r) => r.method === "PATCH");
+    expect(patch?.url).toBe("https://graph.microsoft.com/v1.0/users/support%40example.ng/messages/draft-1");
+    expect(patch?.body.subject).toBe("Re: #42 - Refund");
+    expect(patch?.body.toRecipients[0].emailAddress.address).toBe("ada@customer.ng");
+    expect(patch?.body.ccRecipients.map((r: any) => r.emailAddress.address)).toEqual([
+      "boss@acme.ng",
+      "ops@acme.ng",
+    ]);
+    expect(patch?.body.body.contentType).toBe("HTML");
+    expect(patch?.body.body.content).toContain("We are on it");
+    expect(patch?.body.internetMessageHeaders).toBeUndefined();
+    const send = requests.find((r) => r.method === "POST" && r.url.endsWith("/messages/draft-1/send"));
+    expect(send?.url).toBe("https://graph.microsoft.com/v1.0/users/support%40example.ng/messages/draft-1/send");
+    expect(requests.some((r) => r.url.endsWith("/sendMail"))).toBe(false);
   });
 
   it("follows @odata.nextLink across pages and returns the deltaLink", async () => {

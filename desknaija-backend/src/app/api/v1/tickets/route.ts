@@ -28,6 +28,7 @@ const listQuerySchema = z
         "facebook",
         "instagram",
         "x",
+        "sms",
       ])
       .optional(),
     tag: z.string().min(1).max(50).optional(),

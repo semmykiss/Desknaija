@@ -31,12 +31,27 @@ import {
   type IngestSummary,
 } from "@/lib/channels/email-ingest";
 import {
+  ingestEmailImapConnection,
+  ingestEmailOAuthConnection,
+} from "@/lib/channels/email-sync";
+import { resolveFreshEmailGrant } from "@/lib/channels/email-token";
+import { sendProviderMail } from "@/lib/channels/email-providers";
+import {
   EMAIL_INBOUND_TYPE,
   ingestInboundEmail,
   type InboundIngestResult,
 } from "@/lib/channels/email-inbound";
 import { syncWhatsAppMessages } from "@/lib/channels/whatsapp-ingest";
 import { syncTeamsMessages } from "@/lib/channels/teams-ingest";
+import {
+  inboundSmsWebhookUrl,
+  isSmsChannelType,
+} from "@/lib/channels/sms";
+import {
+  ingestInboundSms,
+  syncTextBeeMessages,
+  type SmsIngestResult,
+} from "@/lib/channels/sms-ingest";
 import {
   buildTestSocialPayload,
   isSocialChannelType,
@@ -48,7 +63,8 @@ import {
   type SocialIngestResult,
 } from "@/lib/channels/social-ingest";
 import { resolveSmtpConnectionConfig, sendSmtpMail } from "@/lib/email-smtp";
-import { formatFromAddress } from "./email";
+import { appUrl, formatFromAddress, loadEmailBrand } from "./email";
+import { renderBrandedEmail } from "@/lib/email-templates";
 import { ServiceError } from "./errors";
 
 const GRAPH = "email_graph" as const;
@@ -56,11 +72,28 @@ const WHATSAPP = "whatsapp" as const;
 const TEAMS = "teams" as const;
 const EMAIL_INBOUND = EMAIL_INBOUND_TYPE;
 const SMTP = "smtp" as const;
+const EMAIL_OAUTH = "email_oauth" as const;
+const EMAIL_IMAP = "email_imap" as const;
+const TEXTBEE = "textbee" as const;
+const SMS_GATEWAY = "sms_gateway" as const;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+?[0-9][0-9\s().-]{6,18}$/;
 const TEAMS_ID_RE = /^team:/;
+const SMS_SENDER_RE = /^\+?[A-Za-z0-9][A-Za-z0-9 +()._-]{0,119}$/;
+const AUTH_HEADER_RE = /^[A-Za-z0-9-]{1,100}$/;
+const FIELD_NAME_RE = /^[A-Za-z0-9_.-]{1,60}$/;
 
-const CHANNEL_TYPES = [GRAPH, WHATSAPP, TEAMS, EMAIL_INBOUND, SMTP] as const;
+const CHANNEL_TYPES = [
+  GRAPH,
+  WHATSAPP,
+  TEAMS,
+  EMAIL_INBOUND,
+  SMTP,
+  EMAIL_OAUTH,
+  EMAIL_IMAP,
+  TEXTBEE,
+  SMS_GATEWAY,
+] as const;
 type ChannelType = (typeof CHANNEL_TYPES)[number];
 
 const TYPE_FEATURE_FLAG: Record<ChannelType, FeatureFlag> = {
@@ -70,6 +103,11 @@ const TYPE_FEATURE_FLAG: Record<ChannelType, FeatureFlag> = {
   email_inbound: "emailInbound",
   // Generic SMTP is outbound email delivery and shares the email module flag.
   smtp: "emailGraph",
+  // Multi-provider support mailboxes share the email module flag too.
+  email_oauth: "emailGraph",
+  email_imap: "emailGraph",
+  textbee: "sms",
+  sms_gateway: "sms",
 };
 
 /** Public webhook URL for an inbound-email connection (set INBOUND_EMAIL_URL to override). */
@@ -118,6 +156,9 @@ export function serializeConnection(row: ConnectionRow): ConnectionView {
     process.env.GRAPH_CLIENT_SECRET,
   );
   const social = isSocialChannelType(row.type);
+  const sms = isSmsChannelType(row.type);
+  const oauthEmail = row.type === EMAIL_OAUTH;
+  const imapEmail = row.type === EMAIL_IMAP;
   const connectionConfigured =
     Boolean(
       row.secret &&
@@ -125,6 +166,22 @@ export function serializeConnection(row: ConnectionRow): ConnectionView {
         (row.type === WHATSAPP && typeof config.phoneNumberId === "string") ||
         (row.type === TEAMS && typeof config.teamId === "string") ||
         row.type === EMAIL_INBOUND ||
+        (oauthEmail &&
+          typeof config.provider === "string" &&
+          config.provider.trim()) ||
+        (imapEmail &&
+          typeof config.imapHost === "string" &&
+          config.imapHost.trim() &&
+          typeof config.smtpHost === "string" &&
+          config.smtpHost.trim() &&
+          typeof config.username === "string" &&
+          config.username.trim()) ||
+        (row.type === TEXTBEE &&
+          typeof config.deviceId === "string" &&
+          config.deviceId.trim()) ||
+        (row.type === SMS_GATEWAY &&
+          typeof config.endpoint === "string" &&
+          config.endpoint.trim()) ||
         social),
     ) ||
     Boolean(
@@ -138,7 +195,7 @@ export function serializeConnection(row: ConnectionRow): ConnectionView {
           !row.secret)),
     );
   const credentialSource =
-    row.type === SMTP
+    row.type === SMTP || oauthEmail || imapEmail
       ? connectionConfigured
         ? "connection"
         : "missing"
@@ -185,20 +242,96 @@ export function serializeConnection(row: ConnectionRow): ConnectionView {
                   username:
                     typeof config.username === "string" ? config.username : "",
                 }
-              : social
+              : row.type === EMAIL_OAUTH
                 ? {
+                    provider:
+                      typeof config.provider === "string"
+                        ? config.provider
+                        : null,
                     accountId:
                       typeof config.accountId === "string"
                         ? config.accountId
                         : null,
-                    pageId:
-                      typeof config.pageId === "string" ? config.pageId : null,
-                    username:
-                      typeof config.username === "string"
-                        ? config.username
+                    mailbox:
+                      typeof config.mailbox === "string"
+                        ? config.mailbox
                         : null,
                   }
-                : {},
+                : row.type === EMAIL_IMAP
+                  ? {
+                      imapHost:
+                        typeof config.imapHost === "string"
+                          ? config.imapHost
+                          : null,
+                      imapPort:
+                        typeof config.imapPort === "number"
+                          ? config.imapPort
+                          : 993,
+                      imapSecure: config.imapSecure !== false,
+                      smtpHost:
+                        typeof config.smtpHost === "string"
+                          ? config.smtpHost
+                          : null,
+                      smtpPort:
+                        typeof config.smtpPort === "number"
+                          ? config.smtpPort
+                          : 587,
+                      smtpSecure: config.smtpSecure === true,
+                      username:
+                        typeof config.username === "string"
+                          ? config.username
+                          : "",
+                    }
+              : row.type === TEXTBEE
+                ? {
+                    deviceId:
+                      typeof config.deviceId === "string"
+                        ? config.deviceId
+                        : null,
+                  }
+                : row.type === SMS_GATEWAY
+                  ? {
+                      endpoint:
+                        typeof config.endpoint === "string"
+                          ? config.endpoint
+                          : null,
+                      authHeader:
+                        typeof config.authHeader === "string"
+                          ? config.authHeader
+                          : "Authorization",
+                      authScheme:
+                        typeof config.authScheme === "string"
+                          ? config.authScheme
+                          : "Bearer",
+                      senderField:
+                        typeof config.senderField === "string"
+                          ? config.senderField
+                          : "sender",
+                      toField:
+                        typeof config.toField === "string"
+                          ? config.toField
+                          : "to",
+                      messageField:
+                        typeof config.messageField === "string"
+                          ? config.messageField
+                          : "message",
+                    }
+                  : social
+                    ? {
+                        accountId:
+                          typeof config.accountId === "string"
+                            ? config.accountId
+                            : null,
+                        pageId:
+                          typeof config.pageId === "string"
+                            ? config.pageId
+                            : null,
+                        username:
+                          typeof config.username === "string"
+                            ? config.username
+                            : null,
+                      }
+                    : {},
     hasSecret: Boolean(row.secret),
     credentialSource,
     clientState: row.clientState,
@@ -209,9 +342,11 @@ export function serializeConnection(row: ConnectionRow): ConnectionView {
     webhookUrl:
       row.type === EMAIL_INBOUND
         ? inboundEmailWebhookUrl(row.id)
-        : isSocialChannelType(row.type)
-          ? socialWebhookUrl(row.type)
-          : null,
+        : row.type === SMS_GATEWAY
+          ? inboundSmsWebhookUrl(row.id)
+          : isSocialChannelType(row.type)
+            ? socialWebhookUrl(row.type)
+            : null,
     lastSyncAt: row.lastSyncAt ? new Date(row.lastSyncAt).toISOString() : null,
     lastError: row.lastError,
     createdAt: new Date(row.createdAt).toISOString(),
@@ -367,6 +502,100 @@ const createSchema = z.union([
     }),
     secret: z.string().max(1000).optional(),
   }),
+  z.object({
+    type: z.literal(EMAIL_IMAP),
+    name: z.string().min(2).max(150),
+    address: z
+      .string()
+      .min(3)
+      .max(320)
+      .regex(EMAIL_RE, "Enter a valid mailbox address"),
+    config: z.object({
+      imapHost: z
+        .string()
+        .min(1, "IMAP host is required")
+        .max(255)
+        .refine(
+          (v) => !/\s/.test(v.trim()) && !v.includes("://"),
+          "Enter a valid IMAP host",
+        ),
+      imapPort: z.number().int().min(1).max(65535).optional(),
+      imapSecure: z.boolean().optional(),
+      smtpHost: z
+        .string()
+        .min(1, "SMTP host is required")
+        .max(255)
+        .refine(
+          (v) => !/\s/.test(v.trim()) && !v.includes("://"),
+          "Enter a valid SMTP host",
+        ),
+      smtpPort: z.number().int().min(1).max(65535).optional(),
+      smtpSecure: z.boolean().optional(),
+      username: z.string().min(1, "Mailbox username is required").max(320),
+    }),
+    secret: z
+      .string()
+      .min(1, "Mailbox password or app password is required")
+      .max(1000),
+  }),
+  z.object({
+    type: z.literal(TEXTBEE),
+    name: z.string().min(2).max(150),
+    address: z
+      .string()
+      .min(2)
+      .max(120)
+      .regex(SMS_SENDER_RE, "Enter a valid device phone number or sender id"),
+    config: z.object({
+      deviceId: z.string().min(1, "TextBee device id is required").max(200),
+    }),
+    secret: z.string().min(1, "TextBee API key is required").max(1000),
+  }),
+  z.object({
+    type: z.literal(SMS_GATEWAY),
+    name: z.string().min(2).max(150),
+    address: z
+      .string()
+      .min(1)
+      .max(120)
+      .regex(SMS_SENDER_RE, "Enter a valid sender id"),
+    config: z.object({
+      endpoint: z
+        .string()
+        .min(1, "Gateway endpoint URL is required")
+        .max(500)
+        .url("Enter a valid gateway endpoint URL")
+        .refine(
+          (v) => /^https?:\/\//i.test(v.trim()),
+          "Endpoint must start with http:// or https://",
+        ),
+      authHeader: z
+        .string()
+        .max(100)
+        .regex(AUTH_HEADER_RE, "Enter a valid header name")
+        .optional(),
+      authScheme: z.string().max(50).optional(),
+      senderField: z
+        .string()
+        .max(60)
+        .regex(FIELD_NAME_RE, "Enter a valid sender field name")
+        .optional(),
+      toField: z
+        .string()
+        .max(60)
+        .regex(FIELD_NAME_RE, "Enter a valid recipient field name")
+        .optional(),
+      messageField: z
+        .string()
+        .max(60)
+        .regex(FIELD_NAME_RE, "Enter a valid message field name")
+        .optional(),
+    }),
+    secret: z
+      .string()
+      .min(1, "API key / webhook secret is required")
+      .max(1000),
+  }),
 ]);
 
 export async function createChannelConnection(
@@ -385,6 +614,12 @@ export async function createChannelConnection(
     throw new ServiceError(
       400,
       "Connect Facebook, Instagram and X accounts through the OAuth flow",
+    );
+  }
+  if (requestedType === EMAIL_OAUTH) {
+    throw new ServiceError(
+      400,
+      "Connect Microsoft 365, Google Workspace and Zoho Mail mailboxes through the email sign-in flow",
     );
   }
   const parsed = createSchema.safeParse(body);
@@ -431,7 +666,10 @@ export async function createChannelConnection(
     throw new ServiceError(500, "Could not generate webhook secret");
   }
 
-  const address = input.address.trim().toLowerCase();
+  const address =
+    type === TEXTBEE || type === SMS_GATEWAY
+      ? input.address.trim()
+      : input.address.trim().toLowerCase();
   const config =
     type === GRAPH
       ? {
@@ -453,7 +691,42 @@ export async function createChannelConnection(
                   input.config.secure ?? (input.config.port ?? 587) === 465,
                 username: input.config.username?.trim() ?? "",
               }
-            : {};
+            : type === EMAIL_IMAP
+              ? {
+                  imapHost: input.config.imapHost.trim().toLowerCase(),
+                  imapPort:
+                    input.config.imapPort ??
+                    (input.config.imapSecure === false ? 143 : 993),
+                  imapSecure:
+                    input.config.imapSecure ??
+                    (input.config.imapPort ?? 993) === 993,
+                  smtpHost: input.config.smtpHost.trim().toLowerCase(),
+                  smtpPort:
+                    input.config.smtpPort ??
+                    (input.config.smtpSecure === true ? 465 : 587),
+                  smtpSecure:
+                    input.config.smtpSecure ??
+                    (input.config.smtpPort ?? 587) === 465,
+                  username: input.config.username.trim(),
+                }
+            : type === TEXTBEE
+              ? { deviceId: input.config.deviceId.trim() }
+              : type === SMS_GATEWAY
+                ? {
+                    endpoint: input.config.endpoint.trim(),
+                    authHeader:
+                      input.config.authHeader?.trim() || "Authorization",
+                    authScheme:
+                      input.config.authScheme !== undefined
+                        ? input.config.authScheme.trim()
+                        : "Bearer",
+                    senderField:
+                      input.config.senderField?.trim() || "sender",
+                    toField: input.config.toField?.trim() || "to",
+                    messageField:
+                      input.config.messageField?.trim() || "message",
+                  }
+                : {};
 
   try {
     const [row] = await db
@@ -481,8 +754,10 @@ export async function createChannelConnection(
       details: { type: input.type, address },
     });
     const view = serializeConnection(row);
-    if (type === EMAIL_INBOUND) {
+    if (type === EMAIL_INBOUND || type === SMS_GATEWAY) {
       // The webhook secret is shown once at creation, never listed again.
+      // For SMS gateways the same value authenticates outbound API calls and
+      // inbound webhooks.
       return { ...view, webhookSecret: plainSecret };
     }
     return view;
@@ -511,6 +786,12 @@ const updateSchema = z.union([
         host: z.string().min(1).max(255).optional(),
         port: z.number().int().min(1).max(65535).optional(),
         secure: z.boolean().optional(),
+        imapHost: z.string().min(1).max(255).optional(),
+        imapPort: z.number().int().min(1).max(65535).optional(),
+        imapSecure: z.boolean().optional(),
+        smtpHost: z.string().min(1).max(255).optional(),
+        smtpPort: z.number().int().min(1).max(65535).optional(),
+        smtpSecure: z.boolean().optional(),
         username: z.string().max(320).optional().nullable(),
         phoneNumberId: z.string().max(200).optional(),
         teamId: z.string().max(200).optional(),
@@ -566,6 +847,77 @@ const updateSchema = z.union([
   }),
 ]);
 
+const textbeeUpdateSchema = z.object({
+  name: z.string().min(2).max(150).optional(),
+  address: z
+    .string()
+    .min(2)
+    .max(120)
+    .regex(SMS_SENDER_RE, "Enter a valid device phone number or sender id")
+    .optional(),
+  status: z.enum(["active", "disabled"]).optional(),
+  config: z
+    .object({
+      deviceId: z.string().min(1).max(200).optional(),
+    })
+    .optional(),
+  secret: z.string().max(1000).optional(),
+  clearSecret: z.boolean().optional(),
+});
+
+const smsGatewayUpdateSchema = z.object({
+  name: z.string().min(2).max(150).optional(),
+  address: z
+    .string()
+    .min(1)
+    .max(120)
+    .regex(SMS_SENDER_RE, "Enter a valid sender id")
+    .optional(),
+  status: z.enum(["active", "disabled"]).optional(),
+  config: z
+    .object({
+      endpoint: z
+        .string()
+        .max(500)
+        .url("Enter a valid gateway endpoint URL")
+        .refine(
+          (v) => /^https?:\/\//i.test(v.trim()),
+          "Endpoint must start with http:// or https://",
+        )
+        .optional(),
+      authHeader: z
+        .string()
+        .max(100)
+        .regex(AUTH_HEADER_RE, "Enter a valid header name")
+        .optional(),
+      authScheme: z.string().max(50).optional(),
+      senderField: z
+        .string()
+        .max(60)
+        .regex(FIELD_NAME_RE, "Enter a valid sender field name")
+        .optional(),
+      toField: z
+        .string()
+        .max(60)
+        .regex(FIELD_NAME_RE, "Enter a valid recipient field name")
+        .optional(),
+      messageField: z
+        .string()
+        .max(60)
+        .regex(FIELD_NAME_RE, "Enter a valid message field name")
+        .optional(),
+    })
+    .optional(),
+  secret: z.string().max(1000).optional(),
+  clearSecret: z.boolean().optional(),
+});
+
+function updateSchemaFor(type: string) {
+  if (type === TEXTBEE) return textbeeUpdateSchema;
+  if (type === SMS_GATEWAY) return smsGatewayUpdateSchema;
+  return updateSchema;
+}
+
 const socialUpdateSchema = z.object({
   name: z.string().min(2).max(150).optional(),
   status: z.enum(["active", "disabled"]).optional(),
@@ -592,14 +944,19 @@ export async function updateChannelConnection(
     .limit(1);
   if (!existing) throw new ServiceError(404, "Channel not found");
 
-  if (isSocialChannelType(existing.type)) {
-    const [tenant] = await db
-      .select({ settings: tenants.settings })
-      .from(tenants)
-      .where(eq(tenants.id, actor.tenantId))
-      .limit(1);
-    if (!tenant || !isFeatureEnabled("socialChannels", tenant.settings)) {
-      throw new ServiceError(403, "socialChannels flag is off");
+  const oauthEmail = existing.type === EMAIL_OAUTH;
+  if (isSocialChannelType(existing.type) || oauthEmail) {
+    if (oauthEmail) {
+      await requireChannelFeatureEnabled(actor.tenantId, EMAIL_OAUTH);
+    } else {
+      const [tenant] = await db
+        .select({ settings: tenants.settings })
+        .from(tenants)
+        .where(eq(tenants.id, actor.tenantId))
+        .limit(1);
+      if (!tenant || !isFeatureEnabled("socialChannels", tenant.settings)) {
+        throw new ServiceError(403, "socialChannels flag is off");
+      }
     }
     const raw =
       body && typeof body === "object" && !Array.isArray(body)
@@ -611,7 +968,9 @@ export async function updateChannelConnection(
     if (unsupported.length) {
       throw new ServiceError(
         400,
-        "Social channel credentials and account details are managed through OAuth reconnect",
+        oauthEmail
+          ? "Email OAuth credentials and mailbox details are managed through Reconnect"
+          : "Social channel credentials and account details are managed through OAuth reconnect",
       );
     }
     const parsed = socialUpdateSchema.safeParse(raw);
@@ -650,13 +1009,20 @@ export async function updateChannelConnection(
     return serializeConnection(row);
   }
 
-  const parsed = updateSchema.safeParse(body);
+  const parsed = updateSchemaFor(existing.type).safeParse(body);
   if (!parsed.success)
     throw new ServiceError(
       400,
       parsed.error.issues[0]?.message ?? "Invalid channel",
     );
-  const input = parsed.data;
+  const input = parsed.data as {
+    name?: string;
+    address?: string;
+    status?: "active" | "disabled";
+    config?: Record<string, unknown>;
+    secret?: string;
+    clearSecret?: boolean;
+  };
   await requireChannelFeatureEnabled(
     actor.tenantId,
     existing.type as ChannelType,
@@ -666,7 +1032,11 @@ export async function updateChannelConnection(
     updatedAt: new Date(),
   };
   if (input.name) patch.name = input.name.trim();
-  if (input.address) patch.address = input.address.trim().toLowerCase();
+  if (input.address)
+    patch.address =
+      existing.type === TEXTBEE || existing.type === SMS_GATEWAY
+        ? input.address.trim()
+        : input.address.trim().toLowerCase();
   if (input.status) patch.status = input.status;
   if (input.config) {
     const current = (existing.config ?? {}) as Record<string, unknown>;
@@ -718,6 +1088,64 @@ export async function updateChannelConnection(
       if (next.secure === undefined) {
         next.secure = (typeof next.port === "number" ? next.port : 587) === 465;
       }
+    } else if (existing.type === EMAIL_IMAP) {
+      const c = input.config as {
+        imapHost?: string;
+        imapPort?: number;
+        imapSecure?: boolean;
+        smtpHost?: string;
+        smtpPort?: number;
+        smtpSecure?: boolean;
+        username?: string;
+      };
+      const cleanHost = (value: string, label: string): string => {
+        const host = value.trim().toLowerCase();
+        if (!host || /\s/.test(host) || host.includes("://")) {
+          throw new ServiceError(
+            400,
+            `Enter a valid ${label} host (no scheme or spaces)`,
+          );
+        }
+        return host;
+      };
+      if (c.imapHost !== undefined) next.imapHost = cleanHost(c.imapHost, "IMAP");
+      if (c.imapPort !== undefined) next.imapPort = c.imapPort;
+      if (c.imapSecure !== undefined) next.imapSecure = c.imapSecure;
+      if (c.smtpHost !== undefined) next.smtpHost = cleanHost(c.smtpHost, "SMTP");
+      if (c.smtpPort !== undefined) next.smtpPort = c.smtpPort;
+      if (c.smtpSecure !== undefined) next.smtpSecure = c.smtpSecure;
+      if (c.username !== undefined) next.username = c.username.trim();
+      if (next.imapSecure === undefined) {
+        next.imapSecure =
+          (typeof next.imapPort === "number" ? next.imapPort : 993) === 993;
+      }
+      if (next.smtpSecure === undefined) {
+        next.smtpSecure =
+          (typeof next.smtpPort === "number" ? next.smtpPort : 587) === 465;
+      }
+    } else if (existing.type === TEXTBEE) {
+      const c = input.config as { deviceId?: string };
+      next.deviceId =
+        c.deviceId?.trim() ||
+        (typeof current.deviceId === "string" ? current.deviceId : undefined);
+    } else if (existing.type === SMS_GATEWAY) {
+      const c = input.config as {
+        endpoint?: string;
+        authHeader?: string;
+        authScheme?: string;
+        senderField?: string;
+        toField?: string;
+        messageField?: string;
+      };
+      if (c.endpoint !== undefined) next.endpoint = c.endpoint.trim();
+      if (c.authHeader !== undefined)
+        next.authHeader = c.authHeader.trim() || "Authorization";
+      if (c.authScheme !== undefined) next.authScheme = c.authScheme.trim();
+      if (c.senderField !== undefined)
+        next.senderField = c.senderField.trim() || "sender";
+      if (c.toField !== undefined) next.toField = c.toField.trim() || "to";
+      if (c.messageField !== undefined)
+        next.messageField = c.messageField.trim() || "message";
     }
     patch.config = next;
   }
@@ -757,6 +1185,31 @@ export async function updateChannelConnection(
       throw new ServiceError(
         400,
         "Set an SMTP username when providing a password",
+      );
+    }
+  }
+  if (existing.type === EMAIL_IMAP) {
+    const finalConfig = (patch.config ?? existing.config ?? {}) as Record<
+      string,
+      unknown
+    >;
+    const finalUsername =
+      typeof finalConfig.username === "string"
+        ? finalConfig.username.trim()
+        : "";
+    const hasFinalSecret =
+      patch.secret === null
+        ? false
+        : patch.secret !== undefined
+          ? true
+          : Boolean(existing.secret);
+    if (!finalUsername) {
+      throw new ServiceError(400, "Mailbox username is required");
+    }
+    if (!hasFinalSecret) {
+      throw new ServiceError(
+        400,
+        "Mailbox password or app password is required",
       );
     }
   }
@@ -949,6 +1402,12 @@ export async function syncChannelConnection(
       "Social channels receive messages through their webhook; use Send test message.",
     );
   }
+  if (row.type === SMS_GATEWAY) {
+    throw new ServiceError(
+      400,
+      "Generic SMS gateways receive messages through their webhook; use Send test message.",
+    );
+  }
 
   try {
     let result: IngestSummary & {
@@ -962,6 +1421,12 @@ export async function syncChannelConnection(
       result = await syncTeamsMessages(row.id);
     } else if (row.type === GRAPH) {
       result = await ingestGraphMessages(row.id);
+    } else if (row.type === EMAIL_OAUTH) {
+      result = await ingestEmailOAuthConnection(row.id);
+    } else if (row.type === EMAIL_IMAP) {
+      result = await ingestEmailImapConnection(row.id);
+    } else if (row.type === TEXTBEE) {
+      result = await syncTextBeeMessages(row.id);
     } else {
       throw new ServiceError(400, `Unsupported channel type: ${row.type}`);
     }
@@ -1250,15 +1715,18 @@ export type SmtpTestResult = {
   outcome: "sent" | "failed";
   reason: string | null;
   ticket: null;
-  provider: "smtp";
+  provider: string;
   to: string;
   error: string | null;
 };
 
+const OUTBOUND_TEST_TYPES = new Set<string>([SMTP, EMAIL_IMAP, EMAIL_OAUTH]);
+
 /**
- * Admin test action for a workspace SMTP connection: send a real test message
- * through the stored host/port/credentials, record it in the outbox and audit
- * the attempt without ever logging the password.
+ * Admin test action for an outbound mailbox connection (SMTP, IMAP/SMTP or an
+ * OAuth support mailbox): send a real test message through the stored
+ * credentials, record it in the outbox and audit the attempt without ever
+ * logging a password or token.
  */
 export async function sendTestSmtpEmail(
   actor: Actor,
@@ -1279,53 +1747,127 @@ export async function sendTestSmtpEmail(
     )
     .limit(1);
   if (!row) throw new ServiceError(404, "Channel not found");
-  if (row.type !== SMTP)
+  if (!OUTBOUND_TEST_TYPES.has(row.type))
     throw new ServiceError(
       400,
       "SMTP test emails are only available for SMTP channels",
     );
-  await requireChannelFeatureEnabled(actor.tenantId, SMTP);
+  await requireChannelFeatureEnabled(actor.tenantId, row.type as ChannelType);
   if (row.status === "disabled")
     throw new ServiceError(400, "Channel is disabled");
 
-  const subject = `DeskNaija SMTP test - ${row.name}`;
-  const body = [
-    `Hi ${actor.name},`,
-    "",
-    "This is a test email sent through your workspace SMTP connection.",
-    "If you received it, outbound email delivery is working.",
-  ].join("\n");
+  const channelLabel =
+    row.type === SMTP
+      ? "SMTP"
+      : row.type === EMAIL_IMAP
+        ? "IMAP / SMTP"
+        : "support mailbox";
+  let provider =
+    row.type === SMTP
+      ? "smtp"
+      : row.type === EMAIL_IMAP
+        ? "email_imap"
+        : "email_oauth";
+  const subject = `DeskNaija ${channelLabel} test - ${row.name}`;
+  const brand = await loadEmailBrand(actor.tenantId);
+  const rendered = renderBrandedEmail({
+    brand,
+    subject,
+    content: {
+      eyebrow: `${channelLabel} test`,
+      heading: "Your support mailbox connection is working",
+      preheader:
+        "This is a test email sent through your workspace support mailbox connection.",
+      greeting: `Hi ${actor.name},`,
+      paragraphs: [
+        "This is a test email sent through your workspace support mailbox connection.",
+        "If you received it, outbound email delivery is working.",
+      ],
+      details: [
+        { label: "Channel", value: row.name },
+        { label: "From address", value: row.address },
+      ],
+      cta: {
+        label: "Open channel settings",
+        url: `${appUrl()}/dashboard/settings`,
+      },
+      footnote:
+        "You're receiving this because a workspace admin ran a connection test.",
+    },
+  });
+  const body = rendered.text;
 
   let error: string | null = null;
-  let password: string | null = null;
-  if (row.secret) {
-    try {
-      password = decryptSecret(row.secret);
-    } catch (e) {
-      error =
-        e instanceof Error ? e.message : "SMTP password could not be decrypted";
-    }
-  }
-  if (!error) {
-    const resolved = resolveSmtpConnectionConfig(
-      (row.config ?? {}) as Record<string, unknown>,
-      password,
-    );
-    if (!resolved.config) {
-      error = resolved.error ?? "SMTP connection is not fully configured";
-    } else {
+  if (row.type === SMTP || row.type === EMAIL_IMAP) {
+    let password: string | null = null;
+    if (row.secret) {
       try {
-        await sendSmtpMail(resolved.config, {
+        password = decryptSecret(row.secret);
+      } catch (e) {
+        error =
+          e instanceof Error
+            ? e.message
+            : "Mailbox password could not be decrypted";
+      }
+    }
+    if (!error) {
+      const rowConfig = (row.config ?? {}) as Record<string, unknown>;
+      const smtpConfig =
+        row.type === EMAIL_IMAP
+          ? {
+              host: rowConfig.smtpHost,
+              port: rowConfig.smtpPort,
+              secure: rowConfig.smtpSecure,
+              username: rowConfig.username,
+            }
+          : rowConfig;
+      const resolved = resolveSmtpConnectionConfig(smtpConfig, password);
+      if (!resolved.config) {
+        error =
+          resolved.error ??
+          (row.type === EMAIL_IMAP
+            ? "IMAP/SMTP connection is not fully configured"
+            : "SMTP connection is not fully configured");
+      } else {
+        try {
+          await sendSmtpMail(resolved.config, {
+            from: formatFromAddress(row.name, row.address),
+            to: actor.email,
+            subject,
+            text: body,
+            html: rendered.html,
+          });
+        } catch (e) {
+          error =
+            e instanceof Error
+              ? e.message.slice(0, 500)
+              : "SMTP delivery failed";
+        }
+      }
+    }
+  } else {
+    try {
+      const resolved = await resolveFreshEmailGrant(row);
+      provider = resolved.provider;
+      await sendProviderMail({
+        provider: resolved.provider,
+        config: resolved.config,
+        accessToken: resolved.grant.accessToken,
+        accountId: resolved.accountId,
+        mailbox: resolved.mailbox,
+        mail: {
           from: formatFromAddress(row.name, row.address),
           to: actor.email,
           subject,
           text: body,
-          html: `<p>${body.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] as string).replace(/\n/g, "<br/>")}</p>`,
-        });
-      } catch (e) {
-        error =
-          e instanceof Error ? e.message.slice(0, 500) : "SMTP delivery failed";
-      }
+          html: rendered.html,
+        },
+      });
+    } catch (e) {
+      error =
+        e instanceof Error
+          ? e.message.slice(0, 500)
+          : "Mailbox delivery failed";
     }
   }
 
@@ -1338,12 +1880,12 @@ export async function sendTestSmtpEmail(
       body,
       kind: "test",
       status,
-      provider: "smtp",
+      provider,
       error,
       ticketId: null,
     });
   } catch (e) {
-    console.error("Failed to record SMTP test email log", e);
+    console.error("Failed to record mailbox test email log", e);
   }
   await db
     .update(channelConnections)
@@ -1365,13 +1907,13 @@ export async function sendTestSmtpEmail(
     action: "channel.test_email",
     entityType: "channel_connection",
     entityId: row.id,
-    details: { provider: "smtp", status, to: actor.email, error },
+    details: { provider, status, to: actor.email, error },
   });
   return {
     outcome: error ? "failed" : "sent",
     reason: error,
     ticket: null,
-    provider: "smtp",
+    provider,
     to: actor.email,
     error,
   };
@@ -1496,6 +2038,67 @@ export async function sendTestSocialMessage(
     entityId: row.id,
     details: {
       platform,
+      outcome: result.outcome,
+      ticketId: result.ticket?.id ?? null,
+      ticketNumber: result.ticket?.number ?? null,
+    },
+  });
+  return result;
+}
+
+export async function sendTestSmsMessage(
+  actor: Actor,
+  id: string,
+): Promise<SmsIngestResult> {
+  requireChannelPermission(actor, "channel.manage");
+  if (!hasTenantScope(actor, "channel.manage")) {
+    throw new ServiceError(403, "Channel configuration requires tenant scope");
+  }
+  const [row] = await db
+    .select()
+    .from(channelConnections)
+    .where(
+      and(
+        eq(channelConnections.id, id),
+        eq(channelConnections.tenantId, actor.tenantId),
+      ),
+    )
+    .limit(1);
+  if (!row) throw new ServiceError(404, "Channel not found");
+  if (!isSmsChannelType(row.type)) {
+    throw new ServiceError(
+      400,
+      "Test messages are only available for SMS channels",
+    );
+  }
+  await requireChannelFeatureEnabled(actor.tenantId, row.type as ChannelType);
+  if (row.status === "disabled")
+    throw new ServiceError(400, "Channel is disabled");
+
+  const nonce = randomToken(9);
+  const payload = {
+    id: `test-sms-${nonce}`,
+    from: "+2348000000000",
+    to: row.address,
+    message: [
+      "This is a test SMS sent from Settings -> Channels.",
+      "It was delivered through the same inbound SMS pipeline as a real message.",
+      "",
+      `Channel: ${row.name}`,
+    ].join("\n"),
+    receivedAt: new Date().toISOString(),
+    direction: "received",
+  };
+  const result = await ingestInboundSms(row.id, payload);
+  await writeAudit({
+    tenantId: actor.tenantId,
+    actorId: actor.userId,
+    actorName: actor.name,
+    action: "channel.test_sms",
+    entityType: "channel_connection",
+    entityId: row.id,
+    details: {
+      provider: row.type,
       outcome: result.outcome,
       ticketId: result.ticket?.id ?? null,
       ticketNumber: result.ticket?.number ?? null,

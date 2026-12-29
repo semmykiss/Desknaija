@@ -191,11 +191,19 @@ export async function listConversations(params: {
   missedOnly?: boolean;
   /** Only conversations that are still open or pending. */
   activeOnly?: boolean;
+  /** Only conversations that are routed to or assigned to this user. */
+  mineUserId?: string | null;
   /** Only conversations that have at least one call_log entry. */
   activeCallsOnly?: boolean;
   limit?: number;
   /** When set (non-tenant-scoped chat staff), only own or unassigned conversations are returned. */
   restrictToUserId?: string | null;
+  /**
+   * When provided (even empty), limits results to conversations assigned to
+   * one of these users. Used by the silent Supervisor Monitor; an empty list
+   * yields no rows.
+   */
+  allowedAssigneeIds?: string[];
 }) {
   const {
     tenantId,
@@ -203,9 +211,11 @@ export async function listConversations(params: {
     search,
     missedOnly,
     activeOnly,
+    mineUserId,
     activeCallsOnly,
     limit = 50,
     restrictToUserId,
+    allowedAssigneeIds,
   } = params;
   const conditions: any[] = [eq(chatConversations.tenantId, tenantId)];
   if (restrictToUserId) {
@@ -214,6 +224,14 @@ export async function listConversations(params: {
         eq(chatConversations.assigneeId, restrictToUserId),
         isNull(chatConversations.assigneeId),
       ),
+    );
+  }
+  if (allowedAssigneeIds !== undefined) {
+    const ids = [...new Set(allowedAssigneeIds)];
+    conditions.push(
+      ids.length > 0
+        ? inArray(chatConversations.assigneeId, ids)
+        : sql`false`,
     );
   }
   const status =
@@ -228,6 +246,16 @@ export async function listConversations(params: {
   if (activeOnly) {
     // Qualified: the list query joins tickets, which also has a status column.
     conditions.push(sql`${chatConversations.status} in ('open','pending')`);
+  }
+  if (mineUserId) {
+    // "My assigned chats": directly assigned to the agent OR routed to them by
+    // the live-chat routing engine (even if the assignment later changed).
+    conditions.push(
+      or(
+        eq(chatConversations.assigneeId, mineUserId),
+        sql`exists (select 1 from chat_routing_decisions rd where rd.tenant_id = ${tenantId} and rd.conversation_id = ${chatConversations.id} and rd.assignee_id = ${mineUserId})`,
+      ),
+    );
   }
   if (activeCallsOnly) {
     conditions.push(

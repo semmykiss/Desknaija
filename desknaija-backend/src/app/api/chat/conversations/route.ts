@@ -12,7 +12,7 @@ const listQuery = z.object({
   status: z.string().optional(),
   assigneeId: z.string().uuid().optional(),
   search: z.string().optional(),
-  filter: z.enum(["missed", "active", "active-calls"]).optional(),
+  filter: z.enum(["missed", "active", "active-calls", "mine"]).optional(),
   limit: z.coerce.number().min(1).max(100).optional().default(50),
 });
 
@@ -44,6 +44,7 @@ export async function GET(req: Request) {
       missedOnly: parsed.data.filter === "missed",
       activeOnly: parsed.data.filter === "active",
       activeCallsOnly: parsed.data.filter === "active-calls",
+      mineUserId: parsed.data.filter === "mine" ? actor.userId : null,
       limit: parsed.data.limit,
       restrictToUserId,
     }),

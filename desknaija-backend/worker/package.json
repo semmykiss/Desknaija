@@ -1,0 +1,28 @@
+{
+  "name": "desknaija-whatsapp-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Small DeskNaija worker process for WhatsApp queues and tenant-scoped live chat",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@socket.io/redis-adapter": "8.3.0",
+    "bullmq": "6.9.2",
+    "ioredis": "6.2.0",
+    "postgres": "3.4.5",
+    "socket.io": "4.8.4"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "socket.io-client": "4.8.4",
+    "tsx": "4.19.2",
+    "typescript": "5.7.2",
+    "vitest": "2.1.9"
+  }
+}

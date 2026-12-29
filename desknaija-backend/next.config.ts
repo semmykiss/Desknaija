@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Document exporters rely on Node APIs and font/data assets; load them from
+  // node_modules at runtime instead of bundling them into route handlers.
+  serverExternalPackages: ["pdfkit", "exceljs", "pptxgenjs"],
   // Tree-shake large icon/date barrels so pages only ship what they import.
   experimental: {
     optimizePackageImports: ["lucide-react", "date-fns"],

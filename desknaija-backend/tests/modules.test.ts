@@ -78,6 +78,7 @@ describe("job-description module access", () => {
       "ticket.view",
       "customer.view",
       "report.view",
+      "report.executive",
       "platform.operate",
     ]);
     expect(modules).toEqual(
@@ -88,6 +89,16 @@ describe("job-description module access", () => {
       ]),
     );
     expect(modules.find((m) => m.key === "tickets")?.level).toBe("view");
+  });
+
+  it("grants the Executive Report through the Reports & Analytics module", () => {
+    const analytics = ACCESS_MODULES.find((m) => m.key === "analytics")!;
+    expect(analytics.view).toContain("report.view");
+    expect(analytics.view).toContain("report.executive");
+    const perms = permissionsForSelection([{ key: "analytics", level: "view" }]);
+    expect(perms).toEqual(
+      expect.arrayContaining(["report.view", "report.executive"]),
+    );
   });
 
   it("expands a selection into a deduplicated permission set", () => {

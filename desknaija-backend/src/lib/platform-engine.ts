@@ -41,6 +41,7 @@ const PRO_FEATURES: FeatureFlag[] = [
   "whatsapp",
   "teams",
   "socialChannels",
+  "sms",
   "scim",
   "workflowBuilder",
   "aiCopilot",

@@ -225,6 +225,23 @@ describe("buildSmtpMessage and dotStuff", () => {
     expect(() => buildSmtpMessage({ ...base, to: "Ada <nope>" })).toThrow(/Invalid email address/);
   });
 
+  it("adds a Cc header and every recipient to the envelope for Reply All", () => {
+    const built = buildSmtpMessage({
+      ...base,
+      cc: ["boss@acme.ng", "ops@acme.ng", "ada@example.test"],
+    });
+    expect(built.raw).toContain("Cc: boss@acme.ng, ops@acme.ng\r\n");
+    expect(built.envelopeTo).toBe("ada@example.test");
+    // The requester address repeated in Cc is dropped, not duplicated.
+    expect(built.envelopeRecipients).toEqual(["ada@example.test", "boss@acme.ng", "ops@acme.ng"]);
+  });
+
+  it("omits the Cc header when there are no cc addresses", () => {
+    const built = buildSmtpMessage(base);
+    expect(built.raw).not.toContain("\r\nCc:");
+    expect(built.envelopeRecipients).toEqual(["ada@example.test"]);
+  });
+
   it("dot-stuffs lines beginning with a dot and appends the DATA terminator", () => {
     expect(dotStuff("one\n.two\n..three")).toBe("one\r\n..two\r\n...three\r\n.\r\n");
     expect(dotStuff("already\r\n.\r\n")).toBe("already\r\n..\r\n.\r\n");

@@ -83,12 +83,17 @@ export type IngestDeps = {
     body: string;
     customerId: string;
     authorName: string;
+    /** Cc addresses observed on the inbound mail (requester excluded). */
+    ccs?: string[];
   }) => Promise<{ id: string; number: number }>;
   addCustomerReply: (args: {
     tenantId: string;
     ticketId: string;
     body: string;
     authorName: string;
+    /** To / Cc addresses observed on the inbound reply. */
+    toAddresses?: string[];
+    ccAddresses?: string[];
   }) => Promise<unknown>;
 };
 
@@ -157,6 +162,8 @@ export async function ingestMessages(
           ticketId: existingTicketId,
           body: message.body,
           authorName: message.fromName || message.fromAddress,
+          toAddresses: message.toAddresses,
+          ccAddresses: message.ccAddresses,
         });
         await deps.completeMessage({
           tenantId: connection.tenantId,
@@ -178,6 +185,10 @@ export async function ingestMessages(
           body: message.body,
           customerId: customer.id,
           authorName: customer.name || message.fromAddress,
+          // Keep the inbound Cc list on the ticket so Reply All can use it.
+          ccs: message.ccAddresses.filter(
+            (address) => address !== message.fromAddress,
+          ),
         });
         await deps.completeMessage({
           tenantId: connection.tenantId,
@@ -284,6 +295,8 @@ export const dbIngestDeps: IngestDeps = {
         direction: "inbound",
         fromAddress: message.fromAddress,
         subject: message.subject.slice(0, 400),
+        toAddresses: message.toAddresses,
+        ccAddresses: message.ccAddresses,
         status: "processing",
         receivedAt: message.receivedAt,
       })
@@ -335,7 +348,7 @@ export const dbIngestDeps: IngestDeps = {
     };
   },
 
-  async createTicket({ tenantId, subject, body, customerId, authorName }) {
+  async createTicket({ tenantId, subject, body, customerId, authorName, ccs }) {
     const ticket = await createTicket({
       tenantId,
       subject,
@@ -344,12 +357,27 @@ export const dbIngestDeps: IngestDeps = {
       channel: "email",
       authorName,
       source: "graph-email",
+      ccs,
     });
     return { id: ticket.id, number: ticket.number };
   },
 
-  async addCustomerReply({ tenantId, ticketId, body, authorName }) {
-    return addCustomerMessage({ tenantId, ticketId, body, authorName });
+  async addCustomerReply({
+    tenantId,
+    ticketId,
+    body,
+    authorName,
+    toAddresses,
+    ccAddresses,
+  }) {
+    return addCustomerMessage({
+      tenantId,
+      ticketId,
+      body,
+      authorName,
+      toAddresses,
+      ccAddresses,
+    });
   },
 };
 

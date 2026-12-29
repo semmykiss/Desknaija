@@ -17,6 +17,7 @@
 import { createHash, randomUUID } from "crypto";
 import { spawn } from "child_process";
 import { readFile, writeFile, unlink, mkdir } from "fs/promises";
+import { tmpdir } from "os";
 import path from "path";
 import { db } from "@/lib/db";
 import { attachments } from "@/lib/db/schema";
@@ -24,6 +25,12 @@ import { and, eq, desc } from "drizzle-orm";
 import { ServiceError } from "./errors";
 import { writeAudit } from "@/lib/audit";
 import type { Actor } from "@/lib/authz/policy";
+import {
+  deleteStorageObject,
+  getStorageObject,
+  putStorageObject,
+  storageDriverFromEnv,
+} from "@/lib/storage";
 
 /* -------------------------------------------------------------------------- */
 /* Policy (pure - unit tested)                                                */
@@ -49,9 +56,19 @@ export const ALLOWED_MIME_TYPES: Record<string, string[]> = {
   ".pptx": [
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   ],
-  ".txt": ["text/plain"],
+  ".txt": ["text/plain", "text/csv"],
   ".csv": ["text/csv", "text/plain"],
   ".zip": ["application/zip", "application/x-zip-compressed"],
+  // WhatsApp customer media commonly includes short video/audio and 3GP.
+  ".mp4": ["video/mp4"],
+  ".3gp": ["video/3gpp", "audio/3gpp"],
+  ".webm": ["video/webm", "audio/webm"],
+  ".ogg": ["audio/ogg", "application/ogg", "video/ogg"],
+  ".opus": ["audio/opus", "audio/ogg"],
+  ".mp3": ["audio/mpeg", "audio/mp3"],
+  ".m4a": ["audio/mp4", "audio/x-m4a"],
+  ".aac": ["audio/aac"],
+  ".amr": ["audio/amr"],
 };
 
 export const MAX_ATTACHMENT_MB_DEFAULT = 10;
@@ -145,6 +162,18 @@ export function attachmentDir(): string {
   return process.env.ATTACHMENT_DIR ?? path.join(process.cwd(), "uploads");
 }
 
+/** Resolve a storage key under the local base, refusing path traversal. */
+export function resolveLocalAttachmentPath(
+  storageKey: string,
+  baseDir: string = attachmentDir(),
+): string | null {
+  if (!storageKey || storageKey.includes("\0")) return null;
+  const base = path.resolve(baseDir);
+  const target = path.resolve(base, storageKey);
+  if (target !== base && !target.startsWith(base + path.sep)) return null;
+  return target;
+}
+
 export function buildStorageKey(
   tenantId: string,
   ticketId: string,
@@ -153,19 +182,46 @@ export function buildStorageKey(
   return `${tenantId}/${ticketId}/${randomUUID()}-${safeDiskName(fileName)}`;
 }
 
+/**
+ * Store bytes privately and return a local path the virus scanner can read.
+ * Local driver writes under ATTACHMENT_DIR. S3-compatible driver writes the
+ * object through SigV4 and stages a private temp copy for the scanner only.
+ */
 export async function storeFile(
   storageKey: string,
   data: Buffer,
 ): Promise<string> {
-  const fullPath = path.join(attachmentDir(), storageKey);
+  if (storageDriverFromEnv() === "s3") {
+    await putStorageObject(storageKey, data, {
+      contentType: "application/octet-stream",
+    });
+    const staged = path.join(
+      tmpdir(),
+      `desknaija-scan-${randomUUID()}`,
+    );
+    await writeFile(staged, data, { mode: 0o600 });
+    return staged;
+  }
+  const fullPath = resolveLocalAttachmentPath(storageKey);
+  if (!fullPath) throw new Error("Invalid attachment storage key");
   await mkdir(path.dirname(fullPath), { recursive: true });
   await writeFile(fullPath, data);
   return fullPath;
 }
 
 export async function removeFile(storageKey: string): Promise<void> {
+  if (storageDriverFromEnv() === "s3") {
+    try {
+      await deleteStorageObject(storageKey);
+    } catch {
+      // best effort
+    }
+    return;
+  }
+  const fullPath = resolveLocalAttachmentPath(storageKey);
+  if (!fullPath) return;
   try {
-    await unlink(path.join(attachmentDir(), storageKey));
+    await unlink(fullPath);
   } catch {
     // best effort
   }
@@ -174,8 +230,17 @@ export async function removeFile(storageKey: string): Promise<void> {
 export async function readStoredFile(
   storageKey: string,
 ): Promise<Buffer | null> {
+  if (storageDriverFromEnv() === "s3") {
+    try {
+      return await getStorageObject(storageKey);
+    } catch {
+      return null;
+    }
+  }
+  const fullPath = resolveLocalAttachmentPath(storageKey);
+  if (!fullPath) return null;
   try {
-    return await readFile(path.join(attachmentDir(), storageKey));
+    return await readFile(fullPath);
   } catch {
     return null;
   }
@@ -293,7 +358,19 @@ async function persistScannedAttachment(
     })
     .returning();
 
-  const scan = await scanFile(fullPath);
+  let scan: ScanResult;
+  try {
+    scan = await scanFile(fullPath);
+  } finally {
+    // The S3 driver stages a private temp file just for the scanner.
+    if (
+      storageDriverFromEnv() === "s3" &&
+      fullPath !== storageKey &&
+      fullPath.startsWith(tmpdir())
+    ) {
+      await unlink(fullPath).catch(() => {});
+    }
+  }
   const [updated] = await db
     .update(attachments)
     .set({
@@ -404,6 +481,40 @@ export async function createPortalAttachment(params: {
   });
 }
 
+/**
+ * Private inbound WhatsApp media attachment. There is no staff uploader, so
+ * uploaderId stays null; the provider message/connection is recorded in audit
+ * details and the media job links the attachment back to the ticket message.
+ */
+export async function createInboundWhatsAppAttachment(params: {
+  tenantId: string;
+  ticketId: string;
+  messageId?: string | null;
+  fileName: string;
+  mimeType: string;
+  data: Buffer;
+  connectionId: string;
+  mediaId: string;
+  externalMessageId: string;
+}): Promise<AttachmentRow> {
+  return persistScannedAttachment({
+    tenantId: params.tenantId,
+    ticketId: params.ticketId,
+    messageId: params.messageId ?? null,
+    uploaderId: null,
+    auditActorId: null,
+    auditActorName: "WhatsApp",
+    fileName: params.fileName,
+    mimeType: params.mimeType,
+    data: params.data,
+    auditDetails: {
+      source: "whatsapp",
+      connectionId: params.connectionId,
+      mediaId: params.mediaId,
+      externalMessageId: params.externalMessageId,
+    },
+  });
+}
 /** Fetch an attachment scoped to one tenant + parent ticket. */
 export async function getTicketAttachment(
   tenantId: string,

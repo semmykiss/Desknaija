@@ -23,7 +23,7 @@ export async function GET(_req: Request, { params }: Params) {
   try {
     await authorizeTicket(guard.actor, id, "ticket.view");
     return NextResponse.json({
-      peers: listPresence(guard.actor.tenantId, id, guard.actor.userId),
+      peers: await listPresence(guard.actor.tenantId, id, guard.actor.userId),
     });
   } catch (e) {
     return errorResponse(e);
@@ -41,12 +41,12 @@ export async function POST(req: Request, { params }: Params) {
   try {
     await authorizeTicket(guard.actor, id, "ticket.view");
     if (parsed.data.leave) {
-      leavePresence(guard.actor.tenantId, id, guard.actor.userId);
+      await leavePresence(guard.actor.tenantId, id, guard.actor.userId);
       return NextResponse.json({
-        peers: listPresence(guard.actor.tenantId, id, guard.actor.userId),
+        peers: await listPresence(guard.actor.tenantId, id, guard.actor.userId),
       });
     }
-    const peers = heartbeatPresence(
+    const peers = await heartbeatPresence(
       guard.actor.tenantId,
       id,
       { userId: guard.actor.userId, name: guard.actor.name },
@@ -57,3 +57,4 @@ export async function POST(req: Request, { params }: Params) {
     return errorResponse(e);
   }
 }
+

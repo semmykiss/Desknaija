@@ -1,7 +1,7 @@
 import { getSession } from "@/lib/auth/session";
 import { resolveActor } from "@/lib/authz/actor";
 import { hasPermission } from "@/lib/authz/policy";
-import { subscribeTenant } from "@/lib/chat-events";
+import { subscribeChannel, tenantCallChannelKey } from "@/lib/chat-events";
 import { markCallAgentConnected } from "@/lib/services/chat-call-routing";
 
 export const dynamic = "force-dynamic";
@@ -47,11 +47,11 @@ export async function GET(req: Request) {
 
   const stream = new ReadableStream({
     start(controller) {
-      const send = (event: string, data: unknown) => {
+      const send = (event: string, data: unknown, id?: number) => {
         try {
           controller.enqueue(
             encoder.encode(
-              `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`,
+              `${id !== undefined ? `id: ${id}\n` : ""}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`,
             ),
           );
         } catch {
@@ -65,9 +65,27 @@ export async function GET(req: Request) {
 
       send("ready", { tenantId: actor.tenantId });
 
-      unsubscribe = subscribeTenant(actor.tenantId, (evt) => {
-        if (evt.type === "call") send("call", evt.payload);
-      });
+      // Catch-up cursor: browsers resend `Last-Event-ID` on auto-reconnect;
+      // manual reconnects pass ?after=<id>. Events published while this agent
+      // was briefly disconnected (including call invites) are replayed.
+      const headerId = req.headers.get("last-event-id");
+      const queryAfter = new URL(req.url).searchParams.get("after");
+      const rawAfter =
+        headerId !== null && headerId !== "" ? headerId : queryAfter;
+      const afterId =
+        rawAfter !== null && Number.isFinite(Number(rawAfter))
+          ? Number(rawAfter)
+          : null;
+
+      const sub = subscribeChannel(
+        tenantCallChannelKey(actor.tenantId),
+        (evt) => {
+          if (evt.type !== "call") return;
+          send("call", evt.payload, evt.id);
+        },
+        afterId,
+      );
+      unsubscribe = sub.unsubscribe;
 
       // Short keep-alive also detects closed dashboards quickly so they stop
       // being treated as available for incoming calls.
@@ -77,7 +95,7 @@ export async function GET(req: Request) {
         } catch {
           cleanup();
         }
-      }, 5_000);
+      }, 3_000);
     },
     cancel() {
       cleanup();

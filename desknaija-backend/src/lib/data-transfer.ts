@@ -209,6 +209,7 @@ export const TICKET_CHANNELS = [
   "facebook",
   "instagram",
   "x",
+  "sms",
 ] as const;
 
 export type CustomerImportRow = {
@@ -454,7 +455,7 @@ function validateTicketRows(
       errors.push({
         row: rowNumber,
         message:
-          "Channel must be email, portal, chat, call, whatsapp, api, facebook, instagram or x",
+          "Channel must be email, portal, chat, call, whatsapp, api, facebook, instagram, x or sms",
       });
       continue;
     }

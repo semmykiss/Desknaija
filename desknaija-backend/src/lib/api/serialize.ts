@@ -45,6 +45,8 @@ export function serializeApiTicket(
     serviceId: ticket.serviceId ?? null,
     parentTicketId: ticket.parentTicketId ?? null,
     mergedIntoId: ticket.mergedIntoId ?? null,
+    requesterEmail: ticket.requesterEmail ?? null,
+    ccs: Array.isArray(ticket.ccs) ? ticket.ccs : [],
     slaStatus: extras.liveSla ?? ticket.slaStatus,
     firstResponseDueAt: iso(ticket.firstResponseDueAt),
     dueAt: iso(ticket.dueAt),
@@ -102,6 +104,8 @@ export function serializeApiMessage(message: Message) {
     authorName: message.authorName,
     body: message.body,
     isInternal: message.isInternal,
+    toAddresses: Array.isArray(message.toAddresses) ? message.toAddresses : [],
+    ccAddresses: Array.isArray(message.ccAddresses) ? message.ccAddresses : [],
     attachments: Array.isArray(message.attachments) ? message.attachments : [],
     createdAt: iso(message.createdAt),
   };

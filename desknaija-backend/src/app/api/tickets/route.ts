@@ -23,6 +23,7 @@ const schema = z.object({
       "facebook",
       "instagram",
       "x",
+      "sms",
     ])
     .optional(),
   tags: z.array(z.string()).optional(),

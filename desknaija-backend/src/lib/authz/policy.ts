@@ -122,7 +122,7 @@ export function canAccessTicket(
  *  2. otherwise the ticket must be covered by at least one assignment that bundles
  *     `ticket.view`.
  */
-export function canSeeTicket(
+export function canSeeTicketFor(
   actor: Actor,
   ticket: {
     departmentId: string | null;
@@ -130,6 +130,7 @@ export function canSeeTicket(
     assigneeId: string | null;
   },
   isRestrictedDepartment: boolean,
+  permission: PermissionCode,
 ): boolean {
   if (isRestrictedDepartment) {
     if (
@@ -140,8 +141,59 @@ export function canSeeTicket(
   }
   return actor.assignments.some(
     (a) =>
-      a.permissions.includes("ticket.view") &&
+      a.permissions.includes(permission) &&
       assignmentCoversTicket(a, actor, ticket),
+  );
+}
+
+export function canSeeTicket(
+  actor: Actor,
+  ticket: {
+    departmentId: string | null;
+    groupId: string | null;
+    assigneeId: string | null;
+  },
+  isRestrictedDepartment: boolean,
+): boolean {
+  return canSeeTicketFor(actor, ticket, isRestrictedDepartment, "ticket.view");
+}
+
+/**
+ * Supervisor Monitor is reserved for supervisors and workspace admins. Holding
+ * `monitor.view` through a custom role or module profile is not enough.
+ */
+export const SUPERVISOR_MONITOR_ROLE_KEYS = [
+  "group_supervisor",
+  "tenant_admin",
+] as const;
+
+export function canUseSupervisorMonitor(actor: Actor): boolean {
+  return actor.assignments.some(
+    (a) =>
+      (SUPERVISOR_MONITOR_ROLE_KEYS as readonly string[]).includes(a.roleKey) &&
+      a.permissions.includes("monitor.view"),
+  );
+}
+
+/**
+ * Silent monitoring visibility for tickets. Uses the dedicated `monitor.view`
+ * permission and the assignment's scope, while keeping the restricted-
+ * department membership rule.
+ */
+export function canMonitorTicket(
+  actor: Actor,
+  ticket: {
+    departmentId: string | null;
+    groupId: string | null;
+    assigneeId: string | null;
+  },
+  isRestrictedDepartment: boolean,
+): boolean {
+  return canSeeTicketFor(
+    actor,
+    ticket,
+    isRestrictedDepartment,
+    "monitor.view",
   );
 }
 

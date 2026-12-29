@@ -8,7 +8,6 @@ import {
   hasTenantScope,
 } from "@/lib/authz/policy";
 import {
-  ROLE_DEFS,
   isPermissionCode,
   type ScopeType,
 } from "@/lib/authz/permissions";
@@ -85,27 +84,25 @@ export async function POST(req: Request) {
       { status: 409 },
     );
 
-  // Resolve the role to grant. Legacy `role` maps onto the default roles.
+  // Resolve the role to grant from the workspace's live role catalogue so
+  // customised system roles use their current name and permissions.
   let roleKey =
     parsed.data.roleKey ??
     (role === "admin" ? "tenant_admin" : role === "agent" ? "agent" : "agent");
-  if (!(roleKey in ROLE_DEFS)) {
-    const [custom] = await db
-      .select({ key: roles.key })
-      .from(roles)
-      .where(
-        and(
-          eq(roles.tenantId, tenantId),
-          eq(roles.key, roleKey),
-          eq(roles.isActive, true),
-        ),
-      )
-      .limit(1);
-    if (!custom)
-      return NextResponse.json({ error: "Unknown role" }, { status: 400 });
-  } else {
-    roleKey = roleKey as keyof typeof ROLE_DEFS;
-  }
+  const [roleRow] = await db
+    .select({ id: roles.id, key: roles.key })
+    .from(roles)
+    .where(
+      and(
+        eq(roles.tenantId, tenantId),
+        eq(roles.key, roleKey),
+        eq(roles.isActive, true),
+      ),
+    )
+    .limit(1);
+  if (!roleRow)
+    return NextResponse.json({ error: "Unknown or inactive role" }, { status: 400 });
+  roleKey = roleRow.key;
 
   // Only role managers may invite into a role other than the plain agent role.
   if (roleKey !== "agent" && !hasPermission(actor, "role.manage")) {
@@ -184,17 +181,14 @@ export async function POST(req: Request) {
     }
   }
 
-  // No privilege escalation through invitations.
-  const rolePerms: string[] =
-    roleKey in ROLE_DEFS
-      ? [...ROLE_DEFS[roleKey as keyof typeof ROLE_DEFS].permissions]
-      : (
-          await db
-            .select({ code: rolePermissions.permissionCode })
-            .from(rolePermissions)
-            .innerJoin(roles, eq(roles.id, rolePermissions.roleId))
-            .where(and(eq(roles.tenantId, tenantId), eq(roles.key, roleKey)))
-        ).map((r) => r.code);
+  // No privilege escalation through invitations. Check the role's current
+  // permissions (which may have been customised by the workspace).
+  const rolePerms: string[] = (
+    await db
+      .select({ code: rolePermissions.permissionCode })
+      .from(rolePermissions)
+      .where(eq(rolePermissions.roleId, roleRow.id))
+  ).map((r) => r.code);
   if (!hasTenantScope(actor, "role.manage")) {
     const extra = rolePerms.filter(
       (p) => isPermissionCode(p) && !hasPermission(actor, p),
@@ -290,12 +284,44 @@ export async function POST(req: Request) {
     .from(tenants)
     .where(eq(tenants.id, tenantId))
     .limit(1);
+  const workspaceName = tenant?.name ?? "your workspace";
+  const roleLabel =
+    roleKey === "tenant_admin"
+      ? "workspace admin"
+      : roleKey === "agent"
+        ? "support agent"
+        : roleKey
+            .replace(/[_-]+/g, " ")
+            .replace(/\b\w/g, (c) => c.toUpperCase());
+  const roleTitle = `${roleLabel[0]?.toUpperCase() ?? ""}${roleLabel.slice(1)}`;
   const link = `${appUrl()}/invite/${token}`;
   const emailResult = await sendEmail({
     tenantId,
     to: normalized,
     subject: `You're invited to join ${tenant?.name ?? "a workspace"} on DeskNaija`,
-    body: `Hi ${name},\n\n${actor.name} invited you to join the ${tenant?.name ?? ""} support workspace on DeskNaija${title ? ` as ${title}` : ""}.\n\nAccept your invitation and set your password:\n${link}\n\nThis link expires in 7 days.`,
+    content: {
+      eyebrow: "You're invited",
+      heading: `Join ${workspaceName} on DeskNaija`,
+      preheader: `${actor.name} invited you to join ${workspaceName} as ${roleLabel}. Accept your invitation to get started.`,
+      greeting: `Hi ${name},`,
+      paragraphs: [
+        `${actor.name} invited you to join ${workspaceName} on DeskNaija as ${roleLabel}.`,
+        "Accept your invitation to set up your password and get started with your workspace.",
+      ],
+      details: [
+        { label: "Workspace", value: workspaceName },
+        { label: "Role", value: roleTitle },
+        ...(title ? [{ label: "Title", value: title }] : []),
+        { label: "Invited by", value: actor.name },
+        { label: "Expires", value: "In 7 days" },
+      ],
+      cta: { label: "Accept invitation", url: link },
+      callout: {
+        title: "Keep this invitation private",
+        body: "This link is unique to you and expires in 7 days. If you weren't expecting this invitation, you can safely ignore this email.",
+        tone: "info",
+      },
+    },
     kind: "invite",
   });
   // The inviting admin always gets the link back so they can copy/share it

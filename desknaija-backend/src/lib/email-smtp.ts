@@ -207,6 +207,8 @@ export type SmtpMessageInput = {
   /** From header, e.g. `Support <support@acme.ng>`. */
   from: string;
   to: string;
+  /** Carbon-copy addresses (Reply All). */
+  cc?: string[];
   subject: string;
   text: string;
   html: string;
@@ -221,7 +223,10 @@ export type BuiltSmtpMessage = {
   raw: string;
   messageId: string;
   envelopeFrom: string;
+  /** First envelope recipient (kept for single-recipient callers/tests). */
   envelopeTo: string;
+  /** Every envelope recipient: To first, then Cc. */
+  envelopeRecipients: string[];
 };
 
 function singleLine(value: string): string {
@@ -260,6 +265,10 @@ function base64Lines(text: string): string {
 export function buildSmtpMessage(input: SmtpMessageInput): BuiltSmtpMessage {
   const envelopeFrom = extractAddress(input.from);
   const envelopeTo = extractAddress(input.to);
+  const ccAddresses = (input.cc ?? [])
+    .map((entry) => extractAddress(entry))
+    .filter((address) => address !== envelopeTo);
+  const envelopeRecipients = [envelopeTo, ...ccAddresses];
   const domain = envelopeFrom.split("@")[1] || "desknaija.local";
   const messageId = input.messageId
     ? singleLine(input.messageId)
@@ -274,6 +283,7 @@ export function buildSmtpMessage(input: SmtpMessageInput): BuiltSmtpMessage {
     `Date: ${date.toUTCString()}`,
     `From: ${singleLine(input.from)}`,
     `To: ${singleLine(input.to)}`,
+    ...(ccAddresses.length ? [`Cc: ${ccAddresses.join(", ")}`] : []),
     ...(input.replyTo ? [`Reply-To: ${singleLine(input.replyTo)}`] : []),
     `Subject: ${encodeHeaderText(input.subject)}`,
     `Message-ID: ${sanitizeMessageId(messageId) ? messageId : `<${randomUUID()}@${domain}>`}`,
@@ -307,6 +317,7 @@ export function buildSmtpMessage(input: SmtpMessageInput): BuiltSmtpMessage {
     messageId,
     envelopeFrom,
     envelopeTo,
+    envelopeRecipients,
   };
 }
 
@@ -618,13 +629,15 @@ export async function sendSmtpMail(
       [250],
       "MAIL FROM",
     );
-    await command(
-      socket,
-      reader,
-      `RCPT TO:<${built.envelopeTo}>`,
-      [250, 251],
-      "RCPT TO",
-    );
+    for (const recipient of built.envelopeRecipients) {
+      await command(
+        socket,
+        reader,
+        `RCPT TO:<${recipient}>`,
+        [250, 251],
+        "RCPT TO",
+      );
+    }
     await command(socket, reader, "DATA", [354], "DATA");
     socket.write(dotStuff(built.raw));
     const accepted = await reader.read();

@@ -312,8 +312,37 @@ run("Phase 0 RBAC HTTP matrix (live server)", () => {
 
     // A non-tenant manager cannot create roles at all; owner cannot create a role bundling the unknown permission.
     expect((await S.ownerA.post("/api/org/roles", { name: "Bogus", permissions: ["not.a.permission"] })).status).toBe(400);
-    // System roles are immutable.
-    expect((await S.ownerA.patch(`/api/org/roles/${S.roles.agent}`, { name: "Renamed" })).status).toBe(400);
+    // System roles are customizable too: edit fields and permissions, then restore defaults.
+    const beforeRoles = await S.ownerA.get("/api/org/roles");
+    const agentBefore = beforeRoles.body.roles.find((r: any) => r.key === "agent");
+    const editSystem = await S.ownerA.patch(`/api/org/roles/${S.roles.agent}`, {
+      name: "Support Agent Custom",
+      description: "Custom frontline role",
+      permissions: ["ticket.view", "ticket.create"],
+    });
+    expect(editSystem.status).toBe(200);
+    const afterRoles = await S.ownerA.get("/api/org/roles");
+    const agentAfter = afterRoles.body.roles.find((r: any) => r.key === "agent");
+    expect(agentAfter.name).toBe("Support Agent Custom");
+    expect(agentAfter.description).toBe("Custom frontline role");
+    expect(agentAfter.permissions.sort()).toEqual(["ticket.create", "ticket.view"]);
+    const restoreSystem = await S.ownerA.patch(`/api/org/roles/${S.roles.agent}`, {
+      name: agentBefore.name,
+      description: agentBefore.description,
+      permissions: agentBefore.permissions,
+    });
+    expect(restoreSystem.status).toBe(200);
+    // Tenant admin role must retain management access while assigned at tenant scope.
+    const adminBefore = beforeRoles.body.roles.find((r: any) => r.key === "tenant_admin");
+    expect(
+      (
+        await S.ownerA.patch(`/api/org/roles/${S.roles.tenant_admin}`, {
+          permissions: adminBefore.permissions.filter(
+            (p: string) => p !== "role.manage",
+          ),
+        })
+      ).status,
+    ).toBe(400);
 
     const assign = await S.ownerA.post("/api/org/assignments", { userId: S.ownerBId, roleId, scopeType: "department", scopeId: S.deptOps });
     expect(assign.status).toBe(404); // cross-tenant user

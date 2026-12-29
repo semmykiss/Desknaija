@@ -75,7 +75,7 @@ function startMockProvider(): Promise<{ server: http.Server; records: MockRecord
         res.end(JSON.stringify(payload));
       };
 
-      if (req.method === "GET" && url.pathname === "/v21.0/oauth/access_token") {
+      if (req.method === "GET" && url.pathname === "/v27.0/oauth/access_token") {
         if (url.searchParams.get("fb_exchange_token")) {
           return send(200, { access_token: "meta-long-token", token_type: "bearer", expires_in: 5184000 });
         }
@@ -84,7 +84,7 @@ function startMockProvider(): Promise<{ server: http.Server; records: MockRecord
         }
         return send(200, { access_token: "meta-short-token", token_type: "bearer", expires_in: 3600 });
       }
-      if (req.method === "GET" && url.pathname === "/v21.0/me/accounts") {
+      if (req.method === "GET" && url.pathname === "/v27.0/me/accounts") {
         return send(200, {
           data: [
             {
@@ -290,7 +290,7 @@ run("Social channels OAuth (live server)", () => {
     expect(serialized).not.toContain(META_APP_SECRET);
 
     // Subscriptions were registered against the provider app automatically.
-    const subs = mock.records.filter((r) => r.path === `/v21.0/${PAGE_ID}/subscribed_apps`);
+    const subs = mock.records.filter((r) => r.path === `/v27.0/${PAGE_ID}/subscribed_apps`);
     expect(subs.length).toBeGreaterThanOrEqual(2);
     expect(subs[0].body).toContain("messages");
     expect(subs.some((r) => r.body.includes("comments"))).toBe(true);
