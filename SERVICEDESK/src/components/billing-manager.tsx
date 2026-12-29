@@ -2,23 +2,23 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  AlertTriangle,
+  Warning,
   ArrowDownRight,
   ArrowUpRight,
-  CalendarClock,
+  Calendar,
   Check,
-  CheckCircle2,
+  CheckCircle,
   Clock,
   CreditCard,
-  Download,
-  Loader2,
+  DownloadSimple,
+  CircleNotch,
   Plus,
-  RefreshCcw,
+  ArrowCounterClockwise,
   ShieldCheck,
-  Trash2,
+  Trash,
   Users,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import { PageHeader } from "@/components/page-header";
 import {
   Card,
@@ -511,7 +511,7 @@ export function BillingManager({
             size="sm"
             onClick={() => refresh().catch((e) => setError(e.message))}
           >
-            <RefreshCcw className="h-3.5 w-3.5" /> Refresh
+            <ArrowCounterClockwise className="h-3.5 w-3.5" /> Refresh
           </Button>
         }
       />
@@ -521,7 +521,7 @@ export function BillingManager({
           role="alert"
           className="flex items-start gap-2.5 rounded-xl border border-status-breached/25 bg-status-breached-soft px-4 py-3 text-sm text-status-breached"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <Warning className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="flex-1">{error}</span>
           <button
             type="button"
@@ -538,7 +538,7 @@ export function BillingManager({
           role="status"
           className="flex items-start gap-2.5 rounded-xl border border-status-resolved/25 bg-status-resolved-soft px-4 py-3 text-sm text-status-resolved"
         >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+          <CheckCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="flex-1">{notice}</span>
           <button
             type="button"
@@ -559,7 +559,7 @@ export function BillingManager({
         >
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-status-pending" />
+              <Warning className="mt-0.5 h-5 w-5 shrink-0 text-status-pending" />
               <div>
                 <p className="text-sm font-semibold text-status-pending">
                   Payment failed - your subscription is past due
@@ -594,9 +594,9 @@ export function BillingManager({
                 onClick={() => subscriptionAction("retry_payment")}
               >
                 {busy === "retry_payment" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <RefreshCcw className="h-3.5 w-3.5" />
+                  <ArrowCounterClockwise className="h-3.5 w-3.5" />
                 )}
                 Retry payment now
               </Button>
@@ -630,7 +630,7 @@ export function BillingManager({
       )}
       {sub?.status === "cancelled" && (
         <div className="flex items-start gap-2.5 rounded-xl border border-status-breached/25 bg-status-breached-soft px-4 py-3 text-sm text-status-breached">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <Warning className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             This subscription is cancelled. Choose a plan below to reactivate
             your workspace.
@@ -687,9 +687,9 @@ export function BillingManager({
                     onClick={() => subscriptionAction("resume")}
                   >
                     {busy === "resume" ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <RefreshCcw className="h-3.5 w-3.5" />
+                      <ArrowCounterClockwise className="h-3.5 w-3.5" />
                     )}
                     Resume subscription
                   </Button>
@@ -710,7 +710,7 @@ export function BillingManager({
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
                 <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <CalendarClock className="h-3.5 w-3.5" />
+                  <Calendar className="h-3.5 w-3.5" />
                   {sub?.cancelAtPeriodEnd ? "Access ends" : "Next renewal"}
                 </p>
                 <p className="mt-1.5 text-sm font-semibold">
@@ -859,9 +859,9 @@ export function BillingManager({
                     className="rounded-md p-1.5 text-muted-foreground transition hover:bg-status-breached-soft hover:text-status-breached disabled:opacity-50"
                   >
                     {busy === `remove-card-${m.id}` ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash className="h-3.5 w-3.5" />
                     )}
                   </button>
                 )}
@@ -893,7 +893,7 @@ export function BillingManager({
                     disabled={busy !== null}
                   >
                     {busy === "add-card" && (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                     )}
                     Save card
                   </Button>
@@ -956,7 +956,7 @@ export function BillingManager({
                 onClick={confirmCheckout}
               >
                 {busy === "confirm-checkout" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <CircleNotch className="h-4 w-4 animate-spin" />
                 ) : (
                   <Check className="h-4 w-4" />
                 )}
@@ -1046,7 +1046,7 @@ export function BillingManager({
                 onClick={submitCheckout}
               >
                 {busy === "create-checkout" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <CircleNotch className="h-4 w-4 animate-spin" />
                 ) : (
                   <CreditCard className="h-4 w-4" />
                 )}
@@ -1061,7 +1061,7 @@ export function BillingManager({
       <div>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold tracking-tight">Plans</h2>
+            <h2 className="font-display text-[1.5rem] font-normal tracking-[-0.01em]">Plans</h2>
             <p className="text-xs text-muted-foreground">
               Upgrade immediately with prorated billing; downgrades take effect
               at the end of the current period.
@@ -1124,12 +1124,12 @@ export function BillingManager({
                   </span>
                 )}
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-lg">{plan.name}</CardTitle>
+                  <CardTitle className="text-[1.15rem]">{plan.name}</CardTitle>
                   <CardDescription className="min-h-[32px] text-xs">
                     {plan.tagline}
                   </CardDescription>
                   <div className="pt-2">
-                    <span className="text-2xl font-semibold tracking-tight tabular-nums">
+                    <span className="font-display text-[2rem] font-normal leading-none tracking-[-0.02em] tabular-nums">
                       {formatNaira(price)}
                     </span>
                     <span className="ml-1 text-xs text-muted-foreground">
@@ -1178,7 +1178,7 @@ export function BillingManager({
                         onClick={() => changePlan(key, cycle)}
                       >
                         {busy === "change-plan" ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                         ) : upgrade ? (
                           <ArrowUpRight className="h-3.5 w-3.5" />
                         ) : (
@@ -1204,7 +1204,7 @@ export function BillingManager({
                         onClick={() => changePlan(key, cycle)}
                       >
                         {busy === "change-plan" ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                         ) : (
                           <ArrowUpRight className="h-3.5 w-3.5" />
                         )}
@@ -1218,7 +1218,7 @@ export function BillingManager({
                         onClick={() => changePlan(key, cycle)}
                       >
                         {busy === "change-plan" ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                         ) : (
                           <ArrowDownRight className="h-3.5 w-3.5" />
                         )}
@@ -1334,7 +1334,7 @@ function InvoiceRow({
               disabled={busy}
             >
               {busy ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
+                <CircleNotch className="h-3 w-3 animate-spin" />
               ) : expanded ? (
                 "Hide"
               ) : (
@@ -1347,7 +1347,7 @@ function InvoiceRow({
               rel="noreferrer"
               className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
             >
-              <Download className="h-3 w-3" /> PDF/HTML
+              <DownloadSimple className="h-3 w-3" /> PDF/HTML
             </a>
           </div>
         </td>

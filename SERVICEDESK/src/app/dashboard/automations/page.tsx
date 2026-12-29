@@ -1,6 +1,7 @@
 import { requirePermission } from "@/lib/authz/actor";
 import { listResources } from "@/lib/services/resources";
 import { listAgentOptions } from "@/lib/services/tickets";
+import { listDepartments } from "@/lib/services/rbac";
 import { AutomationsManager } from "@/components/automations-manager";
 
 export const dynamic = "force-dynamic";
@@ -9,10 +10,11 @@ export default async function AutomationsPage() {
   const actor = await requirePermission("automation.view");
   const tenantId = actor.tenantId;
 
-  const [ruleRows, agentRows, teamRows] = await Promise.all([
+  const [ruleRows, agentRows, teamRows, departmentRows] = await Promise.all([
     listResources("automation-rules", actor),
     listAgentOptions(tenantId),
     listResources("teams", actor),
+    listDepartments(tenantId).catch(() => []),
   ]);
 
   return (
@@ -33,6 +35,10 @@ export default async function AutomationsPage() {
         id: t.id,
         name: t.name,
         departmentId: t.departmentId ?? null,
+      }))}
+      departments={departmentRows.map((d: any) => ({
+        id: d.department?.id ?? d.id,
+        name: d.department?.name ?? d.name,
       }))}
     />
   );

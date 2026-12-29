@@ -8,12 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthLayout } from "@/components/auth-layout";
 import {
-  Loader2,
+  CircleNotch,
   ArrowLeft,
-  CheckCircle2,
-  Lock,
-  AlertCircle,
-} from "lucide-react";
+  CheckCircle,
+  WarningCircle,
+} from "@phosphor-icons/react/ssr";
 
 function ResetForm() {
   const router = useRouter();
@@ -55,15 +54,17 @@ function ResetForm() {
 
   if (done) {
     return (
-      <div className="space-y-4 rounded-2xl border border-border/70 bg-card p-6 text-center">
-        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-success">
-          <CheckCircle2 className="h-6 w-6" />
+      <div className="flex flex-col items-center gap-3 border-y border-divider py-8 text-center">
+        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-brass/45 text-brass-text">
+          <CheckCircle className="h-5 w-5" weight="light" />
         </span>
-        <p className="font-semibold">Password updated!</p>
+        <h2 className="font-display text-[1.75rem] font-normal leading-tight tracking-[-0.01em]">
+          Password updated.
+        </h2>
         <p className="text-sm text-muted-foreground">
           Redirecting you to sign in…
         </p>
-        <Button asChild variant="brand" className="h-11 w-full">
+        <Button asChild variant="brand" className="mt-2 h-11 w-full rounded-lg">
           <Link href="/login">Sign in now</Link>
         </Button>
       </div>
@@ -72,11 +73,11 @@ function ResetForm() {
 
   if (!token) {
     return (
-      <div className="space-y-4 rounded-2xl border border-border/70 bg-card p-6 text-center">
-        <p className="text-sm text-muted-foreground">
+      <div className="space-y-4 border-y border-divider py-6 text-center">
+        <p className="text-sm leading-relaxed text-muted-foreground">
           This reset link is missing its token. Request a new link to continue.
         </p>
-        <Button asChild variant="outline" className="h-11 w-full">
+        <Button asChild variant="outline" className="h-11 w-full rounded-lg">
           <Link href="/forgot-password">Request a new link</Link>
         </Button>
       </div>
@@ -84,9 +85,14 @@ function ResetForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="space-y-1.5">
-        <Label htmlFor="rp-pass">New password</Label>
+    <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+      <div className="space-y-2">
+        <Label
+          htmlFor="rp-pass"
+          className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+        >
+          New password
+        </Label>
         <Input
           id="rp-pass"
           type="password"
@@ -97,11 +103,16 @@ function ResetForm() {
           required
           autoFocus
           autoComplete="new-password"
-          className="h-11"
+          className="h-11 rounded-lg border-border/80 bg-card px-4 text-[15px] shadow-none focus-visible:border-primary/60 focus-visible:ring-1 focus-visible:ring-primary/25"
         />
       </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="rp-confirm">Confirm new password</Label>
+      <div className="space-y-2">
+        <Label
+          htmlFor="rp-confirm"
+          className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+        >
+          Confirm new password
+        </Label>
         <Input
           id="rp-confirm"
           type="password"
@@ -111,24 +122,24 @@ function ResetForm() {
           minLength={8}
           required
           autoComplete="new-password"
-          className="h-11"
+          className="h-11 rounded-lg border-border/80 bg-card px-4 text-[15px] shadow-none focus-visible:border-primary/60 focus-visible:ring-1 focus-visible:ring-primary/25"
         />
       </div>
       {error && (
         <p
           role="alert"
-          className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+          className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/[0.06] px-3.5 py-2.5 text-sm text-destructive"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+          <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </p>
       )}
       <Button
         type="submit"
         variant="brand"
-        className="h-11 w-full"
+        className="h-11 w-full rounded-lg"
         disabled={loading}
       >
-        {loading && <Loader2 className="h-4 w-4 animate-spin" />} Reset password
+        {loading && <CircleNotch className="h-4 w-4 animate-spin" />} Reset password
       </Button>
     </form>
   );
@@ -137,18 +148,17 @@ function ResetForm() {
 export default function ResetPasswordPage() {
   return (
     <AuthLayout>
-      <div className="mb-7 flex items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-inset ring-primary/20">
-          <Lock className="h-5 w-5" />
-        </span>
-        <div>
-          <h2 className="text-[26px] font-bold tracking-tight">
-            Choose a new password
-          </h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Make it at least 8 characters long.
-          </p>
-        </div>
+      <div>
+        <p className="flex items-center gap-3 text-[10.5px] font-medium uppercase tracking-[0.28em] text-muted-foreground">
+          <span className="h-px w-6 bg-brass/70" aria-hidden="true" />
+          Set a new password
+        </p>
+        <h2 className="mt-5 font-display text-[2.25rem] font-normal leading-[1.1] tracking-[-0.01em]">
+          Choose a new password.
+        </h2>
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+          Make it at least 8 characters long.
+        </p>
       </div>
       <Suspense
         fallback={

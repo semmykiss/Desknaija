@@ -8,7 +8,13 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Search, MessageSquare, Ticket, Zap, Circle } from "lucide-react";
+import {
+  MagnifyingGlass,
+  Chat as MessageSquare,
+  Ticket,
+  Lightning,
+  Circle,
+} from "@phosphor-icons/react/ssr";
 import { AvailabilityMenu } from "@/components/availability-menu";
 import { TYPING_INDICATOR_MS } from "@/lib/chat-stream";
 
@@ -53,6 +59,7 @@ const STATUS_TABS: StatusTab[] = [
   { key: "closed", label: "Closed", variant: "outline" },
   { key: "all", label: "All", variant: "ghost" },
   { key: "missed", label: "Missed", variant: "destructive" },
+  { key: "mine", label: "My assigned chats", variant: "primary" },
   { key: "active", label: "Active Chats", variant: "primary" },
   { key: "active-calls", label: "Active Calls", variant: "destructive" },
 ];
@@ -63,7 +70,10 @@ export function ChatInbox() {
   const searchParams = useSearchParams();
   const filter = searchParams.get("filter") ?? "";
   const filterKey =
-    filter === "missed" || filter === "active" || filter === "active-calls"
+    filter === "missed" ||
+    filter === "active" ||
+    filter === "active-calls" ||
+    filter === "mine"
       ? filter
       : "";
   const status = searchParams.get("status") ?? "open";
@@ -311,11 +321,11 @@ export function ChatInbox() {
               asChild
             >
               <Link href="/dashboard/chat/triggers" aria-label="Manage chat triggers">
-                <Zap className="h-3.5 w-3.5" /> Triggers
+                <Lightning className="h-3.5 w-3.5" /> Triggers
               </Link>
             </Button>
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <MagnifyingGlass className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <input
                 type="text"
                 value={searchInput}
@@ -331,7 +341,7 @@ export function ChatInbox() {
                 }}
                 placeholder="Search visitors…"
                 aria-label="Search conversations"
-                className="h-9 w-56 rounded-lg border border-input bg-secondary/50 pl-9 pr-3 text-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                className="h-9 w-56 rounded-lg border border-border bg-card/70 pl-9 pr-3 text-sm placeholder:text-muted-foreground shadow-none focus:border-primary/60 focus:outline-none focus:ring-1 focus:ring-primary/25"
               />
             </div>
           </div>
@@ -341,24 +351,26 @@ export function ChatInbox() {
       {/* Status tabs */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {STATUS_TABS.map((tab) => {
-          const active =
-            tab.key === "missed"
-              ? filterKey === "missed"
-              : tab.key === "active"
-                ? filterKey === "active"
-                : tab.key === "active-calls"
-                  ? filterKey === "active-calls"
-                  : !filterKey && status === tab.key;
+          const isViewFilter =
+            tab.key === "missed" ||
+            tab.key === "active" ||
+            tab.key === "active-calls" ||
+            tab.key === "mine";
+          const active = isViewFilter
+            ? filterKey === tab.key
+            : !filterKey && status === tab.key;
           const href =
             tab.key === "missed"
               ? `/dashboard/chat?filter=missed${search ? `&search=${encodeURIComponent(search)}` : ""}`
-              : tab.key === "active"
-                ? `/dashboard/chat?filter=active${search ? `&search=${encodeURIComponent(search)}` : ""}`
-                : tab.key === "active-calls"
-                  ? `/dashboard/chat?filter=active-calls${search ? `&search=${encodeURIComponent(search)}` : ""}`
-                  : tab.key === "open"
-                    ? `/dashboard/chat${search ? `?search=${encodeURIComponent(search)}` : ""}`
-                    : `/dashboard/chat?status=${tab.key}${search ? `&search=${encodeURIComponent(search)}` : ""}`;
+              : tab.key === "mine"
+                ? `/dashboard/chat?filter=mine${search ? `&search=${encodeURIComponent(search)}` : ""}`
+                : tab.key === "active"
+                  ? `/dashboard/chat?filter=active${search ? `&search=${encodeURIComponent(search)}` : ""}`
+                  : tab.key === "active-calls"
+                    ? `/dashboard/chat?filter=active-calls${search ? `&search=${encodeURIComponent(search)}` : ""}`
+                    : tab.key === "open"
+                      ? `/dashboard/chat${search ? `?search=${encodeURIComponent(search)}` : ""}`
+                      : `/dashboard/chat?status=${tab.key}${search ? `&search=${encodeURIComponent(search)}` : ""}`;
           return (
             <Link
               key={tab.key}
@@ -383,8 +395,8 @@ export function ChatInbox() {
       <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
         {/* Left: conversation list */}
         <Card className="overflow-hidden flex flex-col h-[clamp(24rem,calc(100dvh_-_13rem),64rem)]">
-          <div className="flex items-center justify-between border-b border-border bg-secondary/40 px-4 py-3">
-            <h3 className="flex items-center gap-2 text-sm font-semibold">
+          <div className="flex items-center justify-between border-b border-divider bg-muted/35 px-4 py-3">
+            <h3 className="flex items-center gap-2 font-display text-[1.05rem] font-normal tracking-[-0.01em]">
               Conversations
               <span
                 title={
@@ -434,10 +446,10 @@ export function ChatInbox() {
               </div>
             ) : conversations.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-secondary">
-                  <MessageSquare className="h-6 w-6 text-muted-foreground/60" />
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground">
+                  <MessageSquare className="h-5 w-5" weight="light" />
                 </div>
-                <p className="mt-3 text-sm font-medium">No conversations</p>
+                <p className="mt-3 font-display text-[1.1rem]">No conversations</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   All caught up - no chats here.
                 </p>
@@ -535,10 +547,10 @@ export function ChatInbox() {
         {/* Right: empty state - detail page lives at /dashboard/chat/[id] */}
         <Card className="hidden h-[clamp(24rem,calc(100dvh_-_13rem),64rem)] items-center justify-center lg:flex">
           <div className="text-center">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-secondary">
-              <MessageSquare className="h-8 w-8 text-muted-foreground/50" />
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-xl border border-brass/30 bg-card text-brass-text">
+              <MessageSquare className="h-7 w-7" weight="light" />
             </div>
-            <p className="mt-4 text-sm font-medium">Select a conversation</p>
+            <p className="mt-4 font-display text-[1.2rem] tracking-[-0.01em]">Select a conversation</p>
             <p className="mt-1 max-w-xs text-xs text-muted-foreground">
               Pick a chat from the list to start messaging the visitor.
             </p>

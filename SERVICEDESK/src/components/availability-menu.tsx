@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { ChevronDown, Loader2 } from "lucide-react";
+import {
+  CaretDown,
+  CircleNotch,
+} from "@phosphor-icons/react/ssr";
 import {
   AGENT_AVAILABILITY,
   type AgentAvailability,
@@ -109,7 +112,7 @@ export function AvailabilityMenu({
         title="Your live chat availability"
       >
         {busy ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+          <CircleNotch className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
         ) : (
           <span
             className={cn(
@@ -119,7 +122,7 @@ export function AvailabilityMenu({
           />
         )}
         <span>{meta.label}</span>
-        <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+        <CaretDown className="h-3.5 w-3.5 text-muted-foreground" />
       </button>
 
       {open && (
@@ -153,8 +156,8 @@ export function AvailabilityMenu({
                 </span>
                 <span className="block text-[10px] text-muted-foreground">
                   {AGENT_AVAILABILITY[key].online
-                    ? "New chats allowed"
-                    : "Widget shows offline messaging"}
+                    ? "New chats & incoming calls"
+                    : "No new chats or call rings"}
                 </span>
               </span>
               {availability === key && (

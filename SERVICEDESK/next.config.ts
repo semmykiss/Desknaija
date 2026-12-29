@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
   // Tree-shake large icon/date barrels so pages only ship what they import.
   experimental: {
     externalDir: true,
-    optimizePackageImports: ["lucide-react", "date-fns"],
+    optimizePackageImports: ["@phosphor-icons/react/ssr", "date-fns"],
   },
   webpack(config) {
     config.resolve.alias = {

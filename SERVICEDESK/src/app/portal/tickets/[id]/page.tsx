@@ -3,15 +3,15 @@ import { notFound } from "next/navigation";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import {
   ArrowLeft,
-  CheckCircle2,
+  CheckCircle,
   Clock,
   FileText,
-  LifeBuoy,
+  Lifebuoy,
   Lock,
-  MessageSquare,
+  Chat,
   ShieldCheck,
   Star,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import { db } from "@/lib/db";
 import {
   customFields,
@@ -22,7 +22,7 @@ import {
 } from "@/lib/db/schema";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { PortalShell } from "@/components/portal-shell";
+import { PortalHero, PortalShell } from "@/components/portal-shell";
 import { PortalReplyForm } from "@/components/portal-reply-form";
 import {
   PortalAttachmentList,
@@ -306,6 +306,64 @@ export default async function PortalTicketPage({
       branding={branding}
       narrow
       terminology={terminology}
+      hero={
+        <PortalHero
+          compact
+          narrow
+          eyebrow={
+            <>
+              {ticketNumber(ticket.number)} · {statusLabel}
+            </>
+          }
+          title={ticket.subject}
+          meta={
+            <>
+              <span className="inline-flex items-center gap-1.5">
+                <Lock
+                  className="h-3.5 w-3.5"
+                  style={{ color: "#A9C3D6" }}
+                />{" "}
+                Private request link
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Clock
+                  className="h-3.5 w-3.5"
+                  style={{ color: "#A9C3D6" }}
+                />{" "}
+                Opened {formatDateTime(ticket.createdAt)}
+              </span>
+              <span>Updated {formatRelative(ticket.updatedAt)}</span>
+              {ticket.resolvedAt && (
+                <span>Resolved {formatDateTime(ticket.resolvedAt)}</span>
+              )}
+            </>
+          }
+          actions={
+            <>
+              {!closed && (
+                <Button
+                  asChild
+                  className="h-11 rounded-full px-6 text-sm font-semibold shadow-lg shadow-black/25 hover:brightness-105"
+                  style={{ backgroundColor: "#315D79", color: "#FFFFFF" }}
+                >
+                  <a href="#reply">
+                    <Chat className="h-4 w-4" /> Add a reply
+                  </a>
+                </Button>
+              )}
+              <Link
+                href={portalHref("/portal", tenantSlug)}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/15 px-6 text-sm font-medium text-[#E9EDF1] transition-colors hover:border-white/30 hover:bg-white/[0.05]"
+              >
+                <ArrowLeft className="h-4 w-4" />{" "}
+                {terminology.ticketSingular === "Ticket"
+                  ? "Help centre"
+                  : `${terminology.ticketSingular} help`}
+              </Link>
+            </>
+          }
+        />
+      }
     >
       <RememberRecentTicket
         tenantSlug={tenantSlug}
@@ -317,22 +375,12 @@ export default async function PortalTicketPage({
         }}
       />
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <Button asChild variant="ghost" size="sm" className="-ml-2 rounded-lg">
-          <Link href={portalHref("/portal", tenantSlug)}>
-            <ArrowLeft className="h-3.5 w-3.5" />{" "}
-            {terminology.ticketSingular === "Ticket"
-              ? "Help centre"
-              : `${terminology.ticketSingular} help`}
-          </Link>
-        </Button>
-        <span className="inline-flex items-center gap-1.5 rounded border border-border/70 bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
-          <Lock className="h-3 w-3 text-primary" /> Private request link
-        </span>
-      </div>
-
       {/* Ticket summary */}
-      <Card className="overflow-hidden">
+      <Card className="relative overflow-hidden rounded-2xl border-border/70 shadow-sm">
+        <div
+          className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-primary/45 to-transparent"
+          aria-hidden="true"
+        />
         <CardContent className="p-6 sm:p-7">
           <div className="flex flex-wrap items-center gap-2">
             <span
@@ -365,24 +413,6 @@ export default async function PortalTicketPage({
             </span>
           </div>
 
-          <h1 className="mt-4 text-2xl font-bold leading-tight tracking-tight sm:text-[1.7rem]">
-            {ticket.subject}
-          </h1>
-          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <Clock className="h-3 w-3" /> Opened{" "}
-              {formatDateTime(ticket.createdAt)}
-            </span>
-            <span aria-hidden>·</span>
-            <span>Updated {formatRelative(ticket.updatedAt)}</span>
-            {ticket.resolvedAt && (
-              <>
-                <span aria-hidden>·</span>
-                <span>Resolved {formatDateTime(ticket.resolvedAt)}</span>
-              </>
-            )}
-          </p>
-
           {(service || customFieldRows.length > 0) && (
             <div className="mt-5 grid gap-4 rounded-xl border border-border/70 bg-muted/25 p-4 sm:grid-cols-2">
               {service && (
@@ -392,7 +422,7 @@ export default async function PortalTicketPage({
                   </p>
                   <p className="mt-1.5 flex items-start gap-2 text-sm font-medium">
                     <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary ring-1 ring-inset ring-primary/20">
-                      <LifeBuoy className="h-3 w-3" />
+                      <Lifebuoy className="h-3 w-3" />
                     </span>
                     <span>
                       {service.name}
@@ -420,7 +450,7 @@ export default async function PortalTicketPage({
 
           {closed && (
             <div className="mt-5 flex flex-wrap items-center gap-2.5 rounded-xl border border-success/25 bg-success/10 px-3.5 py-2.5 text-sm text-success">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <CheckCircle className="h-4 w-4 shrink-0" />
               <span>
                 This request has been marked as resolved. If it isn&apos;t
                 sorted, reply below and we&apos;ll reopen it.
@@ -438,7 +468,7 @@ export default async function PortalTicketPage({
 
       {/* CSAT prompt */}
       {canRate && (
-        <Card className="mt-5 border-warning/30 bg-warning/[0.06]">
+        <Card className="mt-5 rounded-2xl border-warning/30 bg-warning/[0.06]">
           <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
             <div className="flex items-start gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning ring-1 ring-inset ring-warning/25">
@@ -466,7 +496,7 @@ export default async function PortalTicketPage({
       )}
 
       {ticket.satisfactionScore != null && (
-        <Card className="mt-5 border-border/70">
+        <Card className="mt-5 rounded-2xl border-border/70">
           <CardContent className="flex flex-wrap items-center gap-3 p-5">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-warning/10 text-warning ring-1 ring-inset ring-warning/25">
               <Star className="h-4 w-4 fill-warning" />
@@ -507,7 +537,7 @@ export default async function PortalTicketPage({
 
       {/* Shared files uploaded directly to the ticket */}
       {ticketUploads.length > 0 && (
-        <Card className="mt-5">
+        <Card className="mt-5 rounded-2xl border-border/70">
           <CardContent className="p-5">
             <p className="mb-3 flex items-center gap-2 text-sm font-semibold tracking-tight">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-inset ring-primary/20">
@@ -526,8 +556,8 @@ export default async function PortalTicketPage({
 
       {/* Conversation */}
       <section aria-label="Conversation" className="mt-8">
-        <div className="mb-4 flex items-center gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        <div className="mb-4 flex items-center gap-3">
+          <h2 className="text-[10.5px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
             Conversation
           </h2>
           {items.length > 0 && (
@@ -538,10 +568,10 @@ export default async function PortalTicketPage({
           <span className="h-px flex-1 bg-border/70" aria-hidden />
         </div>
         {items.length === 0 ? (
-          <Card>
+          <Card className="rounded-2xl border-border/70">
             <CardContent className="flex flex-col items-center p-8 text-center">
               <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-inset ring-primary/20">
-                <MessageSquare className="h-4.5 w-4.5" />
+                <Chat className="h-4.5 w-4.5" />
               </span>
               <p className="mt-3 text-sm text-muted-foreground">
                 No messages yet. Add a reply below and our team will follow up.
@@ -559,7 +589,7 @@ export default async function PortalTicketPage({
                       ? FileText
                       : item.title === "reopened"
                         ? Clock
-                        : MessageSquare;
+                        : Chat;
                 return (
                   <div
                     key={`event-${item.id}`}
@@ -652,12 +682,12 @@ export default async function PortalTicketPage({
       </section>
 
       {/* Reply */}
-      <Card id="reply" className="mt-6 scroll-mt-24">
+      <Card id="reply" className="mt-6 scroll-mt-24 rounded-2xl border-border/70 shadow-sm">
         <CardContent className="p-5 sm:p-6">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-sm font-semibold tracking-tight">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <MessageSquare className="h-3.5 w-3.5" />
+                <Chat className="h-3.5 w-3.5" />
               </span>
               Add a reply
             </p>

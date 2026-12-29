@@ -15,7 +15,13 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
-import { Check, ClipboardCheck, Loader2, Plus, X } from "lucide-react";
+import {
+  Check,
+  Clipboard,
+  CircleNotch,
+  Plus,
+  X,
+} from "@phosphor-icons/react/ssr";
 import type { ApprovalRow } from "@/components/approvals-manager";
 
 const STATUS_STYLE: Record<string, string> = {
@@ -128,7 +134,7 @@ export function TicketApprovals({
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <ClipboardCheck className="h-4 w-4" /> Approvals
+          <Clipboard className="h-4 w-4" /> Approvals
           {pending.length > 0 && (
             <Badge className="bg-warning/15 text-warning">
               {pending.length} pending
@@ -223,9 +229,9 @@ export function TicketApprovals({
                 disabled={busy === "create"}
               >
                 {busy === "create" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <ClipboardCheck className="h-3.5 w-3.5" />
+                  <Clipboard className="h-3.5 w-3.5" />
                 )}
                 Raise request
               </Button>
@@ -329,7 +335,7 @@ export function TicketApprovals({
                           onClick={() => decide(a.id)}
                         >
                           {busy === `decide-${a.id}` ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                           ) : (
                             <Check className="h-3.5 w-3.5" />
                           )}

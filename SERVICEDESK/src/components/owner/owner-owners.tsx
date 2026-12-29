@@ -3,15 +3,15 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  CheckCircle2,
-  Loader2,
-  Mail,
+  CheckCircle,
+  CircleNotch,
+  Envelope,
   Plus,
   ShieldCheck,
   UserPlus,
-  UserX,
+  UserMinus,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import type { PlatformOwnerView } from "@/lib/services/platform";
 import { cn } from "@/lib/utils";
 import {
@@ -134,15 +134,15 @@ export function OwnerOwners({
       />
 
       {success && (
-        <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-status-resolved/25 bg-status-resolved-soft px-4 py-3 text-sm text-status-resolved">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+        <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-status-resolved/25 bg-status-resolved-soft px-4 py-3 text-sm text-status-resolved">
+          <CheckCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{success}</span>
         </div>
       )}
       {error && (
         <div
           role="alert"
-          className="mb-5 rounded-2xl border border-status-breached/25 bg-status-breached-soft px-4 py-3 text-sm text-status-breached"
+          className="mb-5 rounded-xl border border-status-breached/25 bg-status-breached-soft px-4 py-3 text-sm text-status-breached"
         >
           {error}
         </div>
@@ -150,27 +150,29 @@ export function OwnerOwners({
 
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
         <OwnerCard className="p-5">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             Total owners
           </p>
-          <p className="mt-2 text-2xl font-semibold text-foreground tabular-nums">
+          <p className="mt-2.5 font-display text-[2rem] font-normal leading-none tracking-[-0.02em] text-foreground tabular-nums">
             {owners.length}
           </p>
         </OwnerCard>
         <OwnerCard className="p-5">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             Active
           </p>
-          <p className="mt-2 flex items-center gap-2 text-2xl font-semibold text-status-resolved tabular-nums">
+          <p className="mt-2.5 flex items-center gap-2 font-display text-[2rem] font-normal leading-none tracking-[-0.02em] text-status-resolved tabular-nums">
             <span className="h-2 w-2 rounded-full bg-status-resolved" />
             {activeCount}
           </p>
         </OwnerCard>
         <OwnerCard className="p-5">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             Session lifetime
           </p>
-          <p className="mt-2 text-2xl font-semibold text-foreground">12h</p>
+          <p className="mt-2.5 font-display text-[2rem] font-normal leading-none tracking-[-0.02em] text-foreground">
+            12h
+          </p>
           <p className="mt-1 text-[11px] text-muted-foreground">
             HMAC-signed, HttpOnly cookie
           </p>
@@ -219,7 +221,7 @@ export function OwnerOwners({
                   </div>
                 </div>
                 <p className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">
-                  <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
+                  <Envelope className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
                   {o.email}
                 </p>
                 <div>
@@ -263,9 +265,9 @@ export function OwnerOwners({
                     )}
                   >
                     {busyId === o.id ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                     ) : o.isActive ? (
-                      <UserX className="h-3.5 w-3.5" />
+                      <UserMinus className="h-3.5 w-3.5" />
                     ) : (
                       <ShieldCheck className="h-3.5 w-3.5" />
                     )}
@@ -295,7 +297,7 @@ export function OwnerOwners({
                 <div>
                   <h2
                     id="new-owner-title"
-                    className="text-lg font-semibold tracking-tight text-foreground"
+                    className="font-display text-[1.35rem] font-normal tracking-[-0.01em] text-foreground"
                   >
                     Add a platform owner
                   </h2>
@@ -389,7 +391,7 @@ export function OwnerOwners({
                   className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-strong disabled:opacity-60"
                 >
                   {submitting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   ) : (
                     <UserPlus className="h-4 w-4" />
                   )}

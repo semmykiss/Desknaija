@@ -9,7 +9,9 @@ import {
   WebFormsManager,
   type WebFormRecord,
 } from "@/components/web-forms-manager";
-import { FileText } from "lucide-react";
+import {
+  FileText,
+} from "@phosphor-icons/react/ssr";
 
 export const dynamic = "force-dynamic";
 

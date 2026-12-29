@@ -6,7 +6,9 @@ import {
   ChatFlowsManager,
   type ChatFlowRecord,
 } from "@/components/chat-flows-manager";
-import { GitBranch } from "lucide-react";
+import {
+  GitBranch,
+} from "@phosphor-icons/react/ssr";
 
 export const dynamic = "force-dynamic";
 

@@ -1,14 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Check } from "lucide-react";
+import {
+  Copy,
+  Check,
+} from "@phosphor-icons/react/ssr";
 
 const SNIPPET = `<script
- src="http://localhost:3000/widget.js?v=11"
+ src="http://localhost:3000/widget.js?v=12"
  data-tenant="desknaija-demo"
  data-primary="#4c1d95"
  data-greeting="Hi there! How can we help?"
- data-prechat="true">
+ data-prechat="true"
+ data-stun="stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302,stun:stun2.l.google.com:19302,stun:global.stun.servers.ttls.net:3478,stun:stun.cloudflare.com:3478">
 </script>`;
 
 export function WidgetEmbedSnippet() {

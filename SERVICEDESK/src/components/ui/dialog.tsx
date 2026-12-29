@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import {
+  X,
+} from "@phosphor-icons/react/ssr";
 import { cn } from "@/lib/utils";
 
 const Dialog = DialogPrimitive.Root;
@@ -14,7 +16,7 @@ const DialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
 >(({ className, children, ...props }, ref) => (
   <DialogPrimitive.Portal>
-    <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[hsl(263_69%_14%/0.55)] backdrop-blur-sm animate-fade-in" />
+    <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[hsl(218_55%_5%/0.62)] backdrop-blur-sm animate-fade-in" />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
@@ -65,7 +67,7 @@ const DialogTitle = React.forwardRef<
   <DialogPrimitive.Title
     ref={ref}
     className={cn(
-      "text-lg font-semibold leading-tight tracking-tight",
+      "font-display text-xl font-normal leading-tight tracking-[-0.01em]",
       className,
     )}
     {...props}

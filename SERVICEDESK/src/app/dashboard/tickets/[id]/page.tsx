@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { requirePermission } from "@/lib/authz/actor";
 import { getTicket, listAgentOptions } from "@/lib/services/tickets";
+import { describeWhatsAppWindowForTicket } from "@/lib/channels/whatsapp-outbound";
 import { listResources } from "@/lib/services/resources";
 import { listGroups, listDepartments } from "@/lib/services/rbac";
 import { listActiveCustomFields } from "@/lib/services/ticket-fields";
@@ -27,7 +28,11 @@ import { authorizeTicket } from "@/lib/authz/tickets";
 import { TicketDetail } from "@/components/ticket-detail";
 import { TicketApprovals } from "@/components/ticket-approvals";
 import type { ApprovalRow } from "@/components/approvals-manager";
-import { ArrowLeft } from "lucide-react";
+import {
+  ArrowLeft,
+  ListChecks,
+  Plus,
+} from "@phosphor-icons/react/ssr";
 import { ticketNumber } from "@/lib/utils";
 import { db } from "@/lib/db";
 import { tenants, tickets, services } from "@/lib/db/schema";
@@ -65,6 +70,10 @@ export default async function TicketDetailPage({
     listResources("canned-replies", actor),
   ]);
   if (!data) notFound();
+
+  const whatsappWindow = await describeWhatsAppWindowForTicket(
+    data.ticket,
+  ).catch(() => null);
 
   const fieldsEnabled = isFeatureEnabled("customFields", tenantRow?.settings);
   const attachmentsEnabled = isFeatureEnabled(
@@ -216,7 +225,15 @@ export default async function TicketDetailPage({
       data.ticket,
       data.departmentRestricted === true,
       "ticket.transfer",
-    ) && departments.some((d) => d.id !== data.ticket.departmentId);
+    ) &&
+    (departments.some((d) => d.id !== data.ticket.departmentId) ||
+      (canAccessTicket(
+        actor,
+        data.ticket,
+        data.departmentRestricted === true,
+        "ticket.assign",
+      ) &&
+        agentRows.some((a) => a.id !== data.ticket.assigneeId)));
 
   const canUploadAttachments =
     attachmentsEnabled &&
@@ -236,6 +253,8 @@ export default async function TicketDetailPage({
     data.departmentRestricted === true,
     "ticket.update",
   );
+  const canViewTaskModule = hasPermission(actor, "task.view");
+  const canCreateTaskModule = hasPermission(actor, "task.create");
 
   let taskItems: TaskItem[] = [];
   let timeData: TicketTimeData = {
@@ -277,15 +296,15 @@ export default async function TicketDetailPage({
   }
 
   return (
-    <div className="space-y-4">
-      <nav className="flex items-center justify-between">
+    <div className="space-y-5">
+      <nav className="flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/dashboard/tickets"
-          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+          className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-[12px] font-medium text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Tickets
         </Link>
-        <span className="rounded border border-border/70 bg-card px-3 py-1 text-xs font-medium tabular-nums text-muted-foreground">
+        <span className="rounded-full border border-border/70 bg-card px-3 py-1 text-xs font-medium tabular-nums text-muted-foreground">
           {ticketNumber(data.ticket.number)}
         </span>
       </nav>
@@ -306,6 +325,21 @@ export default async function TicketDetailPage({
         macros={macroRows as any}
         cannedReplies={cannedRows as any}
         liveSla={data.liveSla}
+        whatsappWindow={
+          whatsappWindow
+            ? {
+                open: whatsappWindow.open,
+                remainingMs: whatsappWindow.remainingMs,
+                lastInboundAt: whatsappWindow.lastInboundAt
+                  ? whatsappWindow.lastInboundAt.toISOString()
+                  : null,
+                expiresAt: whatsappWindow.expiresAt
+                  ? whatsappWindow.expiresAt.toISOString()
+                  : null,
+                serverNow: whatsappWindow.serverNow.toISOString(),
+              }
+            : null
+        }
         currentUser={{ id: actor.userId, name: actor.name }}
         canTransfer={canTransfer}
         customFieldDefs={fieldDefs.map((f) => ({
@@ -321,6 +355,7 @@ export default async function TicketDetailPage({
           sizeBytes: a.sizeBytes,
           scanStatus: a.scanStatus,
           uploaderId: a.uploaderId,
+          messageId: a.messageId ?? null,
           createdAt: new Date(a.createdAt).toISOString(),
         }))}
         canUploadAttachments={canUploadAttachments}
@@ -333,6 +368,33 @@ export default async function TicketDetailPage({
         aiEnabled={canUseAiReply}
         canSplit={canSplit}
       />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="eyebrow">Support workflow</span>
+          <span className="h-3.5 w-px bg-border" aria-hidden />
+          <p className="text-xs text-muted-foreground">
+            Tasks and effort on this ticket
+          </p>
+        </div>
+        {canViewTaskModule && (
+          <div className="flex flex-wrap items-center gap-2">
+            {canCreateTaskModule && (
+              <Link
+                href={`/dashboard/tasks?ticket=${data.ticket.id}&new=1`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/5 px-3 py-1.5 text-[12px] font-medium text-primary transition-colors hover:bg-primary/10"
+              >
+                <Plus className="h-3.5 w-3.5" /> New tracked task
+              </Link>
+            )}
+            <Link
+              href={`/dashboard/tasks?ticket=${data.ticket.id}`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-3 py-1.5 text-[12px] font-medium text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
+            >
+              <ListChecks className="h-3.5 w-3.5" /> View in Tasks
+            </Link>
+          </div>
+        )}
+      </div>
       <div className="grid gap-4 xl:grid-cols-2">
         <TicketTasks
           ticketId={data.ticket.id}

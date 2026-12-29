@@ -19,17 +19,17 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
 import {
-  AlertCircle,
+  WarningCircle,
   ArrowUp,
   ArrowDown,
   Check,
-  ExternalLink,
+  ArrowSquareOut,
   FileText,
-  Loader2,
+  CircleNotch,
   Plus,
-  Save,
-  Trash2,
-} from "lucide-react";
+  FloppyDisk,
+  Trash,
+} from "@phosphor-icons/react/ssr";
 
 export type WebFormFieldDraft = {
   key: string;
@@ -455,7 +455,7 @@ function WebFormEditor({
                 asChild
               >
                 <Link href={publicPath} target="_blank" rel="noreferrer">
-                  <ExternalLink className="h-3.5 w-3.5" /> Open public form
+                  <ArrowSquareOut className="h-3.5 w-3.5" /> Open public form
                 </Link>
               </Button>
               {canManage && (
@@ -468,9 +468,9 @@ function WebFormEditor({
                   onClick={() => void remove()}
                 >
                   {busy === "delete" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash className="h-3.5 w-3.5" />
                   )}{" "}
                   Delete
                 </Button>
@@ -490,7 +490,7 @@ function WebFormEditor({
                 : "flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
             }
           >
-            {!flash.ok && <AlertCircle className="h-4 w-4 shrink-0" />}{" "}
+            {!flash.ok && <WarningCircle className="h-4 w-4 shrink-0" />}{" "}
             {flash.message}
           </div>
         )}
@@ -680,7 +680,7 @@ function WebFormEditor({
                       className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
                       aria-label="Remove field"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
@@ -876,9 +876,9 @@ function WebFormEditor({
               disabled={busy === "save" || !draft.name.trim()}
             >
               {busy === "save" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <CircleNotch className="h-4 w-4 animate-spin" />
               ) : (
-                <Save className="h-4 w-4" />
+                <FloppyDisk className="h-4 w-4" />
               )}{" "}
               {form ? "Save form" : "Create form"}
             </Button>

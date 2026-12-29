@@ -17,13 +17,13 @@ import { cn, PRIORITY_LABELS } from "@/lib/utils";
 import { WEEKDAY_LABELS } from "@/lib/settings";
 import {
   Plus,
-  Trash2,
-  Loader2,
-  Save,
+  Trash,
+  CircleNotch,
+  FloppyDisk,
   Timer,
-  CalendarDays,
+  CalendarDots,
   Clock,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import { PageHeader } from "@/components/page-header";
 
 type Policy = {
@@ -221,9 +221,9 @@ function PolicyForm({
         )}
         <Button type="submit" variant="brand" disabled={busy}>
           {busy ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <CircleNotch className="h-4 w-4 animate-spin" />
           ) : (
-            <Save className="h-4 w-4" />
+            <FloppyDisk className="h-4 w-4" />
           )}{" "}
           Save policy
         </Button>
@@ -399,9 +399,9 @@ export function SlaManager({
               className="w-full"
             >
               {busy === "hours" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <CircleNotch className="h-4 w-4 animate-spin" />
               ) : (
-                <Save className="h-4 w-4" />
+                <FloppyDisk className="h-4 w-4" />
               )}{" "}
               {saved === "hours" ? "Saved" : "Save business hours"}
             </Button>
@@ -413,7 +413,7 @@ export function SlaManager({
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <CalendarDays className="h-4 w-4" /> Holidays
+              <CalendarDots className="h-4 w-4" /> Holidays
             </CardTitle>
             <CardDescription>
               Days the SLA clock is paused (Nigerian public holidays by
@@ -443,7 +443,7 @@ export function SlaManager({
                     disabled={busy === "holidays"}
                     className="text-muted-foreground hover:text-destructive"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash className="h-3.5 w-3.5" />
                   </button>
                 </div>
               ))}
@@ -621,7 +621,7 @@ export function SlaManager({
                         disabled={busy === policy.id}
                         className="text-muted-foreground hover:text-destructive"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash className="h-4 w-4" />
                       </Button>
                     </div>
                   </div>

@@ -16,21 +16,21 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import { formatRelative } from "@/lib/utils";
 import {
-  CheckCircle2,
+  CheckCircle,
   Copy,
-  Loader2,
+  CircleNotch,
   PauseCircle,
   Pencil,
   PlayCircle,
   Plus,
-  RefreshCw,
-  RotateCcw,
-  Save,
-  Signal,
-  TriangleAlert,
+  ArrowsClockwise,
+  ArrowUUpLeft,
+  FloppyDisk,
+  CellSignalHigh,
+  Warning,
   X,
-  Zap,
-} from "lucide-react";
+  Lightning,
+} from "@phosphor-icons/react/ssr";
 import type { TrunkRow } from "./types";
 
 type TrunkFormState = {
@@ -284,7 +284,7 @@ export function TrunksPanel({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-start gap-3">
               <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <Signal className="h-4 w-4" />
+                <CellSignalHigh className="h-4 w-4" />
               </span>
               <div>
                 <p className="text-sm font-semibold">
@@ -313,7 +313,7 @@ export function TrunksPanel({
           </div>
           {!encryptionReady && canManage && (
             <div className="mt-3 flex items-start gap-2 rounded-lg border border-warning/25 bg-warning/10 px-3 py-2.5 text-xs text-warning">
-              <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <Warning className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <p>
                 APP_ENCRYPTION_KEY is not configured on the backend. You can
                 save a trunk without a password or bridge token, but credentials
@@ -588,9 +588,9 @@ export function TrunksPanel({
               <div className="flex items-center gap-2">
                 <Button type="submit" variant="brand" disabled={busy === "save"}>
                   {busy === "save" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   ) : (
-                    <Save className="h-4 w-4" />
+                    <FloppyDisk className="h-4 w-4" />
                   )}
                   {editingId ? "Save changes" : "Create SIP trunk"}
                 </Button>
@@ -606,7 +606,7 @@ export function TrunksPanel({
       {trunks.length === 0 ? (
         <Card className="!pt-0">
           <CardContent className="!pt-10 !pb-10 text-center">
-            <Signal className="mx-auto h-6 w-6 text-muted-foreground" />
+            <CellSignalHigh className="mx-auto h-6 w-6 text-muted-foreground" />
             <p className="mt-2 text-sm font-medium">No SIP trunks yet</p>
             <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
               Add the SIP server, username, password and Nigerian DIDs from your
@@ -669,9 +669,9 @@ export function TrunksPanel({
                           disabled={busy === `test-${t.id}`}
                         >
                           {busy === `test-${t.id}` ? (
-                            <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                            <CircleNotch className="mr-1 h-3.5 w-3.5 animate-spin" />
                           ) : (
-                            <Zap className="mr-1 h-3.5 w-3.5" />
+                            <Lightning className="mr-1 h-3.5 w-3.5" />
                           )}
                           Test
                         </Button>
@@ -687,7 +687,7 @@ export function TrunksPanel({
                           }
                         >
                           {busy === `toggle-${t.id}` ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
+                            <CircleNotch className="h-4 w-4 animate-spin" />
                           ) : t.status === "active" ? (
                             <PauseCircle className="h-4 w-4" />
                           ) : (
@@ -766,9 +766,9 @@ export function TrunksPanel({
                             disabled={busy === `rotate-${t.id}`}
                           >
                             {busy === `rotate-${t.id}` ? (
-                              <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                              <CircleNotch className="mr-1 h-3.5 w-3.5 animate-spin" />
                             ) : (
-                              <RotateCcw className="mr-1 h-3.5 w-3.5" />
+                              <ArrowUUpLeft className="mr-1 h-3.5 w-3.5" />
                             )}
                             Rotate secret
                           </Button>

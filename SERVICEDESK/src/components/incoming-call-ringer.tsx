@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Phone, PhoneIncoming, PhoneOff } from "lucide-react";
+import {
+  Phone,
+  PhoneIncoming,
+  PhoneSlash,
+} from "@phosphor-icons/react/ssr";
 import { Button } from "@/components/ui/button";
 import { startRingtone } from "@/lib/ringtone";
 
@@ -61,15 +65,26 @@ export function IncomingCallRinger({ userId }: { userId: string }) {
     let es: EventSource | null = null;
     let reconnect: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
+    // Last replayable event id seen on this stream. On reconnect we resume
+    // from it (?after=) so invites missed during a brief disconnect are
+    // replayed by the server instead of being lost forever.
+    let lastId = 0;
 
     const connect = () => {
       if (cancelled) return;
-      es = new EventSource("/api/chat/calls/stream");
+      es = new EventSource(
+        lastId > 0
+          ? `/api/chat/calls/stream?after=${lastId}`
+          : "/api/chat/calls/stream",
+      );
       es.addEventListener("call", (e) => {
         if (cancelled) return;
+        const msg = e as MessageEvent;
+        const eventId = Number(msg.lastEventId);
+        if (Number.isFinite(eventId) && eventId > lastId) lastId = eventId;
         let sig: RingSignal;
         try {
-          sig = JSON.parse((e as MessageEvent).data) as RingSignal;
+          sig = JSON.parse(msg.data) as RingSignal;
         } catch {
           return;
         }
@@ -87,6 +102,8 @@ export function IncomingCallRinger({ userId }: { userId: string }) {
             return;
           const current = incomingRef.current;
           if (current && current.callId === sig.callId) return;
+          // Warm the conversation route so Accept joins the call immediately.
+          router.prefetch(`/dashboard/chat/${sig.conversationId}`);
           setIncoming({
             callId: sig.callId,
             conversationId: sig.conversationId,
@@ -120,7 +137,7 @@ export function IncomingCallRinger({ userId }: { userId: string }) {
       es?.close();
       if (reconnect) clearTimeout(reconnect);
     };
-  }, []);
+  }, [router]);
 
   function accept() {
     const call = incoming;
@@ -186,7 +203,7 @@ export function IncomingCallRinger({ userId }: { userId: string }) {
           className="h-9 flex-1 text-destructive"
           onClick={decline}
         >
-          <PhoneOff className="h-3.5 w-3.5" /> Decline
+          <PhoneSlash className="h-3.5 w-3.5" /> Decline
         </Button>
       </div>
     </div>

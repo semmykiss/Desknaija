@@ -4,99 +4,198 @@
 
 @layer base {
   :root {
-    /* Sovereign Navy - surfaces */
-    --background: 210 20% 97%;
-    --foreground: 220 15% 13%;
-    --card: 0 0% 100%;
-    --card-foreground: 220 15% 13%;
+    /* Platinum + Corporate Blue — exact reference palette */
+    --background: 210 20% 96%; /* #F3F5F7 */
+    --foreground: 210 26% 17%; /* #202B36 */
+    --card: 0 0% 100%; /* #FFFFFF */
+    --card-foreground: 210 26% 17%;
 
-    /* App shell canvas (#F4F6F9) and white surfaces */
-    --bg: 210 20% 97%;
-    --surface: 0 0% 100%;
+    /* App shell canvas and raised surfaces */
+    --bg: 210 20% 96%; /* #F3F5F7 */
+    --surface: 0 0% 100%; /* #FFFFFF */
 
-    /* Sidebar - sovereign navy */
-    --sidebar: 218 65% 15%;
-    --sidebar-active: 218 55% 24%;
-    --sidebar-foreground: 218 30% 90%;
-    --sidebar-muted: 218 22% 65%;
-    --sidebar-label: 218 22% 65%;
-    --sidebar-border: 218 35% 32%;
-    --sidebar-accent: 45 65% 50%;  /* brass */
-    --sidebar-active-foreground: 0 0% 100%;
+    /* Sidebar — slate columns with platinum type and steel-blue active items */
+    --sidebar: 210 26% 17%; /* #202B36 */
+    --sidebar-active: 203 42% 33%; /* #315D79 */
+    --sidebar-foreground: 210 22% 93%; /* #E9EDF1 */
+    --sidebar-muted: 205 35% 75%; /* #A9C3D6 */
+    --sidebar-label: 205 35% 75%; /* #A9C3D6 */
+    --sidebar-border: 210 18% 28%; /* #3A4754 */
+    --sidebar-accent: 203 42% 33%; /* #315D79 */
+    --sidebar-active-foreground: 0 0% 100%; /* #FFFFFF */
 
-    /* Primary - sovereign blue */
-    --primary: 220 55% 30%;
+    /* Primary — corporate steel blue */
+    --primary: 203 42% 33%; /* #315D79 */
     --primary-foreground: 0 0% 100%;
-    --primary-strong: 220 65% 22%;
-    --primary-hover: 220 65% 25%;
-    --primary-soft: 215 25% 96%;
-    --primary-glow: 220 55% 30% / 0.12;
+    --primary-strong: 203 43% 27%; /* #274C63 */
+    --primary-hover: 203 43% 27%;
+    --primary-soft: 207 28% 92%; /* #E6ECF1 */
+    --primary-glow: 203 42% 33% / 0.12;
 
-    /* Brass accent (gold) */
-    --brass: 45 65% 50%;
-    --brass-foreground: 220 30% 12%;
-    --brass-text: 40 70% 32%;
+    /* Accent — mapped from legacy brass tokens to corporate blue */
+    --brass: 203 42% 33%; /* #315D79 */
+    --brass-foreground: 0 0% 100%;
+    --brass-text: 203 42% 33%; /* #315D79 */
 
-    /* Secondary and muted surfaces */
-    --secondary: 220 15% 96%;
-    --secondary-foreground: 220 15% 13%;
-    --muted: 220 15% 95%;
-    --muted-foreground: 220 10% 45%;
+    /* Secondary and muted surfaces — cool platinum greys */
+    --secondary: 210 22% 94%; /* #EDF0F3 */
+    --secondary-foreground: 210 26% 17%;
+    --muted: 210 22% 95%;
+    --muted-foreground: 209 13% 39%; /* #56636F */
 
-    /* Accent - navy hover */
-    --accent: 210 20% 90%;
-    --accent-foreground: 220 15% 13%;
+    /* Accent — cool platinum hover wash */
+    --accent: 207 28% 92%; /* #E6ECF1 */
+    --accent-foreground: 210 26% 17%;
 
     /* Destructive - breach red */
-    --destructive: 0 65% 40%;
+    --destructive: 0 68% 47%;
     --destructive-foreground: 0 0% 100%;
 
     /* Feedback - success, warning, info */
-    --success: 145 55% 35%;
+    --success: 152 50% 32%;
     --success-foreground: 0 0% 100%;
-    --warning: 45 80% 42%;
-    --warning-foreground: 220 30% 12%;
-    --info: 210 70% 42%;
+    --warning: 32 85% 40%;
+    --warning-foreground: 0 0% 100%;
+    --info: 203 42% 33%;
     --info-foreground: 0 0% 100%;
 
     /* Semantic status colours */
-    --status-open: 220 55% 30%;
-    --status-open-bg: 215 25% 96%;
-    --status-pending: 45 65% 50%;
-    --status-pending-bg: 45 55% 97%;
-    --status-resolved: 145 55% 35%;
-    --status-resolved-bg: 145 45% 95%;
-    --status-breached: 0 65% 40%;
-    --status-breached-bg: 0 70% 95%;
+    --status-open: 203 42% 33%;
+    --status-open-bg: 207 28% 92%;
+    --status-pending: 32 85% 40%;
+    --status-pending-bg: 36 90% 94%;
+    --status-resolved: 152 50% 30%;
+    --status-resolved-bg: 150 42% 94%;
+    --status-breached: 0 68% 46%;
+    --status-breached-bg: 0 70% 96%;
 
-    /* Borders and focus */
-    --border: 220 15% 85%;
-    --divider: 220 15% 90%;
-    --input: 220 15% 85%;
-    --ring: 220 55% 30%;
-    --ring-inset: 220 55% 30% / 0.15;
-    --focus-ring: 220 55% 30% / 0.4;
+    /* Borders and focus — crisp platinum hairlines */
+    --border: 210 21% 89%; /* #DCE2E8 */
+    --divider: 210 21% 91%;
+    --input: 210 16% 80%;
+    --ring: 203 42% 33%; /* #315D79 */
+    --ring-inset: 203 42% 33% / 0.16;
+    --focus-ring: 203 42% 33% / 0.38;
 
     --radius: 0.375rem;
     --radius-badge: 4px;
     --radius-control: 6px;
     --radius-card: 8px;
 
-    /* Data-viz - blue family, brass accent, red for breaches */
-    --chart-1: 220 55% 30%;
-    --chart-2: 215 25% 65%;
-    --chart-3: 45 65% 50%;  /* brass accent */
-    --chart-4: 220 15% 65%;
-    --chart-5: 220 25% 55%;
-    --chart-neutral-1: 220 15% 85%;
-    --chart-neutral-2: 220 15% 95%;
+    /* Data-viz — steel blue, slate and cool platinum */
+    --chart-1: 203 42% 33%; /* #315D79 */
+    --chart-2: 203 30% 50%;
+    --chart-3: 205 35% 75%; /* #A9C3D6 */
+    --chart-4: 209 13% 39%; /* #56636F */
+    --chart-5: 210 26% 17%; /* #202B36 */
+    --chart-neutral-1: 210 21% 89%; /* #DCE2E8 */
+    --chart-neutral-2: 210 22% 95%;
 
-    /* Shadows - restrained, used mainly for overlays */
-    --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.03);
-    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.04);
-    --shadow-md: 0 4px 10px -4px rgb(0 0 0 / 0.06);
-    --shadow-lg: 0 12px 28px -12px rgb(0 0 0 / 0.12);
-    --shadow-xl: 0 20px 48px -16px rgb(0 0 0 / 0.20);
+    /* Shadows - restrained, cool and low-contrast */
+    --shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+    --shadow-sm: 0 1px 3px 0 rgb(15 23 42 / 0.07);
+    --shadow-md: 0 8px 20px -10px rgb(15 23 42 / 0.14);
+    --shadow-lg: 0 18px 40px -20px rgb(15 23 42 / 0.20);
+    --shadow-xl: 0 28px 64px -24px rgb(15 23 42 / 0.30);
+
+    color-scheme: light;
+  }
+
+  /* Dark theme — deep slate with platinum type and steel-blue actions. */
+  html.dark {
+    --background: 210 24% 8%;
+    --foreground: 210 22% 93%;
+    --card: 210 20% 11%;
+    --card-foreground: 210 22% 93%;
+
+    --bg: 210 24% 8%;
+    --surface: 210 20% 11%;
+
+    --sidebar: 210 28% 11%;
+    --sidebar-active: 203 42% 33%;
+    --sidebar-foreground: 210 22% 90%;
+    --sidebar-muted: 205 22% 68%;
+    --sidebar-label: 205 30% 72%;
+    --sidebar-border: 210 16% 22%;
+    --sidebar-accent: 203 52% 55%;
+    --sidebar-active-foreground: 0 0% 100%;
+
+    --primary: 203 52% 56%;
+    --primary-foreground: 210 30% 8%;
+    --primary-strong: 203 56% 66%;
+    --primary-hover: 203 56% 66%;
+    --primary-soft: 205 26% 18%;
+    --primary-glow: 203 52% 56% / 0.16;
+
+    --brass: 203 52% 56%;
+    --brass-foreground: 210 30% 8%;
+    --brass-text: 205 55% 72%;
+
+    --secondary: 210 18% 15%;
+    --secondary-foreground: 210 20% 90%;
+    --muted: 210 18% 14%;
+    --muted-foreground: 209 14% 66%;
+
+    --accent: 210 16% 18%;
+    --accent-foreground: 210 22% 93%;
+
+    --destructive: 0 68% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 152 46% 54%;
+    --success-foreground: 152 40% 8%;
+    --warning: 36 85% 60%;
+    --warning-foreground: 210 30% 8%;
+    --info: 203 52% 60%;
+    --info-foreground: 210 30% 8%;
+
+    --status-open: 205 55% 70%;
+    --status-open-bg: 205 28% 18%;
+    --status-pending: 36 85% 60%;
+    --status-pending-bg: 36 30% 15%;
+    --status-resolved: 152 46% 54%;
+    --status-resolved-bg: 152 26% 13%;
+    --status-breached: 0 68% 64%;
+    --status-breached-bg: 0 32% 16%;
+
+    --border: 210 16% 22%;
+    --divider: 210 16% 18%;
+    --input: 210 16% 28%;
+    --ring: 203 52% 56%;
+    --ring-inset: 203 52% 56% / 0.20;
+    --focus-ring: 203 52% 56% / 0.45;
+
+    --chart-1: 203 52% 56%;
+    --chart-2: 203 30% 58%;
+    --chart-3: 205 40% 70%;
+    --chart-4: 209 14% 60%;
+    --chart-5: 210 22% 88%;
+    --chart-neutral-1: 210 16% 30%;
+    --chart-neutral-2: 210 18% 14%;
+
+    --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.35);
+    --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.42);
+    --shadow-md: 0 8px 20px -10px rgb(0 0 0 / 0.55);
+    --shadow-lg: 0 18px 40px -20px rgb(0 0 0 / 0.65);
+    --shadow-xl: 0 28px 64px -24px rgb(0 0 0 / 0.78);
+
+    color-scheme: dark;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+  ::selection {
+    background: hsl(var(--brass) / 0.32);
+    color: hsl(var(--foreground));
   }
 }
 
@@ -113,11 +212,12 @@
   h1, h2, h3, h4, h5, h6 {
     @apply tracking-tight text-foreground;
   }
-  h1 { @apply text-3xl font-bold; text-wrap: balance; }
-  h2 { @apply text-2xl font-semibold; text-wrap: balance; }
+  h1 { @apply font-display text-[2rem] font-normal leading-[1.12]; text-wrap: balance; }
+  h2 { @apply font-display text-2xl font-normal leading-tight; text-wrap: balance; }
   h3 { @apply text-xl font-semibold; text-wrap: balance; }
   h4 { @apply text-lg font-semibold; }
   p { @apply leading-relaxed; }
+  hr { @apply border-divider; }
 }
 
 @layer utilities {
@@ -255,13 +355,16 @@
     @apply mx-auto w-full max-w-[1920px] space-y-6;
   }
   .eyebrow {
-    @apply text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground;
+    @apply text-[11px] font-semibold uppercase tracking-[0.18em] text-brass-text;
   }
   .surface-panel {
-    @apply rounded-xl border border-border bg-card;
+    @apply rounded-xl border border-border bg-card shadow-xs;
   }
   .code-chip {
     @apply rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground;
+  }
+  .editorial-rule {
+    @apply border-t border-divider;
   }
 }
 
@@ -303,7 +406,7 @@
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(220 15% 70%);
+  background: hsl(var(--muted-foreground) / 0.65);
 }
 
 *:focus-visible {

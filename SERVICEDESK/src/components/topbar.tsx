@@ -3,33 +3,53 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  Search,
-  ChevronDown,
-  LogOut,
-  Settings,
+  MagnifyingGlass,
+  CaretDown,
+  SignOut,
+  Gear,
   UserCircle,
-  HelpCircle,
-  Menu,
+  User as UserRound,
+  Question,
+  List,
   X,
-} from "lucide-react";
+  SidebarSimple as PanelLeftClose,
+  SidebarSimple as PanelLeftOpen,
+} from "@phosphor-icons/react/ssr";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/notification-bell";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { signOut } from "next-auth/react";
+import {
+  contrastTextOn,
+  normalizeProfileColor,
+  profileInitials,
+} from "@/lib/profile";
 
 export function Topbar({
   name,
+  displayName = null,
+  avatarUrl = null,
+  profileColor = null,
   role,
   email,
   permissions = [],
   onMenuClick,
+  sidebarCollapsed = false,
+  onToggleSidebar,
 }: {
   name: string;
+  displayName?: string | null;
+  avatarUrl?: string | null;
+  profileColor?: string | null;
   role: string;
   email: string;
   permissions?: string[];
   onMenuClick?: () => void;
+  sidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
 }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -37,6 +57,26 @@ export function Topbar({
 
   const canSettings = permissions.includes("settings.view");
   const canCustomers = permissions.includes("customer.view");
+  const shownName = (displayName ?? "").trim() || name;
+  const initials = profileInitials(shownName);
+  const accent = normalizeProfileColor(profileColor);
+  const avatarStyle = accent
+    ? { backgroundColor: accent, color: contrastTextOn(accent) }
+    : undefined;
+  const avatarImage =
+    avatarUrl && !avatarFailed ? (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={avatarUrl}
+        alt=""
+        className="h-full w-full object-cover"
+        onError={() => setAvatarFailed(true)}
+      />
+    ) : null;
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatarUrl]);
 
   // Global ⌘K / Ctrl+K focuses search
   useEffect(() => {
@@ -81,7 +121,7 @@ export function Topbar({
       method="GET"
       className={cn("relative", compact ? "w-full" : "max-w-md flex-1")}
     >
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       <input
         ref={inputRef}
         type="search"
@@ -89,7 +129,7 @@ export function Topbar({
         placeholder="Search tickets, customers, articles…"
         aria-label="Search tickets"
         className={cn(
-          "h-9 w-full rounded-md border border-input bg-card pl-9 pr-14 text-sm text-foreground placeholder:text-muted-foreground/80 transition-colors focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30",
+          "h-9 w-full rounded-lg border border-input bg-background/70 pl-9 pr-14 text-sm text-foreground shadow-xs transition-[border-color,background-color,box-shadow] placeholder:text-muted-foreground/65 hover:border-foreground/20 focus:border-ring focus:bg-card focus:outline-none focus:ring-2 focus:ring-ring/20",
           !compact && "pr-14",
         )}
       />
@@ -109,7 +149,27 @@ export function Topbar({
           aria-label="Open navigation"
           className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border/80 bg-card text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 lg:hidden"
         >
-          <Menu className="h-[18px] w-[18px]" />
+          <List className="h-[18px] w-[18px]" />
+        </button>
+      )}
+
+      {/* Desktop sidebar expand/collapse toggle */}
+      {onToggleSidebar && (
+        <button
+          type="button"
+          onClick={onToggleSidebar}
+          aria-label={
+            sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
+          }
+          title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!sidebarCollapsed}
+          className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border/80 bg-card text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 lg:inline-flex"
+        >
+          {sidebarCollapsed ? (
+            <PanelLeftOpen className="h-[18px] w-[18px]" />
+          ) : (
+            <PanelLeftClose className="h-[18px] w-[18px]" />
+          )}
         </button>
       )}
 
@@ -131,7 +191,7 @@ export function Topbar({
           {mobileSearchOpen ? (
             <X className="h-[18px] w-[18px]" />
           ) : (
-            <Search className="h-[18px] w-[18px]" />
+            <MagnifyingGlass className="h-[18px] w-[18px]" />
           )}
         </button>
 
@@ -142,8 +202,11 @@ export function Topbar({
           aria-label="Help centre"
           className="hidden h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:inline-flex"
         >
-          <HelpCircle className="h-[18px] w-[18px]" />
+          <Question className="h-[18px] w-[18px]" />
         </Link>
+
+        {/* Light / dark theme */}
+        <ThemeToggle />
 
         {/* Notifications */}
         <NotificationBell />
@@ -162,8 +225,16 @@ export function Topbar({
             aria-expanded={userMenuOpen}
             className="flex items-center gap-2 rounded-md py-1 pl-1 pr-1.5 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           >
-            <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary ring-1 ring-border">
-              {name.charAt(0).toUpperCase()}
+            <span className="relative inline-flex h-8 w-8 shrink-0">
+              <span
+                className={cn(
+                  "flex h-8 w-8 items-center justify-center overflow-hidden rounded-full text-xs font-semibold ring-1 ring-border",
+                  !accent && "bg-primary/10 text-primary",
+                )}
+                style={avatarStyle}
+              >
+                {avatarImage ?? initials}
+              </span>
               <span
                 className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded border-2 border-[hsl(var(--surface))] bg-success"
                 aria-hidden="true"
@@ -171,13 +242,13 @@ export function Topbar({
             </span>
             <span className="hidden text-left md:block">
               <span className="block max-w-[9rem] truncate text-xs font-semibold leading-tight">
-                {name}
+                {shownName}
               </span>
               <span className="block max-w-[9rem] truncate text-[11px] capitalize leading-tight text-muted-foreground">
                 {role}
               </span>
             </span>
-            <ChevronDown
+            <CaretDown
               className={cn(
                 "h-3.5 w-3.5 text-muted-foreground transition-transform duration-150",
                 userMenuOpen && "rotate-180",
@@ -188,20 +259,42 @@ export function Topbar({
           {userMenuOpen && (
             <div
               role="menu"
-              className="absolute right-0 z-40 mt-2 w-60 overflow-hidden rounded-xl border border-border/80 bg-card animate-scale-in"
+              className="absolute right-0 z-40 mt-2 w-64 overflow-hidden rounded-xl border border-border bg-card shadow-[var(--shadow-xl)] animate-scale-in"
             >
-              <div className="flex items-center gap-3 border-b border-border/70 bg-muted/30 px-4 py-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary ring-1 ring-border">
-                  {name.charAt(0).toUpperCase()}
+              <Link
+                href="/dashboard/profile"
+                role="menuitem"
+                onClick={() => setUserMenuOpen(false)}
+                className="flex items-center gap-3 border-b border-border/70 bg-muted/35 px-4 py-3.5 transition-colors hover:bg-muted/60"
+              >
+                <span
+                  className={cn(
+                    "flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm font-semibold ring-1 ring-border",
+                    !accent && "bg-primary/10 text-primary",
+                  )}
+                  style={avatarStyle}
+                >
+                  {avatarImage ?? initials}
                 </span>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">{name}</p>
-                  <p className="truncate text-xs text-muted-foreground">
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold">
+                    {shownName}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
                     {email}
-                  </p>
-                </div>
-              </div>
+                  </span>
+                </span>
+              </Link>
               <div className="p-1.5">
+                <Link
+                  href="/dashboard/profile"
+                  role="menuitem"
+                  className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors hover:bg-accent"
+                  onClick={() => setUserMenuOpen(false)}
+                >
+                  <UserRound className="h-4 w-4 text-muted-foreground" /> My
+                  profile
+                </Link>
                 {canSettings && (
                   <Link
                     href="/dashboard/settings"
@@ -209,7 +302,7 @@ export function Topbar({
                     className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors hover:bg-accent"
                     onClick={() => setUserMenuOpen(false)}
                   >
-                    <Settings className="h-4 w-4 text-muted-foreground" />{" "}
+                    <Gear className="h-4 w-4 text-muted-foreground" />{" "}
                     Settings
                   </Link>
                 )}
@@ -230,7 +323,7 @@ export function Topbar({
                   className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors hover:bg-accent"
                   onClick={() => setUserMenuOpen(false)}
                 >
-                  <HelpCircle className="h-4 w-4 text-muted-foreground" /> Help
+                  <Question className="h-4 w-4 text-muted-foreground" /> Help
                   centre
                 </Link>
               </div>
@@ -244,7 +337,7 @@ export function Topbar({
                   }}
                   className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-destructive transition-colors hover:bg-destructive/10"
                 >
-                  <LogOut className="h-4 w-4" /> Sign out
+                  <SignOut className="h-4 w-4" /> Sign out
                 </button>
               </div>
             </div>
@@ -254,7 +347,7 @@ export function Topbar({
 
       {/* Mobile search sheet */}
       {mobileSearchOpen && (
-        <div className="absolute inset-x-0 top-full z-20 border-b border-border/70 bg-card p-3 sm:hidden">
+        <div className="absolute inset-x-0 top-full z-20 border-b border-border/70 bg-card p-3 shadow-[var(--shadow-md)] sm:hidden">
           <SearchForm inputRef={mobileSearchRef} compact />
         </div>
       )}

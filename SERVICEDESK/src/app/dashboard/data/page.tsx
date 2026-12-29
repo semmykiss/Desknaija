@@ -30,7 +30,7 @@ export default async function DataTransferPage() {
   if (!enabled) {
     return (
       <div className="space-y-5">
-        <h1 className="text-xl font-semibold">Import / Export</h1>
+        <h1 className="font-display text-[2rem] font-normal tracking-[-0.015em] text-foreground">Import / Export</h1>
         <div className="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground">
           Import / export is not enabled for this workspace. Ask an admin to
           turn on the

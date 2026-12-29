@@ -10,7 +10,10 @@ import {
   CustomersManager,
   type CustomerRow,
 } from "@/components/customers-manager";
-import { Users, MessageSquare } from "lucide-react";
+import {
+  Users,
+  Chat,
+} from "@phosphor-icons/react/ssr";
 
 export const dynamic = "force-dynamic";
 
@@ -85,7 +88,7 @@ export default async function CustomersPage() {
         companies={companyRows}
       />
       <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-muted-foreground/70">
-        <MessageSquare className="h-3 w-3" />
+        <Chat className="h-3 w-3" />
         Add contacts manually or import from CSV - customers are also created
         automatically from tickets, the portal and live chat.
       </p>

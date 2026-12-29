@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -17,33 +17,37 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
 import {
-  AlertTriangle,
+  Warning,
   Check,
-  ExternalLink,
-  Facebook,
-  Inbox,
-  Instagram,
-  KeyRound,
-  Loader2,
+  ArrowSquareOut,
+  FacebookLogo,
+  Tray,
+  InstagramLogo,
+  Key,
+  CircleNotch,
   Pencil,
   Plug,
   Plus,
-  RefreshCw,
-  Send,
-  Trash2,
-  Twitter,
-  Zap,
-} from "lucide-react";
+  ArrowsClockwise,
+  PaperPlaneTilt,
+  Trash,
+  TwitterLogo,
+  Lightning,
+} from "@phosphor-icons/react/ssr";
 
 export type ChannelType =
   | "email_graph"
   | "smtp"
+  | "email_oauth"
+  | "email_imap"
   | "whatsapp"
   | "teams"
   | "email_inbound"
   | "facebook"
   | "instagram"
-  | "x";
+  | "x"
+  | "textbee"
+  | "sms_gateway";
 
 export type ChannelRow = {
   id: string;
@@ -86,22 +90,44 @@ const SOCIAL_PROVIDERS = [
   {
     platform: "facebook" as const,
     label: "Facebook Page",
-    icon: Facebook,
-    envHint: "META_APP_ID and META_APP_SECRET",
+    icon: FacebookLogo,
   },
   {
     platform: "instagram" as const,
     label: "Instagram Business",
-    icon: Instagram,
-    envHint: "META_APP_ID and META_APP_SECRET",
+    icon: InstagramLogo,
   },
   {
     platform: "x" as const,
     label: "X (Twitter)",
-    icon: Twitter,
-    envHint: "X_CLIENT_ID and X_CLIENT_SECRET",
+    icon: TwitterLogo,
   },
 ];
+
+export type EmailOAuthProvider =
+  | "microsoft"
+  | "google"
+  | "google_workspace"
+  | "zoho";
+
+export type EmailOAuthProviderStatus = Record<EmailOAuthProvider, boolean>;
+
+const EMAIL_PROVIDERS: Array<{
+  provider: EmailOAuthProvider;
+  label: string;
+}> = [
+  { provider: "microsoft", label: "Microsoft 365 / Outlook" },
+  { provider: "google", label: "Google (Gmail)" },
+  { provider: "google_workspace", label: "Google Workspace" },
+  { provider: "zoho", label: "Zoho Mail" },
+];
+
+const EMAIL_PROVIDER_LABEL: Record<string, string> = {
+  microsoft: "Microsoft 365 / Outlook",
+  google: "Google (Gmail)",
+  google_workspace: "Google Workspace",
+  zoho: "Zoho Mail",
+};
 
 const STATUS_STYLE: Record<string, string> = {
   active: "bg-success/15 text-success",
@@ -118,15 +144,20 @@ const CRED_LABEL: Record<ChannelRow["credentialSource"], string> = {
 const TYPE_LABEL: Record<string, string> = {
   email_graph: "Microsoft Graph",
   smtp: "SMTP / ZeptoMail",
+  email_oauth: "OAuth support mailbox",
+  email_imap: "IMAP / SMTP mailbox",
   email_inbound: "Inbound email",
   whatsapp: "WhatsApp",
   teams: "Teams",
   facebook: "Facebook",
   instagram: "Instagram",
   x: "X",
+  textbee: "TextBee SMS",
+  sms_gateway: "SMS gateway",
 };
 
 const SOCIAL_TYPES = new Set<ChannelType>(["facebook", "instagram", "x"]);
+const SMS_TYPES = new Set<ChannelType>(["textbee", "sms_gateway"]);
 
 const EMPTY_FORM = {
   type: "email_graph" as ChannelType,
@@ -142,6 +173,20 @@ const EMPTY_FORM = {
   smtpPort: "587",
   smtpSecure: false,
   smtpUsername: "",
+  imapHost: "",
+  imapPort: "993",
+  imapSecure: true,
+  imapSmtpHost: "",
+  imapSmtpPort: "587",
+  imapSmtpSecure: false,
+  imapUsername: "",
+  deviceId: "",
+  smsEndpoint: "",
+  smsAuthHeader: "Authorization",
+  smsAuthScheme: "Bearer",
+  smsSenderField: "sender",
+  smsToField: "to",
+  smsMessageField: "message",
 };
 
 type ChannelEditForm = {
@@ -156,7 +201,21 @@ type ChannelEditForm = {
   port: string;
   secure: boolean;
   username: string;
+  imapHost: string;
+  imapPort: string;
+  imapSecure: boolean;
+  imapSmtpHost: string;
+  imapSmtpPort: string;
+  imapSmtpSecure: boolean;
+  imapUsername: string;
   secret: string;
+  deviceId: string;
+  endpoint: string;
+  authHeader: string;
+  authScheme: string;
+  senderField: string;
+  toField: string;
+  messageField: string;
 };
 
 const EMPTY_EDIT_FORM: ChannelEditForm = {
@@ -171,7 +230,21 @@ const EMPTY_EDIT_FORM: ChannelEditForm = {
   port: "587",
   secure: false,
   username: "",
+  imapHost: "",
+  imapPort: "993",
+  imapSecure: true,
+  imapSmtpHost: "",
+  imapSmtpPort: "587",
+  imapSmtpSecure: false,
+  imapUsername: "",
   secret: "",
+  deviceId: "",
+  endpoint: "",
+  authHeader: "Authorization",
+  authScheme: "Bearer",
+  senderField: "sender",
+  toField: "to",
+  messageField: "message",
 };
 
 export function ChannelsManager({
@@ -180,25 +253,42 @@ export function ChannelsManager({
   encryptionReady,
   pendingSocial = [],
   socialOAuthConfigured = { facebook: false, instagram: false, x: false },
+  emailOAuthConfigured = {
+    microsoft: false,
+    google: false,
+    google_workspace: false,
+    zoho: false,
+  },
   socialChannelsEnabled = false,
+  smsEnabled = false,
   socialCallback,
+  emailCallback,
 }: {
   channels: ChannelRow[];
   canManage: boolean;
   encryptionReady: boolean;
   pendingSocial?: PendingSocialOAuth[];
   socialOAuthConfigured?: Record<"facebook" | "instagram" | "x", boolean>;
+  emailOAuthConfigured?: EmailOAuthProviderStatus;
   socialChannelsEnabled?: boolean;
+  smsEnabled?: boolean;
   socialCallback?: { connected?: boolean; error?: string };
+  emailCallback?: { connected?: boolean; error?: string };
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState("");
-  const [error, setError] = useState(socialCallback?.error ?? "");
-  const [notice, setNotice] = useState(
-    socialCallback?.connected
-      ? "Social account connected and subscribed to the app webhook."
-      : "",
+  const [error, setError] = useState(
+    emailCallback?.error || socialCallback?.error || "",
   );
+  const [notice, setNotice] = useState(
+    emailCallback?.connected
+      ? "Support mailbox connected. Inbox sync and outbound delivery now use this mailbox."
+      : socialCallback?.connected
+        ? "Social account connected and subscribed to the app webhook."
+        : "",
+  );
+  const [emailConfigured, setEmailConfigured] =
+    useState<EmailOAuthProviderStatus>(emailOAuthConfigured);
   const [testTicket, setTestTicket] = useState<TestTicket | null>(null);
   const [revealed, setRevealed] = useState<{
     url: string;
@@ -211,6 +301,80 @@ export function ChannelsManager({
   const [editForm, setEditForm] = useState<ChannelEditForm>({
     ...EMPTY_EDIT_FORM,
   });
+  const [oauthConfigured, setOAuthConfigured] = useState(
+    socialOAuthConfigured,
+  );
+  const socialFacebookReady = socialOAuthConfigured.facebook;
+  const socialInstagramReady = socialOAuthConfigured.instagram;
+  const socialXReady = socialOAuthConfigured.x;
+
+  // The backend owns the provider-app configuration (owner console + env).
+  // Refresh the server-rendered flags once on mount so a split frontend/backend
+  // deployment always reflects the backend's effective state.
+  useEffect(() => {
+    setOAuthConfigured({
+      facebook: socialFacebookReady,
+      instagram: socialInstagramReady,
+      x: socialXReady,
+    });
+  }, [socialFacebookReady, socialInstagramReady, socialXReady]);
+  useEffect(() => {
+    if (!canManage || !socialChannelsEnabled) return;
+    let active = true;
+    fetch("/api/manage/channels/social/oauth/status", {
+      credentials: "same-origin",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (
+          active &&
+          data &&
+          typeof data.facebook === "boolean" &&
+          typeof data.instagram === "boolean" &&
+          typeof data.x === "boolean"
+        ) {
+          setOAuthConfigured({
+            facebook: data.facebook,
+            instagram: data.instagram,
+            x: data.x,
+          });
+        }
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, [canManage, socialChannelsEnabled]);
+
+  useEffect(() => {
+    if (!canManage) return;
+    let active = true;
+    fetch("/api/manage/channels/email/oauth/status", {
+      credentials: "same-origin",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (
+          active &&
+          data &&
+          typeof data.microsoft === "boolean" &&
+          typeof data.google === "boolean" &&
+          typeof data.google_workspace === "boolean" &&
+          typeof data.zoho === "boolean"
+        ) {
+          setEmailConfigured({
+            microsoft: data.microsoft,
+            google: data.google,
+            google_workspace: data.google_workspace,
+            zoho: data.zoho,
+          });
+        }
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, [canManage]);
 
   async function run(
     key: string,
@@ -278,6 +442,45 @@ export function ChannelsManager({
         },
         secret: form.secret || undefined,
       };
+    } else if (type === "email_imap") {
+      body = {
+        type,
+        name: form.name,
+        address: form.address,
+        config: {
+          imapHost: form.imapHost,
+          imapPort: Number(form.imapPort) || 993,
+          imapSecure: form.imapSecure,
+          smtpHost: form.imapSmtpHost,
+          smtpPort: Number(form.imapSmtpPort) || 587,
+          smtpSecure: form.imapSmtpSecure,
+          username: form.imapUsername || form.address,
+        },
+        secret: form.secret,
+      };
+    } else if (type === "textbee") {
+      body = {
+        type,
+        name: form.name,
+        address: form.address,
+        config: { deviceId: form.deviceId },
+        secret: form.secret || undefined,
+      };
+    } else if (type === "sms_gateway") {
+      body = {
+        type,
+        name: form.name,
+        address: form.address,
+        config: {
+          endpoint: form.smsEndpoint,
+          authHeader: form.smsAuthHeader || "Authorization",
+          authScheme: form.smsAuthScheme,
+          senderField: form.smsSenderField || "sender",
+          toField: form.smsToField || "to",
+          messageField: form.smsMessageField || "message",
+        },
+        secret: form.secret || undefined,
+      };
     } else {
       body = {
         type,
@@ -296,13 +499,20 @@ export function ChannelsManager({
       (r) =>
         r?.row?.type === "email_inbound"
           ? "Inbound email channel created. Copy the webhook URL and secret now - the secret is shown only once."
-          : r?.row?.type === "smtp"
-            ? "SMTP connection saved. Use Send test email to verify delivery."
-            : "Channel connected. Run a sync to pull the inbox.",
+          : r?.row?.type === "sms_gateway"
+            ? "SMS gateway saved. Copy the webhook URL and secret now - the secret also authenticates outbound API calls."
+            : r?.row?.type === "smtp"
+              ? "SMTP connection saved. Use Send test email to verify delivery."
+              : r?.row?.type === "textbee"
+                ? "TextBee channel saved. Sync or send a test message to verify the device."
+                : "Channel connected. Run a sync to pull the inbox.",
     );
     if (!created) return;
     const createdType = created.row?.type;
-    if (createdType === "email_inbound" && created.row.webhookSecret) {
+    if (
+      (createdType === "email_inbound" || createdType === "sms_gateway") &&
+      created.row.webhookSecret
+    ) {
       setRevealed({
         url: created.row.webhookUrl ?? "",
         secret: created.row.webhookSecret,
@@ -311,6 +521,25 @@ export function ChannelsManager({
     }
     setForm({ ...EMPTY_FORM });
     setShowForm(false);
+  }
+
+  async function startEmailConnect(provider: EmailOAuthProvider) {
+    setBusy(`email-oauth-${provider}`);
+    setError("");
+    setNotice("");
+    try {
+      const res = await api<{ authorizationUrl: string }>(
+        "/api/manage/channels/email/oauth/start",
+        {
+          method: "POST",
+          body: { provider },
+        },
+      );
+      window.location.assign(res.authorizationUrl);
+    } catch (e: any) {
+      setError(e?.message ?? "Could not start mailbox sign-in");
+      setBusy("");
+    }
   }
 
   async function startSocialConnect(platform: "facebook" | "instagram" | "x") {
@@ -412,15 +641,36 @@ export function ChannelsManager({
       port: String(typeof cfg.port === "number" ? cfg.port : 587),
       secure: cfg.secure === true,
       username: typeof cfg.username === "string" ? cfg.username : "",
+      imapHost: typeof cfg.imapHost === "string" ? cfg.imapHost : "",
+      imapPort: String(typeof cfg.imapPort === "number" ? cfg.imapPort : 993),
+      imapSecure: cfg.imapSecure !== false,
+      imapSmtpHost: typeof cfg.smtpHost === "string" ? cfg.smtpHost : "",
+      imapSmtpPort: String(
+        typeof cfg.smtpPort === "number" ? cfg.smtpPort : 587,
+      ),
+      imapSmtpSecure: cfg.smtpSecure === true,
+      imapUsername:
+        typeof cfg.username === "string" ? cfg.username : c.address,
       secret: "",
+      deviceId: typeof cfg.deviceId === "string" ? cfg.deviceId : "",
+      endpoint: typeof cfg.endpoint === "string" ? cfg.endpoint : "",
+      authHeader:
+        typeof cfg.authHeader === "string" ? cfg.authHeader : "Authorization",
+      authScheme: typeof cfg.authScheme === "string" ? cfg.authScheme : "Bearer",
+      senderField: typeof cfg.senderField === "string" ? cfg.senderField : "sender",
+      toField: typeof cfg.toField === "string" ? cfg.toField : "to",
+      messageField:
+        typeof cfg.messageField === "string" ? cfg.messageField : "message",
     });
   }
 
   async function saveEdit(e: React.FormEvent, c: ChannelRow) {
     e.preventDefault();
     const social = SOCIAL_TYPES.has(c.type as ChannelType);
+    const oauthEmail = c.type === "email_oauth";
+    const restricted = social || oauthEmail;
     const body: Record<string, unknown> = { name: editForm.name };
-    if (!social) body.address = editForm.address;
+    if (!restricted) body.address = editForm.address;
     if (c.type === "email_graph") {
       body.config = {
         tenantId: editForm.tenantId || null,
@@ -439,6 +689,27 @@ export function ChannelsManager({
         port: Number(editForm.port) || 587,
         secure: editForm.secure,
         username: editForm.username,
+      };
+    } else if (c.type === "email_imap") {
+      body.config = {
+        imapHost: editForm.imapHost,
+        imapPort: Number(editForm.imapPort) || 993,
+        imapSecure: editForm.imapSecure,
+        smtpHost: editForm.imapSmtpHost,
+        smtpPort: Number(editForm.imapSmtpPort) || 587,
+        smtpSecure: editForm.imapSmtpSecure,
+        username: editForm.imapUsername,
+      };
+    } else if (c.type === "textbee") {
+      body.config = { deviceId: editForm.deviceId };
+    } else if (c.type === "sms_gateway") {
+      body.config = {
+        endpoint: editForm.endpoint,
+        authHeader: editForm.authHeader || "Authorization",
+        authScheme: editForm.authScheme,
+        senderField: editForm.senderField || "sender",
+        toField: editForm.toField || "to",
+        messageField: editForm.messageField || "message",
       };
     }
     if (editForm.secret) body.secret = editForm.secret;
@@ -486,10 +757,20 @@ export function ChannelsManager({
       (r) => {
         const result = r?.result;
         if (!result) return "Test email sent.";
-        if (c.type === "smtp") {
+        if (
+          c.type === "smtp" ||
+          c.type === "email_imap" ||
+          c.type === "email_oauth"
+        ) {
+          const via =
+            c.type === "email_imap"
+              ? "IMAP/SMTP"
+              : c.type === "email_oauth"
+                ? "the support mailbox"
+                : "SMTP";
           return result.outcome === "sent"
-            ? `Test email sent to ${result.to ?? "the workspace admin"} via SMTP.`
-            : `SMTP test failed: ${result.error ?? result.reason ?? "unknown error"}.`;
+            ? `Test email sent to ${result.to ?? "the workspace admin"} via ${via}.`
+            : `Mailbox test failed: ${result.error ?? result.reason ?? "unknown error"}.`;
         }
         if (
           result.ticket &&
@@ -514,12 +795,16 @@ export function ChannelsManager({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Inbox className="h-4 w-4" /> Email &amp; messaging channels
+            <Tray className="h-4 w-4" /> Email &amp; messaging channels
           </CardTitle>
           <CardDescription>
-            Connect outbound email through a Microsoft Graph mailbox or any
-            generic SMTP provider (Zoho ZeptoMail, Brevo, Mailgun, Postmark,
-            SES, ...), or add an inbound email address that turns forwarded mail
+            Connect a support mailbox with one-click sign-in for Microsoft 365 /
+            Outlook, Google (Gmail), Google Workspace or Zoho Mail, or add an
+            IMAP / SMTP mailbox using an app password (Yahoo, iCloud, custom
+            domains, ...). Outbound-only relays can use a Microsoft Graph app
+            mailbox or any generic SMTP provider (Zoho ZeptoMail, Brevo,
+            Mailgun, Postmark, SES, ...), or add an inbound email address that
+            turns forwarded mail
             into tickets through a signed webhook. Every channel feeds the same
             ingestion pipeline. For Graph, the app registration needs{" "}
             <code className="rounded bg-muted px-1">Mail.ReadWrite</code> and
@@ -528,13 +813,15 @@ export function ChannelsManager({
             to the mailbox with an Exchange Online application access policy.
             For SMTP, enter the provider host, port, username and password/token
             below; credentials are stored encrypted and never returned by the
-            API.
+            API. SMS gateways are supported too: connect a TextBee Android
+            device or any HTTP SMS provider and route replies through the same
+            ticket pipeline.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {!encryptionReady && (
             <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/10 p-3 text-sm text-warning">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <Warning className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 <code className="font-medium">APP_ENCRYPTION_KEY</code> is not
                 set, so channel secrets cannot be stored. Configure the
@@ -557,7 +844,7 @@ export function ChannelsManager({
                   className="inline-flex items-center gap-1 font-medium underline underline-offset-2"
                 >
                   Open ticket #{testTicket.number}{" "}
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <ArrowSquareOut className="h-3.5 w-3.5" />
                 </Link>
               )}
             </div>
@@ -566,7 +853,7 @@ export function ChannelsManager({
           {revealed && (
             <div className="space-y-3 rounded-lg border border-success/30 bg-success/5 p-4">
               <div className="flex items-start gap-2">
-                <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                <Key className="mt-0.5 h-4 w-4 shrink-0 text-success" />
                 <div>
                   <p className="text-sm font-medium">
                     Copy these now - the webhook secret is shown only once.
@@ -613,21 +900,86 @@ export function ChannelsManager({
             </div>
           )}
 
+          {canManage && (
+            <div className="space-y-3 rounded-lg border p-4">
+              <div>
+                <p className="text-sm font-medium">
+                  Support mailbox sign-in (Microsoft, Google, Zoho)
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Connect your support inbox with one click. Sign in on the
+                  provider&apos;s own authorization page - DeskNaija receives
+                  mail and sends replies through this mailbox and never sees
+                  your password or 2FA code. Tokens are stored encrypted and
+                  refreshed automatically. For IMAP providers use the IMAP /
+                  SMTP mailbox option below.
+                </p>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {EMAIL_PROVIDERS.map((item) => {
+                  const configured = emailConfigured[item.provider];
+                  const connected = channels.some(
+                    (c) =>
+                      c.type === "email_oauth" &&
+                      c.config?.provider === item.provider,
+                  );
+                  const working = busy === `email-oauth-${item.provider}`;
+                  return (
+                    <div
+                      key={item.provider}
+                      className="flex flex-col justify-between gap-2 rounded-md border bg-muted/30 p-3"
+                    >
+                      <span className="text-sm font-medium">{item.label}</span>
+                      <Button
+                        size="sm"
+                        variant={connected ? "outline" : "brand"}
+                        disabled={!configured || Boolean(busy)}
+                        title={
+                          configured
+                            ? undefined
+                            : "Not enabled for this deployment yet"
+                        }
+                        onClick={() => startEmailConnect(item.provider)}
+                      >
+                        {working ? (
+                          <CircleNotch className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Plug className="h-3.5 w-3.5" />
+                        )}{" "}
+                        {connected ? "Reconnect" : "Connect"}
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+              {EMAIL_PROVIDERS.some(
+                (item) => !emailConfigured[item.provider],
+              ) && (
+                <p className="text-[11px] text-muted-foreground">
+                  Some providers are not enabled for this deployment yet. Ask
+                  your platform owner to add the provider app under Owner
+                  console → Provider apps. Google Workspace uses the Google
+                  provider app.
+                </p>
+              )}
+            </div>
+          )}
+
           {socialChannelsEnabled && canManage && (
             <div className="space-y-3 rounded-lg border p-4">
               <div>
                 <p className="text-sm font-medium">Social accounts</p>
                 <p className="text-xs text-muted-foreground">
-                  Connect a Facebook Page, Instagram Business account or X
-                  profile through the provider&apos;s authorization screen.
-                  Tokens are stored encrypted and webhooks are subscribed
+                  Click Connect and sign in on the provider&apos;s own
+                  authorization page. DeskNaija never sees your password or 2FA
+                  code. Tokens are stored encrypted and webhooks are subscribed
                   automatically.
                 </p>
               </div>
               <div className="grid gap-2 sm:grid-cols-3">
                 {SOCIAL_PROVIDERS.map((provider) => {
                   const Icon = provider.icon;
-                  const configured = socialOAuthConfigured[provider.platform];
+                  const configured = oauthConfigured[provider.platform];
                   const connected = channels.some(
                     (c) => c.type === provider.platform,
                   );
@@ -647,25 +999,34 @@ export function ChannelsManager({
                         size="sm"
                         variant={connected ? "outline" : "brand"}
                         disabled={!configured || Boolean(busy)}
+                        title={
+                          configured
+                            ? undefined
+                            : "Not enabled for this deployment yet"
+                        }
                         onClick={() => startSocialConnect(provider.platform)}
                       >
                         {working ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                         ) : (
                           <Plug className="h-3.5 w-3.5" />
                         )}
                         {""}
                         {connected ? "Reconnect" : "Connect"}
                       </Button>
-                      {!configured && (
-                        <p className="text-[11px] text-muted-foreground">
-                          Set {provider.envHint} on the server.
-                        </p>
-                      )}
                     </div>
                   );
                 })}
               </div>
+              {SOCIAL_PROVIDERS.some(
+                (provider) => !oauthConfigured[provider.platform],
+              ) && (
+                <p className="text-[11px] text-muted-foreground">
+                  Some providers are not enabled for this deployment yet. Ask
+                  your platform owner to add the provider app under Owner
+                  console → Provider apps.
+                </p>
+              )}
             </div>
           )}
 
@@ -686,6 +1047,13 @@ export function ChannelsManager({
             </p>
           )}
 
+          {!smsEnabled && canManage && (
+            <p className="text-xs text-muted-foreground">
+              SMS channels are disabled for this workspace. Turn on the sms
+              module to connect TextBee or a generic HTTP SMS gateway.
+            </p>
+          )}
+
           {channels.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No channel connected yet.
@@ -696,7 +1064,10 @@ export function ChannelsManager({
                 const inbound = c.type === "email_inbound";
                 const graph = c.type === "email_graph";
                 const smtp = c.type === "smtp";
+                const oauthEmail = c.type === "email_oauth";
+                const imapEmail = c.type === "email_imap";
                 const social = SOCIAL_TYPES.has(c.type as ChannelType);
+                const sms = SMS_TYPES.has(c.type as ChannelType);
                 return (
                   <div key={c.id} className="space-y-3 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -727,16 +1098,57 @@ export function ChannelsManager({
                           {c.lastSyncAt
                             ? formatRelative(c.lastSyncAt)
                             : "never"}
-                          {!inbound && !social && !smtp && (
-                            <>
-                              {" "}
-                              · Subscription:{" "}
-                              {c.subscriptionExpiresAt
-                                ? formatRelative(c.subscriptionExpiresAt)
-                                : "none"}
-                            </>
-                          )}
+                          {!inbound &&
+                            !social &&
+                            !smtp &&
+                            !sms &&
+                            !imapEmail &&
+                            !oauthEmail && (
+                              <>
+                                {" "}
+                                · Subscription:{" "}
+                                {c.subscriptionExpiresAt
+                                  ? formatRelative(c.subscriptionExpiresAt)
+                                  : "none"}
+                              </>
+                            )}
                         </p>
+                        {oauthEmail && (
+                          <p className="mt-1 break-all text-xs text-muted-foreground">
+                            Provider:{" "}
+                            {EMAIL_PROVIDER_LABEL[
+                              String(c.config.provider ?? "")
+                            ] ??
+                              String(c.config.provider ?? "OAuth mailbox")}
+                            {c.config.mailbox
+                              ? ` · mailbox ${String(c.config.mailbox)}`
+                              : ""}
+                          </p>
+                        )}
+                        {imapEmail && (
+                          <p className="mt-1 break-all text-xs text-muted-foreground">
+                            IMAP:{" "}
+                            <span className="font-mono">
+                              {String(c.config.imapHost ?? "")}:
+                              {String(c.config.imapPort ?? 993)}
+                            </span>
+                            {""}({c.config.imapSecure === false
+                              ? "STARTTLS"
+                              : "implicit TLS"}
+                            ) · SMTP:{" "}
+                            <span className="font-mono">
+                              {String(c.config.smtpHost ?? "")}:
+                              {String(c.config.smtpPort ?? 587)}
+                            </span>
+                            {""}({c.config.smtpSecure === true
+                              ? "implicit TLS"
+                              : "STARTTLS"}
+                            ) · user{" "}
+                            <span className="font-mono">
+                              {String(c.config.username ?? "")}
+                            </span>
+                          </p>
+                        )}
                         {smtp && (
                           <p className="mt-1 break-all text-xs text-muted-foreground">
                             SMTP server:{""}
@@ -757,10 +1169,80 @@ export function ChannelsManager({
                             Webhook: {c.webhookUrl}
                           </p>
                         )}
+                        {c.type === "textbee" && (
+                          <p className="mt-1 break-all text-xs text-muted-foreground">
+                            Device id:{" "}
+                            <span className="font-mono">
+                              {String(c.config.deviceId ?? "")}
+                            </span>{" "}
+                            · syncs received SMS via TextBee
+                          </p>
+                        )}
+                        {c.type === "sms_gateway" && (
+                          <>
+                            <p className="mt-1 break-all text-xs text-muted-foreground">
+                              Endpoint:{" "}
+                              <span className="font-mono">
+                                {String(c.config.endpoint ?? "")}
+                              </span>
+                            </p>
+                            {c.webhookUrl && (
+                              <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
+                                Webhook: {c.webhookUrl}
+                              </p>
+                            )}
+                          </>
+                        )}
                       </div>
                       {canManage && (
                         <div className="flex flex-wrap gap-2">
-                          {smtp ? (
+                          {sms ? (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={
+                                  busy === `test-${c.id}` ||
+                                  c.status === "disabled"
+                                }
+                                onClick={() => sendTestSocial(c)}
+                              >
+                                {busy === `test-${c.id}` ? (
+                                  <CircleNotch className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <PaperPlaneTilt className="h-3.5 w-3.5" />
+                                )}
+                                {""}
+                                Send test SMS
+                              </Button>
+                              {c.type === "textbee" && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busy === `sync-${c.id}`}
+                                  onClick={() =>
+                                    run(
+                                      `sync-${c.id}`,
+                                      () =>
+                                        api(
+                                          `/api/manage/channels/${c.id}/sync`,
+                                          { method: "POST" },
+                                        ),
+                                      "SMS inbox synced.",
+                                    )
+                                  }
+                                >
+                                  {busy === `sync-${c.id}` ? (
+                                    <CircleNotch className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <ArrowsClockwise className="h-3.5 w-3.5" />
+                                  )}
+                                  {""}
+                                  Sync
+                                </Button>
+                              )}
+                            </>
+                          ) : smtp || imapEmail ? (
                             <>
                               <Button
                                 size="sm"
@@ -772,13 +1254,38 @@ export function ChannelsManager({
                                 onClick={() => sendTestEmail(c)}
                               >
                                 {busy === `test-${c.id}` ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                                 ) : (
-                                  <Send className="h-3.5 w-3.5" />
+                                  <PaperPlaneTilt className="h-3.5 w-3.5" />
                                 )}
                                 {""}
                                 Send test email
                               </Button>
+                              {imapEmail && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busy === `sync-${c.id}`}
+                                  onClick={() =>
+                                    run(
+                                      `sync-${c.id}`,
+                                      () =>
+                                        api(`/api/manage/channels/${c.id}/sync`, {
+                                          method: "POST",
+                                        }),
+                                      "Inbox synced.",
+                                    )
+                                  }
+                                >
+                                  {busy === `sync-${c.id}` ? (
+                                    <CircleNotch className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <ArrowsClockwise className="h-3.5 w-3.5" />
+                                  )}
+                                  {""}
+                                  Sync
+                                </Button>
+                              )}
                             </>
                           ) : inbound ? (
                             <>
@@ -792,9 +1299,9 @@ export function ChannelsManager({
                                 onClick={() => sendTestEmail(c)}
                               >
                                 {busy === `test-${c.id}` ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                                 ) : (
-                                  <Send className="h-3.5 w-3.5" />
+                                  <PaperPlaneTilt className="h-3.5 w-3.5" />
                                 )}
                                 {""}
                                 Send test email
@@ -806,9 +1313,9 @@ export function ChannelsManager({
                                 onClick={() => rotateSecret(c)}
                               >
                                 {busy === `rotate-${c.id}` ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                                 ) : (
-                                  <KeyRound className="h-3.5 w-3.5" />
+                                  <Key className="h-3.5 w-3.5" />
                                 )}
                                 {""}
                                 Rotate secret
@@ -826,9 +1333,9 @@ export function ChannelsManager({
                                 onClick={() => sendTestSocial(c)}
                               >
                                 {busy === `test-${c.id}` ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                                 ) : (
-                                  <Send className="h-3.5 w-3.5" />
+                                  <PaperPlaneTilt className="h-3.5 w-3.5" />
                                 )}
                                 {""}
                                 Send test message
@@ -838,7 +1345,7 @@ export function ChannelsManager({
                                 variant="outline"
                                 disabled={
                                   busy === `oauth-${c.type}` ||
-                                  !socialOAuthConfigured[
+                                  !oauthConfigured[
                                     c.type as "facebook" | "instagram" | "x"
                                   ]
                                 }
@@ -849,9 +1356,78 @@ export function ChannelsManager({
                                 }
                               >
                                 {busy === `oauth-${c.type}` ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                                 ) : (
-                                  <RefreshCw className="h-3.5 w-3.5" />
+                                  <ArrowsClockwise className="h-3.5 w-3.5" />
+                                )}
+                                {""}
+                                Reconnect
+                              </Button>
+                            </>
+                          ) : oauthEmail ? (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={
+                                  busy === `test-${c.id}` ||
+                                  c.status === "disabled"
+                                }
+                                onClick={() => sendTestEmail(c)}
+                              >
+                                {busy === `test-${c.id}` ? (
+                                  <CircleNotch className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <PaperPlaneTilt className="h-3.5 w-3.5" />
+                                )}
+                                {""}
+                                Send test email
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy === `sync-${c.id}`}
+                                onClick={() =>
+                                  run(
+                                    `sync-${c.id}`,
+                                    () =>
+                                      api(`/api/manage/channels/${c.id}/sync`, {
+                                        method: "POST",
+                                      }),
+                                    "Inbox synced.",
+                                  )
+                                }
+                              >
+                                {busy === `sync-${c.id}` ? (
+                                  <CircleNotch className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <ArrowsClockwise className="h-3.5 w-3.5" />
+                                )}
+                                {""}
+                                Sync
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={
+                                  busy ===
+                                    `email-oauth-${String(c.config.provider ?? "")}` ||
+                                  !emailConfigured[
+                                    c.config
+                                      .provider as EmailOAuthProvider
+                                  ]
+                                }
+                                onClick={() =>
+                                  startEmailConnect(
+                                    c.config.provider as EmailOAuthProvider,
+                                  )
+                                }
+                              >
+                                {busy ===
+                                `email-oauth-${String(c.config.provider ?? "")}` ? (
+                                  <CircleNotch className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <ArrowsClockwise className="h-3.5 w-3.5" />
                                 )}
                                 {""}
                                 Reconnect
@@ -875,9 +1451,9 @@ export function ChannelsManager({
                                 }
                               >
                                 {busy === `sync-${c.id}` ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                                 ) : (
-                                  <RefreshCw className="h-3.5 w-3.5" />
+                                  <ArrowsClockwise className="h-3.5 w-3.5" />
                                 )}
                                 {""}
                                 Sync
@@ -906,9 +1482,9 @@ export function ChannelsManager({
                                   }
                                 >
                                   {busy === `sub-${c.id}` ? (
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                                   ) : (
-                                    <Zap className="h-3.5 w-3.5" />
+                                    <Lightning className="h-3.5 w-3.5" />
                                   )}
                                   {""}
                                   {c.subscriptionId ? "Renew" : "Subscribe"}
@@ -949,7 +1525,11 @@ export function ChannelsManager({
                             <Plug className="h-3.5 w-3.5" />{" "}
                             {c.status === "disabled" ? "Enable" : "Disable"}
                           </Button>
-                          {!inbound && !social && !smtp && c.hasSecret && (
+                          {!inbound &&
+                            !social &&
+                            !smtp &&
+                            !oauthEmail &&
+                            c.hasSecret && (
                             <Button
                               size="sm"
                               variant="ghost"
@@ -967,7 +1547,7 @@ export function ChannelsManager({
                                 )
                               }
                             >
-                              <Trash2 className="h-3.5 w-3.5" /> Secret
+                              <Trash className="h-3.5 w-3.5" /> Secret
                             </Button>
                           )}
                           <Button
@@ -978,9 +1558,9 @@ export function ChannelsManager({
                             onClick={() => deleteChannel(c)}
                           >
                             {busy === `delete-${c.id}` ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                             ) : (
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash className="h-3.5 w-3.5" />
                             )}
                             {""}
                             Delete
@@ -1022,6 +1602,7 @@ export function ChannelsManager({
                             />
                           </div>
                           {!social &&
+                            !oauthEmail &&
                             (c.type === "whatsapp" ? (
                               <div className="space-y-1.5">
                                 <Label htmlFor={`edit-address-${c.id}`}>
@@ -1056,6 +1637,30 @@ export function ChannelsManager({
                                     })
                                   }
                                   placeholder="team:..."
+                                />
+                              </div>
+                            ) : SMS_TYPES.has(c.type as ChannelType) ? (
+                              <div className="space-y-1.5">
+                                <Label htmlFor={`edit-address-${c.id}`}>
+                                  {c.type === "textbee"
+                                    ? "Device phone number / sender id"
+                                    : "Sender id"}
+                                </Label>
+                                <Input
+                                  id={`edit-address-${c.id}`}
+                                  required
+                                  value={editForm.address}
+                                  onChange={(e) =>
+                                    setEditForm({
+                                      ...editForm,
+                                      address: e.target.value,
+                                    })
+                                  }
+                                  placeholder={
+                                    c.type === "textbee"
+                                      ? "+2348012345678"
+                                      : "DeskNaija"
+                                  }
                                 />
                               </div>
                             ) : (
@@ -1271,6 +1876,305 @@ export function ChannelsManager({
                               </div>
                             </>
                           )}
+
+                          {c.type === "email_imap" && (
+                            <>
+                              <div className="space-y-1.5">
+                                <Label htmlFor={`edit-imap-host-${c.id}`}>
+                                  IMAP host
+                                </Label>
+                                <Input
+                                  id={`edit-imap-host-${c.id}`}
+                                  required
+                                  value={editForm.imapHost}
+                                  onChange={(e) =>
+                                    setEditForm({
+                                      ...editForm,
+                                      imapHost: e.target.value,
+                                    })
+                                  }
+                                  placeholder="imap.gmail.com"
+                                  autoComplete="off"
+                                />
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label htmlFor={`edit-imap-port-${c.id}`}>
+                                  IMAP port
+                                </Label>
+                                <Input
+                                  id={`edit-imap-port-${c.id}`}
+                                  type="number"
+                                  min={1}
+                                  max={65535}
+                                  required
+                                  value={editForm.imapPort}
+                                  onChange={(e) => {
+                                    const port = e.target.value;
+                                    setEditForm({
+                                      ...editForm,
+                                      imapPort: port,
+                                      imapSecure:
+                                        port === "993"
+                                          ? true
+                                          : port === "143"
+                                            ? false
+                                            : editForm.imapSecure,
+                                    });
+                                  }}
+                                />
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label htmlFor={`edit-imap-secure-${c.id}`}>
+                                  IMAP encryption
+                                </Label>
+                                <select
+                                  id={`edit-imap-secure-${c.id}`}
+                                  value={
+                                    editForm.imapSecure ? "tls" : "starttls"
+                                  }
+                                  onChange={(e) => {
+                                    const secure = e.target.value === "tls";
+                                    setEditForm({
+                                      ...editForm,
+                                      imapSecure: secure,
+                                      imapPort:
+                                        editForm.imapPort === "993" ||
+                                        editForm.imapPort === "143"
+                                          ? secure
+                                            ? "993"
+                                            : "143"
+                                          : editForm.imapPort,
+                                    });
+                                  }}
+                                  className="flex h-10 w-full cursor-pointer appearance-none rounded-md border border-input bg-card px-3.5 py-2 pr-9 text-sm text-foreground"
+                                >
+                                  <option value="tls">
+                                    Implicit TLS / SSL (port 993)
+                                  </option>
+                                  <option value="starttls">
+                                    STARTTLS (port 143)
+                                  </option>
+                                </select>
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label htmlFor={`edit-imap-smtp-host-${c.id}`}>
+                                  SMTP host
+                                </Label>
+                                <Input
+                                  id={`edit-imap-smtp-host-${c.id}`}
+                                  required
+                                  value={editForm.imapSmtpHost}
+                                  onChange={(e) =>
+                                    setEditForm({
+                                      ...editForm,
+                                      imapSmtpHost: e.target.value,
+                                    })
+                                  }
+                                  placeholder="smtp.gmail.com"
+                                  autoComplete="off"
+                                />
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label htmlFor={`edit-imap-smtp-port-${c.id}`}>
+                                  SMTP port
+                                </Label>
+                                <Input
+                                  id={`edit-imap-smtp-port-${c.id}`}
+                                  type="number"
+                                  min={1}
+                                  max={65535}
+                                  required
+                                  value={editForm.imapSmtpPort}
+                                  onChange={(e) => {
+                                    const port = e.target.value;
+                                    setEditForm({
+                                      ...editForm,
+                                      imapSmtpPort: port,
+                                      imapSmtpSecure:
+                                        port === "465"
+                                          ? true
+                                          : port === "587"
+                                            ? false
+                                            : editForm.imapSmtpSecure,
+                                    });
+                                  }}
+                                />
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label htmlFor={`edit-imap-smtp-secure-${c.id}`}>
+                                  SMTP encryption
+                                </Label>
+                                <select
+                                  id={`edit-imap-smtp-secure-${c.id}`}
+                                  value={
+                                    editForm.imapSmtpSecure ? "tls" : "starttls"
+                                  }
+                                  onChange={(e) => {
+                                    const secure = e.target.value === "tls";
+                                    setEditForm({
+                                      ...editForm,
+                                      imapSmtpSecure: secure,
+                                      imapSmtpPort:
+                                        editForm.imapSmtpPort === "465" ||
+                                        editForm.imapSmtpPort === "587"
+                                          ? secure
+                                            ? "465"
+                                            : "587"
+                                          : editForm.imapSmtpPort,
+                                    });
+                                  }}
+                                  className="flex h-10 w-full cursor-pointer appearance-none rounded-md border border-input bg-card px-3.5 py-2 pr-9 text-sm text-foreground"
+                                >
+                                  <option value="starttls">
+                                    STARTTLS (port 587)
+                                  </option>
+                                  <option value="tls">
+                                    Implicit TLS / SSL (port 465)
+                                  </option>
+                                </select>
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label htmlFor={`edit-imap-user-${c.id}`}>
+                                  Mailbox username
+                                </Label>
+                                <Input
+                                  id={`edit-imap-user-${c.id}`}
+                                  required
+                                  value={editForm.imapUsername}
+                                  onChange={(e) =>
+                                    setEditForm({
+                                      ...editForm,
+                                      imapUsername: e.target.value,
+                                    })
+                                  }
+                                  placeholder="support@yourcompany.com"
+                                  autoComplete="off"
+                                />
+                              </div>
+                            </>
+                          )}
+
+                          {c.type === "textbee" && (
+                            <div className="space-y-1.5">
+                              <Label htmlFor={`edit-deviceid-${c.id}`}>
+                                TextBee device id
+                              </Label>
+                              <Input
+                                id={`edit-deviceid-${c.id}`}
+                                required
+                                value={editForm.deviceId}
+                                onChange={(e) =>
+                                  setEditForm({
+                                    ...editForm,
+                                    deviceId: e.target.value,
+                                  })
+                                }
+                                placeholder="Device id from the TextBee dashboard"
+                              />
+                            </div>
+                          )}
+
+                          {c.type === "sms_gateway" && (
+                            <>
+                              <div className="space-y-1.5">
+                                <Label htmlFor={`edit-endpoint-${c.id}`}>
+                                  Gateway endpoint URL
+                                </Label>
+                                <Input
+                                  id={`edit-endpoint-${c.id}`}
+                                  required
+                                  value={editForm.endpoint}
+                                  onChange={(e) =>
+                                    setEditForm({
+                                      ...editForm,
+                                      endpoint: e.target.value,
+                                    })
+                                  }
+                                  placeholder="https://api.sms-provider.example/send"
+                                />
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label htmlFor={`edit-auth-header-${c.id}`}>
+                                  Auth header name
+                                </Label>
+                                <Input
+                                  id={`edit-auth-header-${c.id}`}
+                                  value={editForm.authHeader}
+                                  onChange={(e) =>
+                                    setEditForm({
+                                      ...editForm,
+                                      authHeader: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Authorization"
+                                />
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label htmlFor={`edit-auth-scheme-${c.id}`}>
+                                  Auth header scheme
+                                </Label>
+                                <Input
+                                  id={`edit-auth-scheme-${c.id}`}
+                                  value={editForm.authScheme}
+                                  onChange={(e) =>
+                                    setEditForm({
+                                      ...editForm,
+                                      authScheme: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Bearer (blank = raw key)"
+                                />
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label htmlFor={`edit-sender-field-${c.id}`}>
+                                  Sender field
+                                </Label>
+                                <Input
+                                  id={`edit-sender-field-${c.id}`}
+                                  value={editForm.senderField}
+                                  onChange={(e) =>
+                                    setEditForm({
+                                      ...editForm,
+                                      senderField: e.target.value,
+                                    })
+                                  }
+                                  placeholder="sender"
+                                />
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label htmlFor={`edit-to-field-${c.id}`}>
+                                  Recipient field
+                                </Label>
+                                <Input
+                                  id={`edit-to-field-${c.id}`}
+                                  value={editForm.toField}
+                                  onChange={(e) =>
+                                    setEditForm({
+                                      ...editForm,
+                                      toField: e.target.value,
+                                    })
+                                  }
+                                  placeholder="to"
+                                />
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label htmlFor={`edit-message-field-${c.id}`}>
+                                  Message field
+                                </Label>
+                                <Input
+                                  id={`edit-message-field-${c.id}`}
+                                  value={editForm.messageField}
+                                  onChange={(e) =>
+                                    setEditForm({
+                                      ...editForm,
+                                      messageField: e.target.value,
+                                    })
+                                  }
+                                  placeholder="message"
+                                />
+                              </div>
+                            </>
+                          )}
                         </div>
 
                         {social ? (
@@ -1279,16 +2183,28 @@ export function ChannelsManager({
                             Rename the channel here; reconnect to update the
                             account or tokens.
                           </p>
+                        ) : oauthEmail ? (
+                          <p className="text-xs text-muted-foreground">
+                            Mailbox authorization is managed by Reconnect.
+                            Rename the channel here; use Reconnect to re-authorize
+                            the mailbox or change its tokens.
+                          </p>
                         ) : c.type !== "email_inbound" ? (
                           <div className="space-y-1.5">
                             <Label htmlFor={`edit-secret-${c.id}`}>
-                              {c.type === "smtp"
-                                ? "New password / API token"
+                              {c.type === "smtp" || c.type === "email_imap"
+                                ? c.type === "email_imap"
+                                  ? "New mailbox password / app password"
+                                  : "New password / API token"
                                 : c.type === "whatsapp"
                                   ? "New access token"
                                   : c.type === "teams"
                                     ? "New Teams access token"
-                                    : "New client secret"}
+                                    : c.type === "textbee"
+                                      ? "New TextBee API key"
+                                      : c.type === "sms_gateway"
+                                        ? "New API key / webhook secret"
+                                        : "New client secret"}
                             </Label>
                             <Input
                               id={`edit-secret-${c.id}`}
@@ -1329,7 +2245,7 @@ export function ChannelsManager({
                             disabled={busy === `edit-${c.id}`}
                           >
                             {busy === `edit-${c.id}` ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
+                              <CircleNotch className="h-4 w-4 animate-spin" />
                             ) : (
                               <Check className="h-4 w-4" />
                             )}
@@ -1383,14 +2299,142 @@ export function ChannelsManager({
                     <option value="smtp">
                       Generic SMTP (ZeptoMail, Brevo, ...)
                     </option>
+                    <option value="email_imap">
+                      IMAP / SMTP mailbox (app password)
+                    </option>
                     <option value="email_inbound">
                       Inbound email (forwarding webhook)
                     </option>
                     <option value="whatsapp">WhatsApp Cloud</option>
                     <option value="teams">Microsoft Teams</option>
+                    <option value="textbee">TextBee SMS (Android device)</option>
+                    <option value="sms_gateway">
+                      Generic HTTP SMS gateway
+                    </option>
                   </select>
                 </div>
-                {form.type === "whatsapp" ? (
+                {form.type === "textbee" ? (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-address">
+                        Device phone number / sender id
+                      </Label>
+                      <Input
+                        id="ch-address"
+                        required
+                        value={form.address}
+                        onChange={(e) =>
+                          setForm({ ...form, address: e.target.value })
+                        }
+                        placeholder="+2348012345678"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-deviceid">TextBee device id</Label>
+                      <Input
+                        id="ch-deviceid"
+                        required
+                        value={form.deviceId}
+                        onChange={(e) =>
+                          setForm({ ...form, deviceId: e.target.value })
+                        }
+                        placeholder="Device id from the TextBee dashboard"
+                        autoComplete="off"
+                      />
+                    </div>
+                  </>
+                ) : form.type === "sms_gateway" ? (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-address">Sender id</Label>
+                      <Input
+                        id="ch-address"
+                        required
+                        value={form.address}
+                        onChange={(e) =>
+                          setForm({ ...form, address: e.target.value })
+                        }
+                        placeholder="DeskNaija"
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Sent as the sender field on outbound messages; also
+                        identifies this channel.
+                      </p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-endpoint">Gateway endpoint URL</Label>
+                      <Input
+                        id="ch-endpoint"
+                        required
+                        value={form.smsEndpoint}
+                        onChange={(e) =>
+                          setForm({ ...form, smsEndpoint: e.target.value })
+                        }
+                        placeholder="https://api.sms-provider.example/send"
+                        autoComplete="off"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-auth-header">
+                        Auth header name
+                      </Label>
+                      <Input
+                        id="ch-auth-header"
+                        value={form.smsAuthHeader}
+                        onChange={(e) =>
+                          setForm({ ...form, smsAuthHeader: e.target.value })
+                        }
+                        placeholder="Authorization"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-auth-scheme">
+                        Auth header scheme
+                      </Label>
+                      <Input
+                        id="ch-auth-scheme"
+                        value={form.smsAuthScheme}
+                        onChange={(e) =>
+                          setForm({ ...form, smsAuthScheme: e.target.value })
+                        }
+                        placeholder="Bearer (blank = raw key)"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-sender-field">Sender field</Label>
+                      <Input
+                        id="ch-sender-field"
+                        value={form.smsSenderField}
+                        onChange={(e) =>
+                          setForm({ ...form, smsSenderField: e.target.value })
+                        }
+                        placeholder="sender"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-to-field">Recipient field</Label>
+                      <Input
+                        id="ch-to-field"
+                        value={form.smsToField}
+                        onChange={(e) =>
+                          setForm({ ...form, smsToField: e.target.value })
+                        }
+                        placeholder="to"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-message-field">Message field</Label>
+                      <Input
+                        id="ch-message-field"
+                        value={form.smsMessageField}
+                        onChange={(e) =>
+                          setForm({ ...form, smsMessageField: e.target.value })
+                        }
+                        placeholder="message"
+                      />
+                    </div>
+                  </>
+                ) : form.type === "whatsapp" ? (
                   <>
                     <div className="space-y-1.5">
                       <Label htmlFor="ch-address">Phone number</Label>
@@ -1560,6 +2604,169 @@ export function ChannelsManager({
                       </p>
                     </div>
                   </>
+                ) : form.type === "email_imap" ? (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-address">Mailbox address</Label>
+                      <Input
+                        id="ch-address"
+                        type="email"
+                        required
+                        value={form.address}
+                        onChange={(e) =>
+                          setForm({ ...form, address: e.target.value })
+                        }
+                        placeholder="support@yourcompany.com"
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Used as the From address for replies and the default
+                        IMAP/SMTP username.
+                      </p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-imap-host">IMAP host</Label>
+                      <Input
+                        id="ch-imap-host"
+                        required
+                        value={form.imapHost}
+                        onChange={(e) =>
+                          setForm({ ...form, imapHost: e.target.value })
+                        }
+                        placeholder="imap.gmail.com"
+                        autoComplete="off"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-imap-port">IMAP port</Label>
+                      <Input
+                        id="ch-imap-port"
+                        type="number"
+                        min={1}
+                        max={65535}
+                        required
+                        value={form.imapPort}
+                        onChange={(e) => {
+                          const port = e.target.value;
+                          setForm({
+                            ...form,
+                            imapPort: port,
+                            imapSecure:
+                              port === "993"
+                                ? true
+                                : port === "143"
+                                  ? false
+                                  : form.imapSecure,
+                          });
+                        }}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-imap-secure">IMAP encryption</Label>
+                      <select
+                        id="ch-imap-secure"
+                        value={form.imapSecure ? "tls" : "starttls"}
+                        onChange={(e) => {
+                          const secure = e.target.value === "tls";
+                          setForm({
+                            ...form,
+                            imapSecure: secure,
+                            imapPort:
+                              form.imapPort === "993" || form.imapPort === "143"
+                                ? secure
+                                  ? "993"
+                                  : "143"
+                                : form.imapPort,
+                          });
+                        }}
+                        className="flex h-10 w-full cursor-pointer appearance-none rounded-md border border-input bg-card px-3.5 py-2 pr-9 text-sm text-foreground"
+                      >
+                        <option value="tls">
+                          Implicit TLS / SSL (port 993)
+                        </option>
+                        <option value="starttls">
+                          STARTTLS (port 143)
+                        </option>
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-imap-smtp-host">SMTP host</Label>
+                      <Input
+                        id="ch-imap-smtp-host"
+                        required
+                        value={form.imapSmtpHost}
+                        onChange={(e) =>
+                          setForm({ ...form, imapSmtpHost: e.target.value })
+                        }
+                        placeholder="smtp.gmail.com"
+                        autoComplete="off"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-imap-smtp-port">SMTP port</Label>
+                      <Input
+                        id="ch-imap-smtp-port"
+                        type="number"
+                        min={1}
+                        max={65535}
+                        required
+                        value={form.imapSmtpPort}
+                        onChange={(e) => {
+                          const port = e.target.value;
+                          setForm({
+                            ...form,
+                            imapSmtpPort: port,
+                            imapSmtpSecure:
+                              port === "465"
+                                ? true
+                                : port === "587"
+                                  ? false
+                                  : form.imapSmtpSecure,
+                          });
+                        }}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-imap-smtp-secure">
+                        SMTP encryption
+                      </Label>
+                      <select
+                        id="ch-imap-smtp-secure"
+                        value={form.imapSmtpSecure ? "tls" : "starttls"}
+                        onChange={(e) => {
+                          const secure = e.target.value === "tls";
+                          setForm({
+                            ...form,
+                            imapSmtpSecure: secure,
+                            imapSmtpPort:
+                              form.imapSmtpPort === "465" ||
+                              form.imapSmtpPort === "587"
+                                ? secure
+                                  ? "465"
+                                  : "587"
+                                : form.imapSmtpPort,
+                          });
+                        }}
+                        className="flex h-10 w-full cursor-pointer appearance-none rounded-md border border-input bg-card px-3.5 py-2 pr-9 text-sm text-foreground"
+                      >
+                        <option value="starttls">STARTTLS (port 587)</option>
+                        <option value="tls">
+                          Implicit TLS / SSL (port 465)
+                        </option>
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ch-imap-user">Mailbox username</Label>
+                      <Input
+                        id="ch-imap-user"
+                        value={form.imapUsername}
+                        onChange={(e) =>
+                          setForm({ ...form, imapUsername: e.target.value })
+                        }
+                        placeholder="Defaults to the mailbox address"
+                        autoComplete="off"
+                      />
+                    </div>
+                  </>
                 ) : form.type === "email_inbound" ? (
                   <div className="space-y-1.5">
                     <Label htmlFor="ch-address">Support mailbox address</Label>
@@ -1638,6 +2845,68 @@ export function ChannelsManager({
                     rotate it at any time.
                   </p>
                 </div>
+              ) : form.type === "textbee" ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="ch-secret">TextBee API key</Label>
+                  <Input
+                    id="ch-secret"
+                    type="password"
+                    required
+                    value={form.secret}
+                    onChange={(e) =>
+                      setForm({ ...form, secret: e.target.value })
+                    }
+                    placeholder="API key from the TextBee dashboard"
+                    autoComplete="new-password"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Stored encrypted and sent as the x-api-key header to
+                    TextBee. Never returned by the API.
+                  </p>
+                </div>
+              ) : form.type === "sms_gateway" ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="ch-secret">API key / webhook secret</Label>
+                  <Input
+                    id="ch-secret"
+                    type="password"
+                    required
+                    value={form.secret}
+                    onChange={(e) =>
+                      setForm({ ...form, secret: e.target.value })
+                    }
+                    placeholder="Gateway API key or shared webhook secret"
+                    autoComplete="new-password"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Stored encrypted. Used for the outbound auth header and to
+                    verify inbound webhook calls via x-inbound-secret. Shown
+                    once after creation.
+                  </p>
+                </div>
+              ) : form.type === "email_imap" ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="ch-secret">
+                    Mailbox password / app password
+                  </Label>
+                  <Input
+                    id="ch-secret"
+                    type="password"
+                    required
+                    value={form.secret}
+                    onChange={(e) =>
+                      setForm({ ...form, secret: e.target.value })
+                    }
+                    placeholder="App password from your mail provider"
+                    autoComplete="new-password"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Used for IMAP inbox sync and SMTP replies. Many providers
+                    (Gmail, Zoho, Outlook, Yahoo) require an app-specific
+                    password when 2FA is enabled. Stored encrypted with
+                    AES-256-GCM and never returned by the API.
+                  </p>
+                </div>
               ) : form.type === "smtp" ? (
                 <div className="space-y-1.5">
                   <Label htmlFor="ch-secret">SMTP password / API token</Label>
@@ -1696,7 +2965,7 @@ export function ChannelsManager({
                   disabled={busy === "create"}
                 >
                   {busy === "create" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   ) : (
                     <Plug className="h-4 w-4" />
                   )}{" "}
@@ -1783,7 +3052,7 @@ function PendingSocialPicker({
           onClick={() => onComplete(selected)}
         >
           {busy ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <CircleNotch className="h-3.5 w-3.5 animate-spin" />
           ) : (
             <Plug className="h-3.5 w-3.5" />
           )}

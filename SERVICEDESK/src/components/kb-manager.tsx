@@ -17,16 +17,16 @@ import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
 import {
   Plus,
-  Trash2,
-  Loader2,
+  Trash,
+  CircleNotch,
   BookOpen,
   Eye,
   Pencil,
-  Save,
+  FloppyDisk,
   Globe,
   FileText,
-  Search,
-} from "lucide-react";
+  MagnifyingGlass,
+} from "@phosphor-icons/react/ssr";
 import { PageHeader } from "@/components/page-header";
 
 type Article = {
@@ -149,9 +149,9 @@ function ArticleForm({
         </Button>
         <Button type="submit" variant="brand" disabled={busy}>
           {busy ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <CircleNotch className="h-4 w-4 animate-spin" />
           ) : (
-            <Save className="h-4 w-4" />
+            <FloppyDisk className="h-4 w-4" />
           )}{" "}
           Save article
         </Button>
@@ -304,7 +304,7 @@ export function KbManager({
                         className="text-muted-foreground hover:text-destructive"
                         title="Delete category"
                       >
-                        <Trash2 className="h-3 w-3" />
+                        <Trash className="h-3 w-3" />
                       </button>
                     </span>
                   ))}
@@ -334,7 +334,7 @@ export function KbManager({
                     disabled={busy === "cat-new" || !newCat.trim()}
                   >
                     {busy === "cat-new" ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <Plus className="h-3.5 w-3.5" />
                     )}{" "}
@@ -349,7 +349,7 @@ export function KbManager({
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[14rem] flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <MagnifyingGlass className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -483,7 +483,7 @@ export function KbManager({
                           className="rounded-md p-1.5 hover:bg-destructive/10 hover:text-destructive"
                           title="Delete"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>

@@ -17,7 +17,14 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
 import { API_SCOPES, API_SCOPE_LIST, type ApiScope } from "@/lib/api/scopes";
-import { Check, Copy, KeyRound, Loader2, Plus, Power } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Key as KeyRound,
+  CircleNotch,
+  Plus,
+  Power,
+} from "@phosphor-icons/react/ssr";
 
 export type ApiKeyRow = {
   id: string;
@@ -298,7 +305,7 @@ export function ApiKeysManager({
                       onClick={() => revoke(row)}
                     >
                       {busy === `revoke-${row.id}` ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         <Power className="h-3.5 w-3.5" />
                       )}
@@ -421,7 +428,7 @@ export function ApiKeysManager({
                   disabled={busy === "create"}
                 >
                   {busy === "create" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   ) : (
                     <Plus className="h-4 w-4" />
                   )}{" "}

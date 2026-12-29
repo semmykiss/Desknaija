@@ -15,15 +15,15 @@ import { PageHeader } from "@/components/page-header";
 import { formatRelative } from "@/lib/utils";
 import {
   Database,
-  Download,
-  Upload,
-  FileSpreadsheet,
-  FileJson,
-  Loader2,
-  CheckCircle2,
-  AlertTriangle,
-  History,
-} from "lucide-react";
+  DownloadSimple,
+  UploadSimple,
+  FileXls,
+  FileCode,
+  CircleNotch,
+  CheckCircle,
+  Warning,
+  ClockCounterClockwise,
+} from "@phosphor-icons/react/ssr";
 
 export type TransferEntityOption = {
   entity: "customers" | "tickets" | "kb_articles";
@@ -160,7 +160,7 @@ export function DataTransferManager({
 
       {error && (
         <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <Warning className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
@@ -172,7 +172,7 @@ export function DataTransferManager({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <CardTitle className="flex items-center gap-2 text-base">
-                    <FileSpreadsheet className="h-4 w-4 text-primary" />
+                    <FileXls className="h-4 w-4 text-primary" />
                     {item.plural}
                   </CardTitle>
                   <CardDescription className="mt-1">
@@ -196,9 +196,9 @@ export function DataTransferManager({
                       onClick={() => downloadExport(item.entity, "csv")}
                     >
                       {exporting === `${item.entity}:csv` ? (
-                        <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                        <CircleNotch className="mr-1.5 h-4 w-4 animate-spin" />
                       ) : (
-                        <Download className="mr-1.5 h-4 w-4" />
+                        <DownloadSimple className="mr-1.5 h-4 w-4" />
                       )}
                       CSV
                     </Button>
@@ -209,9 +209,9 @@ export function DataTransferManager({
                       onClick={() => downloadExport(item.entity, "json")}
                     >
                       {exporting === `${item.entity}:json` ? (
-                        <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                        <CircleNotch className="mr-1.5 h-4 w-4 animate-spin" />
                       ) : (
-                        <FileJson className="mr-1.5 h-4 w-4" />
+                        <FileCode className="mr-1.5 h-4 w-4" />
                       )}
                       JSON
                     </Button>
@@ -234,9 +234,9 @@ export function DataTransferManager({
                       disabled={importing}
                     >
                       {importing && importEntity === item.entity ? (
-                        <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                        <CircleNotch className="mr-1.5 h-4 w-4 animate-spin" />
                       ) : (
-                        <Upload className="mr-1.5 h-4 w-4" />
+                        <UploadSimple className="mr-1.5 h-4 w-4" />
                       )}
                       Upload CSV
                     </Button>
@@ -275,9 +275,9 @@ export function DataTransferManager({
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               {summary.status === "failed" ? (
-                <AlertTriangle className="h-4 w-4 text-destructive" />
+                <Warning className="h-4 w-4 text-destructive" />
               ) : (
-                <CheckCircle2 className="h-4 w-4 text-success" />
+                <CheckCircle className="h-4 w-4 text-success" />
               )}
               Import {summary.status}
             </CardTitle>
@@ -317,7 +317,7 @@ export function DataTransferManager({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <History className="h-4 w-4" />
+            <ClockCounterClockwise className="h-4 w-4" />
             Transfer history
           </CardTitle>
           <CardDescription>

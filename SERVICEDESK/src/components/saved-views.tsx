@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { Bookmark, Plus, Trash2 } from "lucide-react";
+import {
+  Bookmark,
+  Plus,
+  Trash,
+} from "@phosphor-icons/react/ssr";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -128,7 +132,7 @@ export function SavedViews({
                 title="Delete view"
                 aria-label={`Delete view ${v.name}`}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash className="h-3.5 w-3.5" />
               </button>
             </div>
           );

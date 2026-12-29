@@ -3,15 +3,15 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Download,
+  DownloadSimple,
   FileArchive,
-  FileSpreadsheet,
+  FileXls,
   FileText,
   Files,
   Image as ImageIcon,
-  Loader2,
-  Trash2,
-} from "lucide-react";
+  CircleNotch,
+  Trash,
+} from "@phosphor-icons/react/ssr";
 import { cn, formatRelative } from "@/lib/utils";
 import { formatFileSize } from "@/lib/portal-shared";
 
@@ -54,7 +54,7 @@ function fileKind(attachment: PortalVisibleAttachment): {
     /\.(xlsx?|csv)$/.test(name)
   )
     return {
-      icon: FileSpreadsheet,
+      icon: FileXls,
       tile: "bg-success/10 text-success ring-success/20",
     };
   if (mime.startsWith("text/") || /\.(txt|md|log)$/.test(name))
@@ -146,7 +146,7 @@ export function PortalAttachmentList({
               aria-label={`Download ${a.fileName}`}
               className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
             >
-              <Download className="h-3.5 w-3.5" />
+              <DownloadSimple className="h-3.5 w-3.5" />
             </a>
             {a.deletable && (
               <button
@@ -158,9 +158,9 @@ export function PortalAttachmentList({
                 className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
               >
                 {isDeleting ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash className="h-3.5 w-3.5" />
                 )}
               </button>
             )}

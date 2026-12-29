@@ -20,15 +20,15 @@ import { cn, formatRelative } from "@/lib/utils";
 import { describeRoutingRule } from "@/lib/chat-routing-engine";
 import {
   ArrowLeft,
-  History,
-  Loader2,
+  ClockCounterClockwise,
+  CircleNotch,
   Pencil,
   Plus,
   Power,
-  Route,
-  Save,
-  Trash2,
-} from "lucide-react";
+  Path,
+  FloppyDisk,
+  Trash,
+} from "@phosphor-icons/react/ssr";
 
 export type RoutingRuleView = {
   id: string;
@@ -346,9 +346,9 @@ function RuleForm({
         </Button>
         <Button type="submit" variant="brand" disabled={busy}>
           {busy ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <CircleNotch className="h-4 w-4 animate-spin" />
           ) : (
-            <Save className="h-4 w-4" />
+            <FloppyDisk className="h-4 w-4" />
           )}{" "}
           Save rule
         </Button>
@@ -448,7 +448,7 @@ export function ChatRoutingManager({
         <div>
           <h1 className="text-xl font-semibold">Chat routing</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Route new conversations by message keywords or page URL, then assign
+            Path new conversations by message keywords or page URL, then assign
             them to an online agent.
           </p>
         </div>
@@ -458,7 +458,7 @@ export function ChatRoutingManager({
             size="sm"
             onClick={() => setShowDecisions((v) => !v)}
           >
-            <History className="h-3.5 w-3.5" />{" "}
+            <ClockCounterClockwise className="h-3.5 w-3.5" />{" "}
             {showDecisions ? "Hide" : "Decisions"}
           </Button>
           <Button variant="outline" size="sm" asChild>
@@ -567,7 +567,7 @@ export function ChatRoutingManager({
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-                      <Route className="h-4 w-4" /> {r.name}
+                      <Path className="h-4 w-4" /> {r.name}
                       <Badge
                         className={cn(
                           "border-0",
@@ -623,7 +623,7 @@ export function ChatRoutingManager({
                         onClick={() => disable(r)}
                         aria-label={`Disable ${r.name}`}
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash className="h-4 w-4" />
                       </Button>
                     </div>
                   )}
@@ -654,7 +654,7 @@ export function ChatRoutingManager({
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <History className="h-4 w-4" /> Recent decisions
+              <ClockCounterClockwise className="h-4 w-4" /> Recent decisions
             </CardTitle>
             <CardDescription>Who got which chat and why.</CardDescription>
           </CardHeader>

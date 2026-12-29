@@ -1,7 +1,10 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { TrendingUp, TrendingDown } from "lucide-react";
+import {
+  TrendUp,
+  TrendDown,
+} from "@phosphor-icons/react/ssr";
 
 interface StatCardProps {
   title: string;
@@ -25,12 +28,12 @@ export function StatCard({
   hint = "vs prev period",
 }: StatCardProps) {
   return (
-    <div className="min-w-0 bg-card px-5 py-4 sm:px-6">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+    <div className="min-w-0 bg-card px-5 py-5 sm:px-6">
+      <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
         {title}
       </p>
-      <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="whitespace-nowrap text-[28px] font-semibold leading-none tracking-[-0.02em] text-foreground tabular-nums">
+      <div className="mt-2.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        <span className="whitespace-nowrap font-display text-[2.1rem] font-normal leading-none tracking-[-0.02em] text-foreground tabular-nums">
           {value}
         </span>
         {subtitle && (
@@ -50,9 +53,9 @@ export function StatCard({
             )}
           >
             {delta.positive ? (
-              <TrendingUp className="h-3 w-3" />
+              <TrendUp className="h-3 w-3" />
             ) : (
-              <TrendingDown className="h-3 w-3" />
+              <TrendDown className="h-3 w-3" />
             )}
             {delta.value}
           </span>

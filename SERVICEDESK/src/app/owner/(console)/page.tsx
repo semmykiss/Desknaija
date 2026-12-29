@@ -1,15 +1,15 @@
 import Link from "next/link";
 import {
-  Activity,
+  Pulse,
   ArrowUpRight,
-  Building2,
-  CircleDollarSign,
-  LifeBuoy,
-  ShieldAlert,
+  Buildings,
+  CurrencyCircleDollar,
+  Lifebuoy,
+  ShieldWarning,
   Ticket,
-  TrendingUp,
+  TrendUp,
   Users,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import {
   listPlatformTenants,
   listPlatformAudit,
@@ -49,7 +49,7 @@ export default async function OwnerOverviewPage() {
       label: "Workspaces",
       value: overview.tenants.total,
       hint: `${overview.tenants.active} active, ${overview.tenants.trialing} trialing`,
-      icon: Building2,
+      icon: Buildings,
     },
     {
       label: "Blocked licenses",
@@ -57,7 +57,7 @@ export default async function OwnerOverviewPage() {
       hint: overview.tenants.blocked
         ? "Login, portal and widget suspended"
         : "All workspaces are serving",
-      icon: ShieldAlert,
+      icon: ShieldWarning,
       danger: overview.tenants.blocked > 0,
     },
     {
@@ -84,13 +84,13 @@ export default async function OwnerOverviewPage() {
           <>
             <Link
               href="/owner/tenants"
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-muted/60 px-4 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent"
+              className="inline-flex h-10 items-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-medium text-foreground shadow-xs transition-colors hover:border-foreground/20 hover:bg-accent"
             >
-              <Building2 className="h-4 w-4" /> All workspaces
+              <Buildings className="h-4 w-4" /> All workspaces
             </Link>
             <Link
               href="/owner/tenants?new=1"
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-strong"
+              className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary-strong"
             >
               Provision workspace
             </Link>
@@ -103,10 +103,10 @@ export default async function OwnerOverviewPage() {
         <OwnerCard className="p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <CircleDollarSign className="h-3.5 w-3.5" /> Subscription MRR
+              <p className="flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                <CurrencyCircleDollar className="h-3.5 w-3.5 text-brass-text" /> Subscription MRR
               </p>
-              <p className="mt-2 text-3xl font-semibold tracking-tight text-foreground">
+              <p className="mt-3 font-display text-[2.4rem] font-normal leading-none tracking-[-0.02em] text-foreground tabular-nums">
                 {formatNaira(overview.billing.mrrNgn)}
               </p>
               <p className="mt-1.5 text-xs text-muted-foreground">
@@ -125,9 +125,11 @@ export default async function OwnerOverviewPage() {
                 Open billing console <ArrowUpRight className="h-3 w-3" />
               </Link>
             </div>
-            <div className="rounded-lg border border-border bg-muted/60 px-4 py-3">
-              <p className="text-[11px] text-muted-foreground">Trialing</p>
-              <p className="mt-1 text-2xl font-semibold text-foreground">
+            <div className="rounded-lg border border-border bg-background/70 px-4 py-3">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                Trialing
+              </p>
+              <p className="mt-1.5 font-display text-[1.8rem] font-normal leading-none text-foreground tabular-nums">
                 {overview.tenants.trialing}
               </p>
               <p className="mt-0.5 text-[11px] text-muted-foreground">
@@ -155,8 +157,8 @@ export default async function OwnerOverviewPage() {
 
         <OwnerCard className="p-6">
           <div className="flex items-center justify-between">
-            <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-              <TrendingUp className="h-3.5 w-3.5" /> Plan mix
+            <p className="flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              <TrendUp className="h-3.5 w-3.5 text-brass-text" /> Plan mix
             </p>
             <Link
               href="/owner/tenants"
@@ -204,10 +206,10 @@ export default async function OwnerOverviewPage() {
             <OwnerCard key={s.label} className="p-5">
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="text-xs font-medium text-muted-foreground">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                     {s.label}
                   </p>
-                  <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+                  <p className="mt-2.5 font-display text-[2rem] font-normal leading-none tracking-[-0.02em] text-foreground tabular-nums">
                     {s.value}
                   </p>
                 </div>
@@ -216,7 +218,7 @@ export default async function OwnerOverviewPage() {
                     "flex h-9 w-9 items-center justify-center rounded-lg border",
                     s.danger
                       ? "border-status-breached/25 bg-status-breached-soft text-status-breached"
-                      : "border-border bg-muted/60 text-foreground",
+                      : "border-brass/30 bg-background text-brass-text",
                   )}
                 >
                   <Icon className="h-4 w-4" />
@@ -233,7 +235,7 @@ export default async function OwnerOverviewPage() {
         <OwnerCard className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-border px-5 py-4 sm:px-6">
             <div>
-              <h2 className="text-sm font-semibold text-foreground">
+              <h2 className="font-display text-[1.15rem] font-normal tracking-[-0.01em] text-foreground">
                 Workspaces
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
@@ -296,8 +298,8 @@ export default async function OwnerOverviewPage() {
         <OwnerCard className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-border px-5 py-4 sm:px-6">
             <div>
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <Activity className="h-4 w-4 text-muted-foreground" /> Recent
+              <h2 className="flex items-center gap-2 font-display text-[1.15rem] font-normal tracking-[-0.01em] text-foreground">
+                <Pulse className="h-4 w-4 text-brass-text" /> Recent
                 activity
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
@@ -313,7 +315,7 @@ export default async function OwnerOverviewPage() {
           </div>
           {audit.length === 0 ? (
             <div className="flex flex-col items-center gap-2 p-8 text-center text-sm text-muted-foreground">
-              <LifeBuoy className="h-5 w-5 text-muted-foreground/70" />
+              <Lifebuoy className="h-5 w-5 text-muted-foreground/70" />
               No operator actions recorded yet.
             </div>
           ) : (

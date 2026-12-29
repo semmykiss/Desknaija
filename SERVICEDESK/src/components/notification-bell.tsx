@@ -5,17 +5,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Bell,
-  CheckCheck,
+  Checks,
   Ticket,
   UserPlus,
-  MessageSquare,
+  Chat,
   Star,
-  AlertTriangle,
-  Zap,
+  Warning,
+  Lightning,
+  ListChecks,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
+import { playNotificationTone } from "@/lib/ringtone";
 
 type Notification = {
   id: string;
@@ -30,12 +32,13 @@ type Notification = {
 const TYPE_ICON: Record<string, any> = {
   ticket: Ticket,
   assignment: UserPlus,
-  reply: MessageSquare,
-  customer_reply: MessageSquare,
-  chat: MessageSquare,
+  reply: Chat,
+  customer_reply: Chat,
+  chat: Chat,
   csat: Star,
-  sla: AlertTriangle,
-  automation: Zap,
+  sla: Warning,
+  automation: Lightning,
+  task: ListChecks,
 };
 
 type ToastNotification = {
@@ -81,6 +84,7 @@ export function NotificationBell({
 
   const showToast = useCallback((next: ToastNotification) => {
     setToast(next);
+    playNotificationTone();
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 8000);
   }, []);
@@ -229,7 +233,7 @@ export function NotificationBell({
               disabled={items.length === 0}
               className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/10 disabled:opacity-40"
             >
-              <CheckCheck className="h-3.5 w-3.5" /> Clear all
+              <Checks className="h-3.5 w-3.5" /> Clear all
             </button>
           </div>
           <div className="scrollbar-thin max-h-[24rem] overflow-y-auto">

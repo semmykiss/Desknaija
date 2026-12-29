@@ -20,30 +20,30 @@ import { api } from "@/lib/api-client";
 import { cn, formatRelative, initials } from "@/lib/utils";
 import {
   Users,
-  Mail,
-  Building2,
-  Smartphone,
-  Monitor,
+  Envelope,
+  Buildings,
+  DeviceMobile,
+  Desktop,
   MapPin,
   Globe,
   Clock,
-  MessageSquare,
+  Chat as MessageSquare,
   Pencil,
-  Trash2,
-  Search,
-  Loader2,
-  AlertCircle,
+  Trash,
+  MagnifyingGlass,
+  CircleNotch,
+  WarningCircle,
   Phone,
   Check,
-  LayoutGrid,
-  Table2,
-  Rows3,
+  GridFour,
+  Table as Table2,
+  Rows as Rows3,
   Plus,
-  Upload,
-  Download,
-  FileSpreadsheet,
-  CheckCircle2,
-} from "lucide-react";
+  UploadSimple,
+  DownloadSimple,
+  FileXls,
+  CheckCircle,
+} from "@phosphor-icons/react/ssr";
 
 type ViewMode = "grid" | "table" | "compact";
 const VIEW_STORAGE_KEY = "desknaija.customers.view.v2";
@@ -53,7 +53,7 @@ const VIEW_OPTIONS: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { mode: "grid", label: "Card view", icon: LayoutGrid },
+  { mode: "grid", label: "Card view", icon: GridFour },
   { mode: "table", label: "Table view", icon: Table2 },
   { mode: "compact", label: "Compact view", icon: Rows3 },
 ];
@@ -164,7 +164,7 @@ export function CustomersManager({
       <div className="flex flex-wrap items-center justify-between gap-3">
         {rows.length > 6 ? (
           <div className="relative max-w-sm flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -195,7 +195,7 @@ export function CustomersManager({
                 className="h-9 gap-1.5 rounded-xl px-3 text-xs"
                 onClick={() => setImporting(true)}
               >
-                <Upload className="h-3.5 w-3.5" /> Import CSV
+                <UploadSimple className="h-3.5 w-3.5" /> Import CSV
               </Button>
             </>
           )}
@@ -209,7 +209,7 @@ export function CustomersManager({
               href="/customer-import-template.csv"
               download="customer-import-template.csv"
             >
-              <Download className="h-3.5 w-3.5" /> Template CSV
+              <DownloadSimple className="h-3.5 w-3.5" /> Template CSV
             </a>
           </Button>
           <div
@@ -260,7 +260,7 @@ export function CustomersManager({
       ) : filtered.length === 0 ? (
         <div className="surface-panel flex flex-col items-center gap-2 p-10 text-center">
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-            <Search className="h-5 w-5" />
+            <MagnifyingGlass className="h-5 w-5" />
           </span>
           <p className="text-sm font-semibold">No customers match “{query}”</p>
           <p className="text-xs text-muted-foreground">
@@ -498,7 +498,7 @@ function CustomerTable({
                           aria-label={`Delete ${c.name}`}
                           title="Delete customer"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </td>
@@ -603,7 +603,7 @@ function CustomerCompactList({
                   aria-label={`Delete ${c.name}`}
                   title="Delete customer"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash className="h-3.5 w-3.5" />
                 </button>
               </div>
             )}
@@ -631,8 +631,8 @@ function CustomerCard({
   const fromChat =
     !!meta.device || !!(customer.metadata as Record<string, unknown>)?.chat;
   const DeviceIcon = /mobile|iphone|android/i.test(meta.device || "")
-    ? Smartphone
-    : Monitor;
+    ? DeviceMobile
+    : Desktop;
   const realEmail = isRealEmail(customer.email);
 
   return (
@@ -655,7 +655,7 @@ function CustomerCard({
             aria-label={`Delete ${customer.name}`}
             title="Delete customer"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
@@ -686,7 +686,7 @@ function CustomerCard({
           </div>
           {customer.company || profile.jobTitle ? (
             <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground">
-              <Building2 className="h-3 w-3 shrink-0" />{" "}
+              <Buildings className="h-3 w-3 shrink-0" />{" "}
               {[profile.jobTitle, customer.company].filter(Boolean).join(" ·")}
             </p>
           ) : (
@@ -700,7 +700,7 @@ function CustomerCard({
       <div className="mt-3.5 space-y-1.5 text-xs text-muted-foreground">
         {realEmail && (
           <p className="flex items-center gap-1.5 truncate">
-            <Mail className="h-3.5 w-3.5 shrink-0" />{" "}
+            <Envelope className="h-3.5 w-3.5 shrink-0" />{" "}
             <span className="truncate">{customer.email}</span>
           </p>
         )}
@@ -853,7 +853,7 @@ function CustomerDeleteDialog({
             role="alert"
             className="mt-3 flex items-start gap-2 rounded-xl border border-status-breached/25 bg-status-breached-soft px-3.5 py-2.5 text-sm text-status-breached"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+            <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
           </p>
         )}
 
@@ -873,9 +873,9 @@ function CustomerDeleteDialog({
             disabled={busy}
           >
             {busy ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <CircleNotch className="h-4 w-4 animate-spin" />
             ) : (
-              <Trash2 className="h-4 w-4" />
+              <Trash className="h-4 w-4" />
             )}
             {busy ? "Deleting…" : "Delete customer"}
           </Button>
@@ -1114,7 +1114,7 @@ function CustomerEditDialog({
               role="alert"
               className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+              <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
             </p>
           )}
 
@@ -1134,7 +1134,7 @@ function CustomerEditDialog({
               className={cn(saved && "bg-success")}
             >
               {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <CircleNotch className="h-4 w-4 animate-spin" />
               ) : saved ? (
                 <Check className="h-4 w-4" />
               ) : null}
@@ -1372,7 +1372,7 @@ function CustomerCreateDialog({
               role="alert"
               className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+              <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
             </p>
           )}
 
@@ -1392,7 +1392,7 @@ function CustomerCreateDialog({
               className={cn(saved && "bg-success")}
             >
               {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <CircleNotch className="h-4 w-4 animate-spin" />
               ) : saved ? (
                 <Check className="h-4 w-4" />
               ) : null}
@@ -1475,7 +1475,7 @@ function CustomerImportDialog({
         {result ? (
           <div className="mt-4 space-y-4">
             <div className="flex items-start gap-3 rounded-xl border border-success/25 bg-success/10 px-4 py-3 text-sm">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+              <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-success" />
               <div>
                 <p className="font-medium text-foreground">Import complete</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
@@ -1509,7 +1509,7 @@ function CustomerImportDialog({
             <div className="rounded-xl border border-border/70 bg-muted/30 p-3 text-xs text-muted-foreground">
               <div className="flex items-center justify-between gap-3">
                 <p className="flex items-center gap-1.5 font-medium text-foreground">
-                  <FileSpreadsheet className="h-4 w-4 text-primary" /> Need the
+                  <FileXls className="h-4 w-4 text-primary" /> Need the
                   right columns?
                 </p>
                 <Button
@@ -1523,7 +1523,7 @@ function CustomerImportDialog({
                     href="/customer-import-template.csv"
                     download="customer-import-template.csv"
                   >
-                    <Download className="h-3.5 w-3.5" /> Download template
+                    <DownloadSimple className="h-3.5 w-3.5" /> Download template
                   </a>
                 </Button>
               </div>
@@ -1562,7 +1562,7 @@ function CustomerImportDialog({
                 role="alert"
                 className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+                <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
               </p>
             )}
 
@@ -1577,9 +1577,9 @@ function CustomerImportDialog({
               </Button>
               <Button type="submit" variant="brand" disabled={busy || !file}>
                 {busy ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <CircleNotch className="h-4 w-4 animate-spin" />
                 ) : (
-                  <Upload className="h-4 w-4" />
+                  <UploadSimple className="h-4 w-4" />
                 )}
                 {busy ? "Importing…" : "Import customers"}
               </Button>

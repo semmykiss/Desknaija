@@ -112,8 +112,15 @@ const config: Config = {
         xl: "var(--shadow-xl)",
       },
       fontFamily: {
+        display: [
+          "var(--font-display)",
+          "Iowan Old Style",
+          "Palatino Linotype",
+          "Georgia",
+          "serif",
+        ],
         sans: [
-          "var(--font-geist-sans)",
+          "var(--font-sans)",
           "ui-sans-serif",
           "system-ui",
           "-apple-system",

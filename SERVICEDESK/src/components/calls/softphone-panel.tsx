@@ -15,18 +15,18 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import {
   Headset,
-  Loader2,
-  Mic,
-  MicOff,
+  CircleNotch,
+  Microphone as Mic,
+  MicrophoneSlash,
   Phone,
   PhoneCall,
   PhoneIncoming,
-  PhoneOff,
+  PhoneSlash,
   PauseCircle,
   PlayCircle,
   Power,
-  Signal,
-} from "lucide-react";
+  CellSignalHigh,
+} from "@phosphor-icons/react/ssr";
 import { providerLabel, type NumberRow, type SoftphoneSession } from "./types";
 
 type Phase =
@@ -504,7 +504,7 @@ export function SoftphonePanel({
             {selected && (
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 {selected.provider === "sip_trunk" ? (
-                  <Signal className="h-3.5 w-3.5" />
+                  <CellSignalHigh className="h-3.5 w-3.5" />
                 ) : (
                   <Phone className="h-3.5 w-3.5" />
                 )}
@@ -546,7 +546,7 @@ export function SoftphonePanel({
                   }
                 >
                   {busy === "connect" ? (
-                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    <CircleNotch className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Power className="mr-1.5 h-3.5 w-3.5" />
                   )}
@@ -554,7 +554,7 @@ export function SoftphonePanel({
                 </Button>
               ) : (
                 <Button size="sm" variant="outline" onClick={stopSoftphone}>
-                  <PhoneOff className="mr-1.5 h-3.5 w-3.5" /> Stop
+                  <PhoneSlash className="mr-1.5 h-3.5 w-3.5" /> Stop
                 </Button>
               )}
               {!micReady && canManage && candidates.length > 0 && (
@@ -598,7 +598,7 @@ export function SoftphonePanel({
                     disabled={busy === "accept"}
                   >
                     {busy === "accept" ? (
-                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      <CircleNotch className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <PhoneCall className="mr-1.5 h-3.5 w-3.5" />
                     )}
@@ -609,7 +609,7 @@ export function SoftphonePanel({
                     variant="outline"
                     onClick={declineIncoming}
                   >
-                    <PhoneOff className="mr-1.5 h-3.5 w-3.5" /> Decline
+                    <PhoneSlash className="mr-1.5 h-3.5 w-3.5" /> Decline
                   </Button>
                 </div>
               </div>
@@ -637,7 +637,7 @@ export function SoftphonePanel({
                     onClick={toggleMute}
                   >
                     {muted ? (
-                      <MicOff className="mr-1.5 h-3.5 w-3.5" />
+                      <MicrophoneSlash className="mr-1.5 h-3.5 w-3.5" />
                     ) : (
                       <Mic className="mr-1.5 h-3.5 w-3.5" />
                     )}
@@ -658,7 +658,7 @@ export function SoftphonePanel({
                     </Button>
                   )}
                   <Button size="sm" variant="destructive" onClick={hangup}>
-                    <PhoneOff className="mr-1.5 h-3.5 w-3.5" /> Hang up
+                    <PhoneSlash className="mr-1.5 h-3.5 w-3.5" /> Hang up
                   </Button>
                 </div>
               </div>
@@ -685,7 +685,7 @@ export function SoftphonePanel({
                   }
                 >
                   {busy === "dial" ? (
-                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    <CircleNotch className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <PhoneCall className="mr-1.5 h-3.5 w-3.5" />
                   )}

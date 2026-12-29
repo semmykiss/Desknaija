@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2 } from "lucide-react";
+import {
+  CircleNotch,
+} from "@phosphor-icons/react/ssr";
 
 export function InviteAcceptForm({
   token,
@@ -98,7 +100,7 @@ export function InviteAcceptForm({
         className="w-full"
         disabled={loading}
       >
-        {loading && <Loader2 className="h-4 w-4 animate-spin" />} Join workspace
+        {loading && <CircleNotch className="h-4 w-4 animate-spin" />} Join workspace
       </Button>
     </form>
   );

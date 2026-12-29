@@ -1579,10 +1579,21 @@ ever pasted into the product.
   a provider-shaped sample through the real ingest pipeline and links the
   resulting ticket.
 - **UI** (`src/components/channels-manager.tsx`): Connect/Reconnect buttons per
-  platform with server-side "app not configured" hints, a multi-account picker
-  for pending handshakes, and status/error surfacing from the OAuth callback.
+  platform, a multi-account picker for pending handshakes, and status/error
+  surfacing from the OAuth callback. Admins no longer see env var names:
+  provider app setup lives in the owner console and unconfigured providers show
+  a single "ask your platform owner" note.
 
 ### Configuration
+
+Provider apps are configured once per deployment by a platform owner under
+**Owner console → Provider apps** (`/owner/provider-apps`). Meta App ID/secret
+(+ webhook verify token) and X OAuth 2.0 client id/secret are encrypted at rest
+with `APP_ENCRYPTION_KEY` in `platform_provider_apps` (migration `0038`) and are
+never returned by the API. Workspace admins only see Connect/Reconnect; when a
+provider is not enabled they see a single "ask your platform owner" hint instead
+of environment-variable names. The rows below remain an optional fallback for
+existing deployments; a saved owner-console app always wins.
 
 ```bash
 # Meta app (Facebook Login + pages_messaging + Instagram messaging perms)
@@ -1601,6 +1612,11 @@ X_CLIENT_SECRET=""
 # FEATURE_SOCIAL_CHANNELS="1"   # env force-enable; per-tenant flag otherwise
 ```
 
+`GET /api/manage/channels/social/oauth/status` returns the effective
+per-platform Connect availability from the backend process (saved owner config
+plus backend env), and the settings page refreshes it on mount so a split
+frontend/backend deployment shows the same state.
+
 ### Tests
 
 - `tests/social.test.ts` (pure): payload extraction/normalisation for all
@@ -1610,6 +1626,8 @@ X_CLIENT_SECRET=""
   PKCE pairs, Meta/X code exchanges with paging and linked-Instagram handling,
   long-lived token fallback, token refresh and subscription field sets - all
   against an injected fetch.
+- `tests/provider-apps.test.ts` (pure): owner-console provider app validation
+  (numeric Meta App IDs, X client ids, trim/blank-secret-preserves behavior).
 - `tests/social-http.test.ts` (live, opt-in `RBAC_E2E=1`): the full OAuth flow
   against an in-process mock Meta/X provider - start/callback/picker/complete,
   single-use state, auto single-account connect, app-secret webhook auth,
@@ -1621,9 +1639,10 @@ X_CLIENT_SECRET=""
 
 ### Migration & rollback
 
-- Apply with `npm run migrate -- up` (`0024_social_oauth` adds
-  `social_oauth_states`; `0023_social_channels` added the ticket channel enum
-  values). Revert with `npm run migrate -- down 1`.
+- Apply with `npm run migrate -- up` (`0038_provider_apps` adds
+  `platform_provider_apps`; `0024_social_oauth` adds `social_oauth_states`;
+  `0023_social_channels` added the ticket channel enum values). Revert with
+  `npm run migrate -- down 1`.
 - Turning the `socialChannels` flag off is an instant rollback: connect
   buttons disappear, management routes 403 and webhooks for social entries are
   ignored, without touching stored connections or tickets.

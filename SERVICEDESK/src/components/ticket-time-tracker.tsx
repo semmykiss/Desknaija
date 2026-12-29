@@ -9,13 +9,13 @@ import { Badge } from "@/components/ui/badge";
 import { cn, formatDateTime, formatDuration } from "@/lib/utils";
 import {
   Clock,
-  Loader2,
+  CircleNotch,
   Play,
   Square,
-  Trash2,
+  Trash,
   Plus,
   Timer,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 
 export type TimeEntryItem = {
   id: string;
@@ -163,15 +163,18 @@ export function TicketTimeTracker({
 
   return (
     <section
-      className="rounded-2xl border border-border/70 bg-card p-5"
+      className="rounded-2xl border border-border/80 bg-card p-4 shadow-xs sm:p-5"
       aria-label="Time tracking"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-sm font-semibold tracking-tight">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            Support workflow
+          </p>
+          <h2 className="mt-1 flex items-center gap-2 font-display text-lg font-normal leading-snug text-foreground">
             <Timer className="h-4 w-4 text-primary" /> Time tracking
           </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             Track billable and non-billable effort spent on this ticket.
           </p>
         </div>
@@ -221,7 +224,7 @@ export function TicketTimeTracker({
               disabled={busy === `stop:${running.id}`}
             >
               {busy === `stop:${running.id}` ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <CircleNotch className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Square className="h-3.5 w-3.5" />
               )}
@@ -240,7 +243,7 @@ export function TicketTimeTracker({
             disabled={busy === "start"}
           >
             {busy === "start" ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <CircleNotch className="h-3.5 w-3.5 animate-spin" />
             ) : (
               <Play className="h-3.5 w-3.5" />
             )}
@@ -290,7 +293,7 @@ export function TicketTimeTracker({
             disabled={!minutes || busy === "manual"}
           >
             {busy === "manual" ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <CircleNotch className="h-3.5 w-3.5 animate-spin" />
             ) : (
               <Plus className="h-3.5 w-3.5" />
             )}
@@ -356,7 +359,7 @@ export function TicketTimeTracker({
                       disabled={busy === `stop:${entry.id}`}
                     >
                       {busy === `stop:${entry.id}` ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         <Square className="h-3 w-3" />
                       )}
@@ -372,9 +375,9 @@ export function TicketTimeTracker({
                       className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
                     >
                       {busy === `del:${entry.id}` ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                       ) : (
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash className="h-3.5 w-3.5" />
                       )}
                     </button>
                   )}
@@ -386,7 +389,7 @@ export function TicketTimeTracker({
       </ul>
 
       {sorted.length === 0 && (
-        <p className="mt-4 rounded-xl border border-dashed border-border px-4 py-5 text-center text-xs text-muted-foreground">
+        <p className="mt-3 rounded-lg bg-muted/30 px-3 py-2.5 text-center text-xs text-muted-foreground">
           {canManage
             ? "No time logged yet. Start a timer or add a manual entry above."
             : "No time has been logged on this ticket."}

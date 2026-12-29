@@ -5,7 +5,10 @@ import {
   OpenWidgetButton,
 } from "@/components/widget-demo-controls";
 import { WidgetEmbedSnippet } from "@/components/widget-embed-snippet";
-import { Inbox } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
+import {
+  Tray,
+} from "@phosphor-icons/react/ssr";
 
 export const metadata: Metadata = {
   title: "Live chat widget demo - DeskNaija",
@@ -18,7 +21,10 @@ export default function WidgetDemoPage() {
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
         <header className="mb-8">
-          <p className="text-sm font-medium text-primary">DeskNaija</p>
+          <div className="flex items-start justify-between gap-4">
+            <p className="text-sm font-medium text-primary">DeskNaija</p>
+            <ThemeToggle tone="outline" />
+          </div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
             Live chat widget demo
           </h1>
@@ -36,7 +42,7 @@ export default function WidgetDemoPage() {
               href="/dashboard/chat"
               className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium transition-colors hover:bg-muted/50"
             >
-              <Inbox className="h-4 w-4" /> Agent inbox
+              <Tray className="h-4 w-4" /> Agent inbox
             </Link>
           </div>
           <dl className="mt-5 flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
@@ -66,7 +72,7 @@ export default function WidgetDemoPage() {
         dangerouslySetInnerHTML={{
           __html: `
  var s = document.createElement('script');
- s.src = '/widget.js?v=11';
+ s.src = '/widget.js?v=12';
  s.setAttribute('data-tenant', 'desknaija-demo');
  s.setAttribute('data-greeting', 'Hi there! How can we help you today?');
  s.setAttribute('data-prechat', 'true');

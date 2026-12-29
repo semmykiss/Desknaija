@@ -4,7 +4,11 @@ import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, CheckCircle2, Star } from "lucide-react";
+import {
+  CircleNotch,
+  CheckCircle,
+  Star,
+} from "@phosphor-icons/react/ssr";
 import { cn } from "@/lib/utils";
 import { portalHref } from "@/lib/portal-shared";
 
@@ -56,11 +60,11 @@ export function SurveyForm({
   if (done) {
     return (
       <div className="py-6 text-center">
-        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success/10 text-success">
-          <CheckCircle2 className="h-8 w-8" />
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-brass/45 text-brass-text">
+          <CheckCircle className="h-7 w-7" weight="light" />
         </span>
-        <h2 className="mt-4 text-xl font-semibold tracking-tight">
-          Thank you for your feedback!
+        <h2 className="mt-4 font-display text-[1.75rem] font-normal leading-tight tracking-[-0.01em]">
+          Thank you for your feedback
         </h2>
         <p className="mt-1.5 text-sm text-muted-foreground">
           Your rating helps the support team keep improving.
@@ -148,7 +152,7 @@ export function SurveyForm({
       >
         {loading ? (
           <>
-            <Loader2 className="h-4 w-4 animate-spin" /> Sending…
+            <CircleNotch className="h-4 w-4 animate-spin" /> Sending…
           </>
         ) : (
           "Submit feedback"

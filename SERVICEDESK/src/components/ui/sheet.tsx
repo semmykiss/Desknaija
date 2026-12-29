@@ -3,7 +3,9 @@
 import * as React from "react";
 import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { cn } from "@/lib/utils";
-import { X } from "lucide-react";
+import {
+  X,
+} from "@phosphor-icons/react/ssr";
 
 const Sheet = SheetPrimitive.Root;
 const SheetTrigger = SheetPrimitive.Trigger;
@@ -17,7 +19,7 @@ const SheetOverlay = React.forwardRef<
   <SheetPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-[hsl(263_69%_14%/0.55)] backdrop-blur-sm animate-fade-in",
+      "fixed inset-0 z-50 bg-[hsl(218_55%_5%/0.62)] backdrop-blur-sm animate-fade-in",
       className,
     )}
     {...props}
@@ -49,7 +51,7 @@ const SheetContent = React.forwardRef<
     >
       <div className="flex items-start justify-between gap-4 border-b border-divider px-5 py-4">
         <div className="min-w-0 space-y-1">
-          <SheetPrimitive.Title className="text-base font-semibold tracking-tight">
+          <SheetPrimitive.Title className="font-display text-xl font-normal tracking-[-0.01em]">
             {title}
           </SheetPrimitive.Title>
           {description && (

@@ -228,15 +228,6 @@
     ".dc-assist-btn:hover{border-color:var(--dc-primary,#4C1D95);color:var(--dc-primary,#4C1D95)}",
     ".dc-assist-btn.dc-assist-primary{border-color:transparent;background:var(--dc-primary,#4C1D95);color:#FFFFFF}",
     ".dc-assist-btn.dc-assist-link{border:none;background:transparent;padding:2px 0;color:#635B76;text-decoration:underline;font-size:11px}",
-    ".dc-bot-row{display:flex;gap:6px}",
-    ".dc-bot-input{flex:1;min-width:0;height:34px;border:1px solid #E3DFEC;border-radius:6px;padding:0 10px;font-size:12px;font-family:inherit;color:#1C1230;background:#FFFFFF;outline:none}",
-    ".dc-bot-input:focus{border-color:var(--dc-primary,#4C1D95)}",
-    ".dc-bot-ask{height:34px;border:none;border-radius:6px;padding:0 12px;background:var(--dc-primary,#4C1D95);color:#FFFFFF;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}",
-    ".dc-bot-ask:disabled{opacity:.55;cursor:not-allowed}",
-    ".dc-bot-result{background:#FFFFFF;border:1px solid #E3DFEC;border-radius:6px;padding:9px 11px;font-size:12px;line-height:1.5;color:#1C1230;display:flex;flex-direction:column;gap:6px}",
-    ".dc-bot-result a{color:var(--dc-primary,#4C1D95);font-size:11px;text-decoration:underline}",
-    ".dc-bot-sources{display:flex;flex-direction:column;gap:2px}",
-    ".dc-assist-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}",
     ".dc-rtl .dc-msg.customer{align-self:flex-start;border-bottom-right-radius:8px;border-bottom-left-radius:5px}",
     ".dc-rtl .dc-msg.agent{align-self:flex-end;border-bottom-left-radius:8px;border-bottom-right-radius:5px}",
     ".dc-rtl .dc-msg .dc-time{text-align:left}",
@@ -255,8 +246,6 @@
   proactiveInterval: null,
     flows: [],
     flow: null,
-    botResult: null,
-    botPending: false,
     sending: false,
     lastTypingPing: 0,
     agentTyping: false,
@@ -680,7 +669,6 @@
       log: flow.welcomeMessage ? [{ who: "bot", text: flow.welcomeMessage }] : [],
       ended: false,
     };
-    state.botResult = null;
     renderAssist();
     scrollToBottom();
   }
@@ -749,7 +737,7 @@
       back.type = "button";
       back.className = "dc-assist-btn dc-assist-link";
       back.textContent = "Back to topics";
-      back.addEventListener("click", function () { state.flow = null; state.botResult = null; renderAssist(); });
+      back.addEventListener("click", function () { state.flow = null; renderAssist(); });
       actions.appendChild(back);
     }
     assistEl.appendChild(actions);
@@ -761,7 +749,6 @@
       state.flow.log.forEach(function (e) { if (e.who === "user") picks.push(e.text); });
     }
     state.flow = null;
-    state.botResult = null;
     var text = "I'd like to talk to an agent" +
       (flow && flow.name ? " about " + flow.name : "") +
       (extra ? " (" + extra + ")" : "") +
@@ -808,97 +795,6 @@
       });
   }
 
-  function askBot(question) {
-    var q = (question || "").trim();
-    if (!q || state.botPending) return;
-    state.botQuestion = q;
-    state.botPending = true;
-    renderAssist();
-    api("/api/chat/widget/bot", {
-      method: "POST",
-      body: JSON.stringify({ message: q }),
-    })
-      .then(function (d) {
-        state.botPending = false;
-        state.botResult = d && typeof d === "object" ? d : null;
-        renderAssist();
-      })
-      .catch(function () {
-        state.botPending = false;
-        state.botResult = { matched: false, answer: null, sources: [], suggestHandoff: true, error: true };
-        renderAssist();
-      });
-  }
-
-  function renderBotAssist() {
-    var title = document.createElement("p");
-    title.className = "dc-assist-title";
-    title.textContent = S("answerBotTitle", "Quick answers");
-    assistEl.appendChild(title);
-
-    var form = document.createElement("form");
-    form.className = "dc-bot-row";
-    var input = document.createElement("input");
-    input.type = "text";
-    input.className = "dc-bot-input";
-    input.placeholder = S("askPlaceholder", "Ask a question...");
-    input.disabled = state.botPending;
-    var btn = document.createElement("button");
-    btn.type = "submit";
-    btn.className = "dc-bot-ask";
-    btn.disabled = state.botPending;
-    btn.textContent = state.botPending ? "..." : "Ask";
-    form.appendChild(input);
-    form.appendChild(btn);
-    form.addEventListener("submit", function (e) {
-      e.preventDefault();
-      askBot(input.value);
-    });
-    assistEl.appendChild(form);
-
-    if (state.botResult) {
-      var card = document.createElement("div");
-      card.className = "dc-bot-result";
-      var text = document.createElement("span");
-      text.textContent = state.botResult.matched
-        ? (state.botResult.answer || "")
-        : (state.botResult.error
-            ? "Quick answers are unavailable right now."
-            : "I couldn't find a matching article. An agent can help.");
-      card.appendChild(text);
-      if (state.botResult.matched && state.botResult.sources && state.botResult.sources.length) {
-        var sources = document.createElement("div");
-        sources.className = "dc-bot-sources";
-        state.botResult.sources.forEach(function (src) {
-          var link = document.createElement("a");
-          link.href = state.config.baseUrl + "/portal/kb/" + encodeURIComponent(src.slug) + "?tenant=" + encodeURIComponent(state.config.tenant);
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-          link.textContent = src.title;
-          sources.appendChild(link);
-        });
-        card.appendChild(sources);
-      }
-      var actions = document.createElement("div");
-      actions.className = "dc-assist-actions";
-      if (!state.botResult.matched || state.botResult.suggestHandoff) {
-        var handoffBtn = document.createElement("button");
-        handoffBtn.type = "button";
-        handoffBtn.className = "dc-assist-btn dc-assist-primary";
-        handoffBtn.textContent = S("handoff", "Talk to an agent");
-        handoffBtn.addEventListener("click", function () {
-          var asked = state.botQuestion || "";
-          state.botResult = null;
-          updateAssist();
-          startConversationWithMessage("I need help with: " + asked);
-        });
-        actions.appendChild(handoffBtn);
-      }
-      card.appendChild(actions);
-      assistEl.appendChild(card);
-    }
-  }
-
   function renderAssist() {
     if (!assistEl) return;
     assistEl.innerHTML = "";
@@ -925,7 +821,6 @@
       });
     }
     if (state.flow) renderFlowAssist();
-    renderBotAssist();
   }
 
   function updateAssist() {
@@ -1006,8 +901,6 @@
     state.agentTyping = false;
     state.callSeq = 0;
     state.flow = null;
-    state.botResult = null;
-    state.botQuestion = "";
     if (csatEl) csatEl.classList.remove("dc-show");
     updateCallButton();
     updateCsatPrompt();
@@ -1673,7 +1566,7 @@
     scrollToBottom();
   }
 
-  var CALL_GATHER_TIMEOUT_MS = 1500;
+  var CALL_GATHER_TIMEOUT_MS = 800;
   var CALL_CONNECT_TIMEOUT_MS = 20000;
   var CALL_ICE_BATCH_MS = 150;
   var CALL_DISCONNECT_GRACE_MS = 6000;
@@ -2163,6 +2056,30 @@
         }, Promise.resolve());
       }
       state.callPendingIce = state.callPendingIce.concat(list);
+      return;
+    }
+
+    if (sig.action === "transfer") {
+      // Transfer call to target agent
+      if (!state.callId) return;
+      const targetAgentId = sig.targetAgent;
+      if (!targetAgentId) return;
+      // Create a new peer connection for the target agent
+      try {
+        var newPc = createCallPeer(state.callId);
+        attachCallMedia(newPc).then(function () {
+          callSendOffer(newPc, state.callId, false);
+        }).catch(function (e) {
+          sendCallSignal({ action: "end", callId: state.callId, reason: "media_error" });
+          callFinish(e.message || "Could not transfer call.");
+        });
+        // Update UI to show transferring state
+        state.callPhase = "transferring";
+        callSetPhase("active");
+      } catch (e) {
+        sendCallSignal({ action: "end", callId: state.callId, reason: "media_error" });
+        callFinish(e.message || "Could not transfer call.");
+      }
       return;
     }
 

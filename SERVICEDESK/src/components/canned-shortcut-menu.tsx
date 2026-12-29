@@ -1,6 +1,8 @@
 "use client";
 
-import { MessageSquareQuote } from "lucide-react";
+import {
+  Quotes,
+} from "@phosphor-icons/react/ssr";
 import { cn } from "@/lib/utils";
 import type { CannedShortcutItem } from "@/lib/canned-shortcuts";
 
@@ -51,7 +53,7 @@ export function CannedShortcutMenu({
                   : "text-muted-foreground hover:bg-muted",
               )}
             >
-              <MessageSquareQuote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+              <Quotes className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                   <span className="truncate font-medium text-foreground">

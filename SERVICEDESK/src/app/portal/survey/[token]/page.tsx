@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { Star } from "lucide-react";
+import {
+  Star,
+} from "@phosphor-icons/react/ssr";
 import { db } from "@/lib/db";
 import { tickets, tenants } from "@/lib/db/schema";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { PortalShell } from "@/components/portal-shell";
+import { PortalHero, PortalShell } from "@/components/portal-shell";
 import { SurveyForm } from "@/components/survey-form";
 import {
   getPortalContext,
@@ -53,18 +55,66 @@ export default async function SurveyPage({
   const ticket = row && row.tenant.id === tenant.id ? row.ticket : null;
 
   return (
-    <PortalShell tenantSlug={tenantSlug} branding={branding} narrow>
+    <PortalShell
+      tenantSlug={tenantSlug}
+      branding={branding}
+      narrow
+      hero={
+        <PortalHero
+          compact
+          narrow
+          eyebrow="Feedback"
+          title={
+            ticket ? (
+              <>
+                How did we do on your{" "}
+                <em className="italic" style={{ color: "#A9C3D6" }}>
+                  recent request?
+                </em>
+              </>
+            ) : (
+              <>
+                Share your{" "}
+                <em className="italic" style={{ color: "#A9C3D6" }}>
+                  feedback.
+                </em>
+              </>
+            )
+          }
+          description={
+            ticket
+              ? `Your feedback goes straight to the ${branding.brandName} support team.`
+              : undefined
+          }
+          meta={
+            ticket ? (
+              <span className="inline-flex items-center gap-2">
+                <Star
+                  className="h-3.5 w-3.5"
+                  style={{ color: "#A9C3D6" }}
+                />
+                {ticketNumber(ticket.number)} · {ticket.subject}
+              </span>
+            ) : undefined
+          }
+        />
+      }
+    >
       <div className="mx-auto max-w-xl">
-        <Card className="overflow-hidden">
-          <CardContent className="p-7 sm:p-9">
+        <Card className="relative overflow-hidden rounded-2xl border-border/70 shadow-sm">
+          <div
+            className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-primary/45 to-transparent"
+            aria-hidden="true"
+          />
+          <CardContent className="p-7 sm:p-10">
             {!ticket ? (
               <div className="py-8 text-center">
-                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground ring-1 ring-inset ring-border/70">
+                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-primary/20 bg-primary/[0.05] text-primary">
                   <Star className="h-5 w-5" />
                 </span>
-                <h1 className="mt-4 text-xl font-semibold tracking-tight">
+                <h2 className="font-display mt-4 text-[1.5rem] tracking-tight">
                   Survey not found
-                </h1>
+                </h2>
                 <p className="mt-2 text-sm text-muted-foreground">
                   This feedback link is invalid or has expired.
                 </p>
@@ -72,7 +122,7 @@ export default async function SurveyPage({
                   asChild
                   variant="outline"
                   size="sm"
-                  className="mt-5 rounded-lg"
+                  className="mt-5 rounded-full"
                 >
                   <Link href={portalHref("/portal", tenantSlug)}>
                     Visit the help centre
@@ -81,18 +131,6 @@ export default async function SurveyPage({
               </div>
             ) : (
               <>
-                <div className="mb-6 text-center">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-primary ring-1 ring-inset ring-primary/20">
-                    <Star className="h-3 w-3" /> {ticketNumber(ticket.number)}
-                  </span>
-                  <h1 className="mt-3 text-xl font-bold tracking-tight sm:text-2xl">
-                    {ticket.subject}
-                  </h1>
-                  <p className="mt-1.5 text-xs text-muted-foreground">
-                    Your feedback goes straight to the {branding.brandName}{" "}
-                    support team.
-                  </p>
-                </div>
                 {ticket.satisfactionScore != null ? (
                   <div className="py-6 text-center">
                     <div

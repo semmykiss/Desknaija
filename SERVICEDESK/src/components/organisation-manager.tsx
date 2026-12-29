@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import {
   Card,
   CardContent,
@@ -18,21 +17,19 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import {
-  Building2,
+  Buildings,
   Users,
   ShieldCheck,
-  History,
+  ClockCounterClockwise,
   Plus,
-  Loader2,
+  CircleNotch,
   Lock,
   Power,
-  Trash2,
-  UserPlus,
-  UserMinus,
-  KeyRound,
-  ClipboardList,
-} from "lucide-react";
+  Trash,
+  ClipboardText,
+} from "@phosphor-icons/react/ssr";
 import { PageHeader } from "@/components/page-header";
+import { RbacWorkspace } from "@/components/rbac-workspace";
 
 type Department = {
   id: string;
@@ -153,30 +150,51 @@ type Props = {
 };
 
 type TabKey =
-  "departments" | "groups" | "members" | "roles" | "taxonomy" | "audit";
+  "departments" | "groups" | "roles" | "taxonomy" | "audit";
 
 export function OrganisationManager(props: Props) {
-  const { permissions: p, currentUserId } = props;
+  const { permissions: p } = props;
   const router = useRouter();
   const tabs = useMemo(() => {
-    const list: { key: TabKey; label: string; icon: any }[] = [];
+    const list: { key: TabKey; label: string; icon: any; count?: number }[] =
+      [];
     if (p.departmentView)
-      list.push({ key: "departments", label: "Departments", icon: Building2 });
-    if (p.groupView) list.push({ key: "groups", label: "Groups", icon: Users });
-    if (p.userView)
-      list.push({ key: "members", label: "Members", icon: Users });
+      list.push({
+        key: "departments",
+        label: "Departments",
+        icon: Buildings,
+        count: props.departments.length,
+      });
+    if (p.groupView)
+      list.push({
+        key: "groups",
+        label: "Groups",
+        icon: Users,
+        count: props.groups.length,
+      });
     if (p.roleView)
-      list.push({ key: "roles", label: "Roles & access", icon: ShieldCheck });
+      list.push({
+        key: "roles",
+        label: "Roles & access",
+        icon: ShieldCheck,
+        count: props.roles.length,
+      });
     if (p.taxonomyEnabled)
       list.push({
         key: "taxonomy",
         label: "Ticket setup",
-        icon: ClipboardList,
+        icon: ClipboardText,
+        count: props.ticketTypes.length + props.customFields.length,
       });
     if (p.auditView)
-      list.push({ key: "audit", label: "Audit log", icon: History });
+      list.push({
+        key: "audit",
+        label: "Audit log",
+        icon: ClockCounterClockwise,
+        count: props.audit.length,
+      });
     return list;
-  }, [p]);
+  }, [p, props.audit, props.customFields, props.departments, props.groups, props.roles, props.ticketTypes]);
   const [tab, setTab] = useState<TabKey>(tabs[0]?.key ?? "departments");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -202,8 +220,8 @@ export function OrganisationManager(props: Props) {
     <div className="space-y-6">
       <PageHeader
         title="Organisation"
-        subtitle="Departments, support groups, members, roles and the audit trail. Nothing with ticket history is ever deleted."
-        icon={<Building2 className="h-5 w-5" />}
+        subtitle="Departments, support groups, roles and the audit trail. Nothing with ticket history is ever deleted."
+        icon={<Buildings className="h-5 w-5" />}
       />
 
       <div
@@ -224,11 +242,23 @@ export function OrganisationManager(props: Props) {
             className={cn(
               "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
               tab === t.key
-                ? "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)]"
+                ? "bg-primary text-primary-foreground shadow-xs"
                 : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
             )}
           >
             <t.icon className="h-4 w-4" /> {t.label}
+            {typeof t.count === "number" && (
+              <span
+                className={cn(
+                  "ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none",
+                  tab === t.key
+                    ? "bg-primary-foreground/20 text-primary-foreground"
+                    : "bg-muted text-muted-foreground",
+                )}
+              >
+                {t.count}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -259,19 +289,14 @@ export function OrganisationManager(props: Props) {
           activeDepartments={activeDepartments}
         />
       )}
-      {tab === "members" && p.userView && (
-        <MembersTab
-          {...props}
-          busy={busy}
-          run={run}
-          currentUserId={currentUserId}
-        />
-      )}
       {tab === "roles" && p.roleView && (
-        <RolesTab
-          {...props}
-          busy={busy}
-          run={run}
+        <RbacWorkspace
+          permissions={p}
+          roles={props.roles}
+          assignments={props.assignments}
+          permissionCatalogue={props.permissionCatalogue}
+          departments={props.departments}
+          groups={props.groups}
           activeMembers={activeMembers}
           activeDepartments={activeDepartments}
           activeGroups={activeGroups}
@@ -379,7 +404,7 @@ function DepartmentsTab({
                         }
                       >
                         {busy === d.id && (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                         )}{" "}
                         Save
                       </Button>
@@ -562,7 +587,7 @@ function DepartmentsTab({
                 disabled={busy === "create-dept"}
               >
                 {busy === "create-dept" && (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <CircleNotch className="h-4 w-4 animate-spin" />
                 )}{" "}
                 Create department
               </Button>
@@ -661,7 +686,7 @@ function GroupsTab({
                         );
                       }}
                     >
-                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                      <Trash className="h-3.5 w-3.5" /> Delete
                     </Button>
                   </div>
                 )}
@@ -781,7 +806,7 @@ function GroupsTab({
                 disabled={busy === "create-group"}
               >
                 {busy === "create-group" && (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <CircleNotch className="h-4 w-4 animate-spin" />
                 )}{" "}
                 Create group
               </Button>
@@ -797,614 +822,9 @@ function GroupsTab({
 /* Members */
 /* -------------------------------------------------------------------------- */
 
-function MembersTab({
-  members,
-  permissions,
-  busy,
-  run,
-  currentUserId,
-  departments,
-  groups,
-}: Props & {
-  busy: string;
-  run: (k: string, fn: () => Promise<unknown>) => Promise<void>;
-  currentUserId: string;
-}) {
-  const [search, setSearch] = useState("");
-  const visible = members.filter(
-    (m) =>
-      !search ||
-      m.name.toLowerCase().includes(search.toLowerCase()) ||
-      m.email.toLowerCase().includes(search.toLowerCase()),
-  );
-  return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-        <div>
-          <CardTitle>Workspace members</CardTitle>
-          <CardDescription>
-            {members.filter((m) => m.isActive).length} active ·{" "}
-            {members.filter((m) => !m.isActive).length} deactivated. Members are
-            never deleted.
-          </CardDescription>
-        </div>
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search members…"
-          className="h-9 w-56"
-        />
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className="divide-y">
-          {visible.map((m) => {
-            const deptNames = departments
-              .filter((d) => (m as any).departmentIds?.includes(d.id))
-              .map((d) => d.name);
-            return (
-              <div
-                key={m.id}
-                className={cn(
-                  "flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center",
-                  !m.isActive && "opacity-60",
-                )}
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
-                    {m.name}{" "}
-                    {m.id === currentUserId && (
-                      <span className="text-xs font-normal text-muted-foreground">
-                        (you)
-                      </span>
-                    )}
-                    {!m.isActive && (
-                      <Badge variant="secondary" className="ml-2">
-                        Deactivated
-                      </Badge>
-                    )}
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {m.email}
-                    {m.title ? ` · ${m.title}` : ""}
-                    {m.role ? ` · legacy role: ${m.role}` : ""}
-                  </p>
-                  {deptNames && deptNames.length > 0 && (
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                      Departments: {deptNames.join(",")}
-                    </p>
-                  )}
-                </div>
-                {permissions.userManage && m.id !== currentUserId && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy === m.id}
-                    onClick={() =>
-                      run(m.id, () =>
-                        api(`/api/agents/${m.id}`, {
-                          method: "PATCH",
-                          body: { isActive: !m.isActive },
-                        }),
-                      )
-                    }
-                  >
-                    {busy === m.id ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : m.isActive ? (
-                      <UserMinus className="h-3.5 w-3.5" />
-                    ) : (
-                      <UserPlus className="h-3.5 w-3.5" />
-                    )}
-                    {m.isActive ? "Deactivate" : "Reactivate"}
-                  </Button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        <p className="border-t px-5 py-3 text-xs text-muted-foreground">
-          To add a member, send an invitation from the{" "}
-          <a
-            className="font-medium text-primary underline"
-            href="/dashboard/agents"
-          >
-            Agents page
-          </a>
-          . Invitations capture the role and scope granted.
-        </p>
-      </CardContent>
-    </Card>
-  );
-}
-
 /* -------------------------------------------------------------------------- */
 /* Roles & assignments */
 /* -------------------------------------------------------------------------- */
-
-function RolesTab({
-  roles,
-  assignments,
-  permissionCatalogue,
-  members,
-  departments,
-  groups,
-  permissions,
-  busy,
-  run,
-  activeMembers,
-  activeDepartments,
-  activeGroups,
-}: Props & {
-  busy: string;
-  run: (k: string, fn: () => Promise<unknown>) => Promise<void>;
-  activeMembers: Member[];
-  activeDepartments: Department[];
-  activeGroups: Group[];
-}) {
-  const [roleForm, setRoleForm] = useState<{
-    name: string;
-    description: string;
-    permissions: string[];
-  }>({ name: "", description: "", permissions: [] });
-  const [assignForm, setAssignForm] = useState({
-    userId: "",
-    roleId: "",
-    scopeType: "department",
-    scopeId: "",
-  });
-  const [showPerms, setShowPerms] = useState<string | null>(null);
-
-  const categories = useMemo(() => {
-    const map = new Map<string, typeof permissionCatalogue>();
-    for (const perm of permissionCatalogue) {
-      const list = map.get(perm.category) ?? [];
-      list.push(perm);
-      map.set(perm.category, list);
-    }
-    return [...map.entries()];
-  }, [permissionCatalogue]);
-
-  const assignableRoles = roles.filter(
-    (r) => r.isActive && r.key !== "platform_admin",
-  );
-  const scopeTargets =
-    assignForm.scopeType === "department"
-      ? activeDepartments
-      : assignForm.scopeType === "group"
-        ? activeGroups
-        : [];
-
-  return (
-    <div className="space-y-6">
-      {permissions.userManage && (
-        <div className="flex flex-col gap-2 rounded-xl border border-primary/20 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium">
-              Job-description module access
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Assign view/manage modules per agent on Agents &amp; Teams
-              without creating a new role for every job description.
-            </p>
-          </div>
-          <Link
-            href="/dashboard/agents"
-            className="inline-flex shrink-0 items-center justify-center rounded-md border border-input bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent"
-          >
-            Open Agents &amp; Teams
-          </Link>
-        </div>
-      )}
-      <div className="grid gap-6 xl:grid-cols-2">
-        {/* Assignments */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Role assignments</CardTitle>
-            <CardDescription>
-              Each assignment bundles a role&apos;s permissions at one scope:
-              own tickets, a group, a department, or the whole tenant.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="divide-y">
-              {assignments.length === 0 && (
-                <p className="px-5 py-4 text-sm text-muted-foreground">
-                  No assignments yet.
-                </p>
-              )}
-              {assignments.map((a) => {
-                const target = a.scopeId
-                  ? (departments.find((d) => d.id === a.scopeId)?.name ??
-                    groups.find((g) => g.id === a.scopeId)?.name ??
-                    a.scopeId)
-                  : null;
-                return (
-                  <div key={a.id} className="flex items-center gap-3 px-5 py-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">
-                        {a.userName}{" "}
-                        <span className="font-normal text-muted-foreground">
-                          · {a.roleName}
-                        </span>
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {a.scopeType} scope{target ? `: ${target}` : ""} ·{" "}
-                        {a.userEmail}
-                      </p>
-                    </div>
-                    {permissions.roleManage && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy === "revoke:" + a.id}
-                        onClick={() => {
-                          if (
-                            !confirm(
-                              `Revoke ${a.userName}'s ${a.roleName} assignment?`,
-                            )
-                          )
-                            return;
-                          run("revoke:" + a.id, () =>
-                            api(`/api/org/assignments/${a.id}`, {
-                              method: "DELETE",
-                            }),
-                          );
-                        }}
-                      >
-                        {busy === "revoke:" + a.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <UserMinus className="h-3.5 w-3.5" />
-                        )}{" "}
-                        Revoke
-                      </Button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Grant */}
-        {permissions.roleManage && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <KeyRound className="h-4 w-4" /> Grant an assignment
-              </CardTitle>
-              <CardDescription>
-                You can only grant permissions and scopes you hold yourself.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form
-                className="space-y-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const role = roles.find((r) => r.id === assignForm.roleId);
-                  const needsTarget =
-                    assignForm.scopeType === "department" ||
-                    assignForm.scopeType === "group";
-                  const scopeId = needsTarget
-                    ? assignForm.scopeId || scopeTargets[0]?.id || null
-                    : null;
-                  run("assign", async () => {
-                    await api("/api/org/assignments", {
-                      method: "POST",
-                      body: {
-                        userId: assignForm.userId,
-                        roleId: assignForm.roleId,
-                        scopeType: assignForm.scopeType,
-                        scopeId,
-                      },
-                    });
-                    setAssignForm({
-                      userId: "",
-                      roleId: "",
-                      scopeType: "department",
-                      scopeId: "",
-                    });
-                    void role;
-                  });
-                }}
-              >
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="as-user">Member</Label>
-                    <Select
-                      id="as-user"
-                      value={assignForm.userId}
-                      onChange={(e) =>
-                        setAssignForm({ ...assignForm, userId: e.target.value })
-                      }
-                      className="h-10"
-                      required
-                    >
-                      <option value="">Choose…</option>
-                      {activeMembers.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="as-role">Role</Label>
-                    <Select
-                      id="as-role"
-                      value={assignForm.roleId}
-                      onChange={(e) =>
-                        setAssignForm({ ...assignForm, roleId: e.target.value })
-                      }
-                      className="h-10"
-                      required
-                    >
-                      <option value="">Choose…</option>
-                      {assignableRoles.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="as-scope">Scope</Label>
-                    <Select
-                      id="as-scope"
-                      value={assignForm.scopeType}
-                      onChange={(e) =>
-                        setAssignForm({
-                          ...assignForm,
-                          scopeType: e.target.value,
-                          scopeId: "",
-                        })
-                      }
-                      className="h-10"
-                    >
-                      <option value="own">Own tickets</option>
-                      <option value="group">One group</option>
-                      <option value="department">One department</option>
-                      <option value="tenant">Whole tenant</option>
-                    </Select>
-                  </div>
-                  {scopeTargets.length > 0 && (
-                    <div className="space-y-1.5">
-                      <Label htmlFor="as-target">
-                        {assignForm.scopeType === "department"
-                          ? "Department"
-                          : "Group"}
-                      </Label>
-                      <Select
-                        id="as-target"
-                        value={assignForm.scopeId || scopeTargets[0]?.id || ""}
-                        onChange={(e) =>
-                          setAssignForm({
-                            ...assignForm,
-                            scopeId: e.target.value,
-                          })
-                        }
-                        className="h-10"
-                      >
-                        {scopeTargets.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                  )}
-                </div>
-                <Button
-                  type="submit"
-                  className="w-full"
-                  disabled={
-                    busy === "assign" ||
-                    !assignForm.userId ||
-                    !assignForm.roleId
-                  }
-                >
-                  {busy === "assign" && (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  )}{" "}
-                  Grant assignment
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-
-      {/* Roles */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Roles</CardTitle>
-          <CardDescription>
-            Default system roles are fixed; create custom roles to bundle
-            exactly the permissions you need.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="divide-y">
-            {roles.map((r) => (
-              <div key={r.id} className="px-5 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-medium">
-                      {r.name}{" "}
-                      <span className="font-mono text-xs font-normal text-muted-foreground">
-                        {r.key}
-                      </span>
-                      {r.isSystem && (
-                        <Badge variant="secondary" className="ml-2">
-                          System
-                        </Badge>
-                      )}
-                      {!r.isActive && (
-                        <Badge variant="secondary" className="ml-2">
-                          Inactive
-                        </Badge>
-                      )}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {r.description} · {r.permissions.length} permissions ·{" "}
-                      {r.assignmentCount} active assignments
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() =>
-                        setShowPerms(showPerms === r.id ? null : r.id)
-                      }
-                    >
-                      {showPerms === r.id ? "Hide" : "Permissions"}
-                    </Button>
-                    {permissions.roleManage && !r.isSystem && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy === "role-del:" + r.id}
-                        onClick={() => {
-                          if (!confirm(`Delete custom role ${r.name}?`)) return;
-                          run("role-del:" + r.id, () =>
-                            api(`/api/org/roles/${r.id}`, { method: "DELETE" }),
-                          );
-                        }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" /> Delete
-                      </Button>
-                    )}
-                  </div>
-                </div>
-                {showPerms === r.id && (
-                  <p className="mt-2 flex flex-wrap gap-1">
-                    {r.permissions.length === 0 && (
-                      <span className="text-xs text-muted-foreground">
-                        No permissions (deny by default).
-                      </span>
-                    )}
-                    {r.permissions.map((code) => (
-                      <code
-                        key={code}
-                        className="rounded bg-muted px-1.5 py-0.5 text-[11px]"
-                      >
-                        {code}
-                      </code>
-                    ))}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      {permissions.roleManage && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Plus className="h-4 w-4" /> New custom role
-            </CardTitle>
-            <CardDescription>
-              Select only the permissions the role should bundle. You cannot
-              bundle permissions you do not hold.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form
-              className="space-y-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                run("create-role", async () => {
-                  await api("/api/org/roles", {
-                    method: "POST",
-                    body: {
-                      name: roleForm.name,
-                      description: roleForm.description || null,
-                      permissions: roleForm.permissions,
-                    },
-                  });
-                  setRoleForm({ name: "", description: "", permissions: [] });
-                });
-              }}
-            >
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="role-name">Role name</Label>
-                  <Input
-                    id="role-name"
-                    value={roleForm.name}
-                    onChange={(e) =>
-                      setRoleForm({ ...roleForm, name: e.target.value })
-                    }
-                    placeholder="Billing supervisor"
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="role-desc">Description</Label>
-                  <Input
-                    id="role-desc"
-                    value={roleForm.description}
-                    onChange={(e) =>
-                      setRoleForm({ ...roleForm, description: e.target.value })
-                    }
-                  />
-                </div>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {categories.map(([cat, perms]) => (
-                  <fieldset key={cat} className="rounded-lg border p-3">
-                    <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      {cat}
-                    </legend>
-                    <div className="space-y-1.5">
-                      {perms.map((perm) => (
-                        <label
-                          key={perm.code}
-                          className="flex items-start gap-2 text-xs"
-                          title={perm.description}
-                        >
-                          <input
-                            type="checkbox"
-                            className="mt-0.5"
-                            checked={roleForm.permissions.includes(perm.code)}
-                            onChange={(e) =>
-                              setRoleForm({
-                                ...roleForm,
-                                permissions: e.target.checked
-                                  ? [...roleForm.permissions, perm.code]
-                                  : roleForm.permissions.filter(
-                                      (c) => c !== perm.code,
-                                    ),
-                              })
-                            }
-                          />
-                          <span className="font-mono">{perm.code}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                ))}
-              </div>
-              <Button
-                type="submit"
-                disabled={busy === "create-role" || !roleForm.name.trim()}
-              >
-                {busy === "create-role" && (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                )}{" "}
-                Create role
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      )}
-    </div>
-  );
-}
 
 /* -------------------------------------------------------------------------- */
 /* Audit */
@@ -1638,7 +1058,7 @@ function TaxonomyTab({
               <div className="sm:col-span-2">
                 <Button type="submit" disabled={busy === "create-type"}>
                   {busy === "create-type" && (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   )}{" "}
                   Create type
                 </Button>
@@ -1851,7 +1271,7 @@ function CustomFieldForm({
           <div className="sm:col-span-2">
             <Button type="submit" disabled={busy === "create-field"}>
               {busy === "create-field" && (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <CircleNotch className="h-4 w-4 animate-spin" />
               )}{" "}
               Create field
             </Button>

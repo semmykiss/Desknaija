@@ -27,19 +27,19 @@ import {
 } from "@/lib/custom-modules";
 import type { ModuleFieldDef, ModuleFieldType } from "@/lib/db/schema";
 import {
-  Layers,
+  Stack,
   Plus,
-  Loader2,
+  CircleNotch,
   Pencil,
-  Trash2,
-  Save,
+  Trash,
+  FloppyDisk,
   X,
   Database,
-  GripVertical,
+  DotsSixVertical,
   ArrowLeft,
-  FilePlus2,
-  LayoutGrid,
-} from "lucide-react";
+  FilePlus,
+  GridFour,
+} from "@phosphor-icons/react/ssr";
 
 export type ModuleItem = {
   id: string;
@@ -375,7 +375,7 @@ export function CustomModulesManager({
       <PageHeader
         title="Custom modules"
         subtitle="Build registers that fit your industry - patients, properties, orders, shipments, assets - with typed fields, then link records to tickets and customers."
-        icon={<Layers className="h-5 w-5" />}
+        icon={<Stack className="h-5 w-5" />}
         action={
           canManageModules && !builder ? (
             <Button
@@ -669,13 +669,13 @@ export function CustomModulesManager({
                             disabled={builder.fields.length <= 1}
                             className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </div>
                       {f.key && (
                         <p className="mt-1.5 flex items-center gap-1 font-mono text-[10px] text-muted-foreground">
-                          <GripVertical className="h-3 w-3" /> key: {f.key}
+                          <DotsSixVertical className="h-3 w-3" /> key: {f.key}
                         </p>
                       )}
                       {f.type === "select" && (
@@ -739,9 +739,9 @@ export function CustomModulesManager({
                     }
                   >
                     {busy === "module" ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Save className="h-3.5 w-3.5" />
+                      <FloppyDisk className="h-3.5 w-3.5" />
                     )}
                     {builder.id ? "Save module" : "Create module"}
                   </Button>
@@ -756,10 +756,10 @@ export function CustomModulesManager({
       {modules.length === 0 && !builder && (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 px-4 py-14 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-              <Database className="h-6 w-6" />
+            <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-brass/35 bg-background text-brass-text">
+              <Database className="h-5 w-5" weight="light" />
             </span>
-            <h2 className="text-base font-semibold tracking-tight">
+            <h2 className="font-display text-[1.35rem] font-normal tracking-[-0.01em]">
               No custom modules yet
             </h2>
             <p className="max-w-md text-sm text-muted-foreground">
@@ -784,7 +784,7 @@ export function CustomModulesManager({
               )}
               <Button asChild variant="outline" size="sm">
                 <Link href="/dashboard/workspace">
-                  <LayoutGrid className="h-3.5 w-3.5" /> Open Workspace Studio
+                  <GridFour className="h-3.5 w-3.5" /> Open Workspace Studio
                 </Link>
               </Button>
             </div>
@@ -865,12 +865,12 @@ export function CustomModulesManager({
           <Card>
             <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex min-w-0 items-start gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-brass/35 bg-background text-brass-text">
                   <ModuleIcon name={selectedModule.icon} className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-lg font-semibold tracking-tight">
+                    <h2 className="font-display text-[1.35rem] font-normal tracking-[-0.01em]">
                       {selectedModule.name}
                     </h2>
                     {!selectedModule.isActive && (
@@ -908,9 +908,9 @@ export function CustomModulesManager({
                     disabled={busy === `del-module:${selectedModule.id}`}
                   >
                     {busy === `del-module:${selectedModule.id}` ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash className="h-3.5 w-3.5" />
                     )}{" "}
                     Delete
                   </Button>
@@ -921,7 +921,7 @@ export function CustomModulesManager({
                     variant="brand"
                     onClick={() => openRecordForm()}
                   >
-                    <FilePlus2 className="h-3.5 w-3.5" /> Add record
+                    <FilePlus className="h-3.5 w-3.5" /> Add record
                   </Button>
                 )}
               </div>
@@ -1104,9 +1104,9 @@ export function CustomModulesManager({
                       disabled={busy === "record" || !recordForm.title.trim()}
                     >
                       {busy === "record" ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                       ) : (
-                        <Save className="h-3.5 w-3.5" />
+                        <FloppyDisk className="h-3.5 w-3.5" />
                       )}
                       {recordForm.id ? "Save record" : "Add record"}
                     </Button>
@@ -1135,7 +1135,7 @@ export function CustomModulesManager({
                     className="mt-2"
                     onClick={() => openRecordForm()}
                   >
-                    <FilePlus2 className="h-3.5 w-3.5" /> Add record
+                    <FilePlus className="h-3.5 w-3.5" /> Add record
                   </Button>
                 )}
               </CardContent>
@@ -1184,9 +1184,9 @@ export function CustomModulesManager({
                             className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
                           >
                             {busy === `del-record:${record.id}` ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                             ) : (
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash className="h-3.5 w-3.5" />
                             )}
                           </button>
                         </div>

@@ -4,24 +4,27 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Building2,
+  Buildings,
   CreditCard,
-  LayoutDashboard,
-  Loader2,
-  LogOut,
-  Menu,
-  ScrollText,
+  SquaresFour,
+  CircleNotch,
+  SignOut,
+  List,
+  Plug,
+  Scroll,
   ShieldCheck,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import { cn } from "@/lib/utils";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 const NAV = [
-  { href: "/owner", label: "Overview", icon: LayoutDashboard, exact: true },
+  { href: "/owner", label: "Overview", icon: SquaresFour, exact: true },
   { href: "/owner/billing", label: "Billing", icon: CreditCard },
-  { href: "/owner/tenants", label: "Workspaces", icon: Building2 },
+  { href: "/owner/tenants", label: "Workspaces", icon: Buildings },
+  { href: "/owner/provider-apps", label: "Provider apps", icon: Plug },
   { href: "/owner/owners", label: "Platform owners", icon: ShieldCheck },
-  { href: "/owner/activity", label: "Activity", icon: ScrollText },
+  { href: "/owner/activity", label: "Activity", icon: Scroll },
 ];
 
 export function OwnerShell({
@@ -142,12 +145,18 @@ export function OwnerShell({
         className="flex h-9 w-full items-center justify-center gap-2 rounded-md border border-sidebar-border bg-sidebar-active/50 text-xs font-medium text-sidebar-foreground transition-colors hover:border-status-breached/50 hover:bg-status-breached/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--sidebar-accent))] disabled:opacity-60"
       >
         {signingOut ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <CircleNotch className="h-3.5 w-3.5 animate-spin" />
         ) : (
-          <LogOut className="h-3.5 w-3.5" />
+          <SignOut className="h-3.5 w-3.5" />
         )}
         Sign out
       </button>
+      {/* Appearance toggle hidden for now.
+      <div className="flex items-center justify-between gap-2 px-1">
+        <span className="text-[11px] text-sidebar-muted">Appearance</span>
+        <ThemeToggle tone="onDark" />
+      </div>
+      */}
       <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-sidebar-muted">
         <span>Root domain</span>
         <code className="truncate rounded border border-sidebar-border bg-sidebar-active/60 px-1.5 py-0.5 font-mono text-[10px] text-sidebar-foreground">
@@ -171,14 +180,17 @@ export function OwnerShell({
       {/* Mobile header */}
       <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-border bg-card px-4 lg:hidden">
         {brand(false)}
-        <button
-          type="button"
-          onClick={() => setMobileOpen(true)}
-          aria-label="Open navigation"
-          className="rounded-md border border-border bg-card p-2 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Menu className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open navigation"
+            className="rounded-md border border-border bg-card p-2 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <List className="h-4 w-4" />
+          </button>
+        </div>
       </header>
 
       {mobileOpen && (

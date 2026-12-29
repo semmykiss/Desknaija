@@ -4,26 +4,26 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Activity,
-  AlertTriangle,
+  Pulse,
+  Warning,
   ArrowLeft,
-  Building2,
-  CalendarClock,
+  Buildings,
+  Calendar,
   Check,
-  CheckCircle2,
+  CheckCircle,
   Copy,
   CreditCard,
-  ExternalLink,
-  Globe2,
-  KeyRound,
-  Loader2,
-  Mail,
+  ArrowSquareOut,
+  GlobeHemisphereWest,
+  Key,
+  CircleNotch,
+  Envelope,
   PauseCircle,
   PlayCircle,
-  Save,
+  FloppyDisk,
   ShieldCheck,
   Users,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import {
   LICENSE_STATUSES,
   LICENSE_STATUS_LABELS,
@@ -187,17 +187,17 @@ export function OwnerTenantDetail({
           <div className="flex min-w-0 items-start gap-4">
             <span
               className={cn(
-                "flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-lg font-semibold",
+                "flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border text-lg font-semibold",
                 license.blocked
-                  ? "bg-status-breached-soft text-status-breached"
-                  : "bg-muted/60 text-foreground",
+                  ? "border-status-breached/25 bg-status-breached-soft text-status-breached"
+                  : "border-brass/35 bg-card text-primary",
               )}
             >
               {tenant.name.slice(0, 2).toUpperCase()}
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+                <h1 className="font-display text-[2rem] font-normal tracking-[-0.015em] text-foreground sm:text-[2.35rem]">
                   {tenant.name}
                 </h1>
                 <PlanBadge plan={license.plan} name={license.planName} />
@@ -212,7 +212,7 @@ export function OwnerTenantDetail({
                   onClick={() => copy(workspaceUrl)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/60 px-2.5 py-1 font-mono text-xs text-foreground transition hover:bg-accent"
                 >
-                  <Globe2 className="h-3.5 w-3.5 opacity-70" />
+                  <GlobeHemisphereWest className="h-3.5 w-3.5 opacity-70" />
                   {host}
                   {copied === workspaceUrl ? (
                     <Check className="h-3.5 w-3.5 text-status-resolved" />
@@ -241,7 +241,7 @@ export function OwnerTenantDetail({
                 className="inline-flex h-10 items-center gap-2 rounded-xl border border-status-pending/25 bg-status-pending-soft px-4 text-sm font-medium text-status-pending transition hover:bg-status-pending-soft disabled:opacity-50"
               >
                 {quickAction === "suspend" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <CircleNotch className="h-4 w-4 animate-spin" />
                 ) : (
                   <PauseCircle className="h-4 w-4" />
                 )}
@@ -261,7 +261,7 @@ export function OwnerTenantDetail({
                 className="inline-flex h-10 items-center gap-2 rounded-xl border border-status-resolved/25 bg-status-resolved-soft px-4 text-sm font-medium text-status-resolved transition hover:bg-status-resolved-soft disabled:opacity-50"
               >
                 {quickAction === "activate" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <CircleNotch className="h-4 w-4 animate-spin" />
                 ) : (
                   <PlayCircle className="h-4 w-4" />
                 )}
@@ -282,9 +282,9 @@ export function OwnerTenantDetail({
                 className="inline-flex h-10 items-center gap-2 rounded-xl border border-status-breached/25 bg-status-breached-soft px-4 text-sm font-medium text-status-breached transition hover:bg-status-breached-soft disabled:opacity-50"
               >
                 {quickAction === "cancel" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <CircleNotch className="h-4 w-4 animate-spin" />
                 ) : (
-                  <AlertTriangle className="h-4 w-4" />
+                  <Warning className="h-4 w-4" />
                 )}
                 Cancel license
               </button>
@@ -295,23 +295,23 @@ export function OwnerTenantDetail({
 
       {/* Alerts */}
       {success && (
-        <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-status-resolved/25 bg-status-resolved-soft px-4 py-3 text-sm text-status-resolved">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+        <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-status-resolved/25 bg-status-resolved-soft px-4 py-3 text-sm text-status-resolved">
+          <CheckCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{success}</span>
         </div>
       )}
       {error && (
         <div
           role="alert"
-          className="mb-5 flex items-start gap-2.5 rounded-2xl border border-status-breached/25 bg-status-breached-soft px-4 py-3 text-sm text-status-breached"
+          className="mb-5 flex items-start gap-2.5 rounded-xl border border-status-breached/25 bg-status-breached-soft px-4 py-3 text-sm text-status-breached"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <Warning className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
       {license.blocked && !success && (
-        <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-status-pending/25 bg-status-pending/[0.08] px-4 py-3 text-sm text-status-pending">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+        <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-status-pending/25 bg-status-pending/[0.08] px-4 py-3 text-sm text-status-pending">
+          <Warning className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             This workspace is currently{" "}
             <strong>{license.statusLabel.toLowerCase()}</strong>. Staff login,
@@ -324,10 +324,10 @@ export function OwnerTenantDetail({
       {/* Snapshot tiles */}
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <OwnerCard className="p-4">
-          <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            <Users className="h-3.5 w-3.5" /> Seats used
+          <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            <Users className="h-3.5 w-3.5 text-brass-text" /> Seats used
           </p>
-          <p className="mt-2 text-2xl font-semibold text-foreground tabular-nums">
+          <p className="mt-2.5 font-display text-[2rem] font-normal leading-none tracking-[-0.02em] text-foreground tabular-nums">
             {tenant.staffCount}
             <span className="text-sm font-normal text-muted-foreground">
               {" "}
@@ -347,10 +347,10 @@ export function OwnerTenantDetail({
           </div>
         </OwnerCard>
         <OwnerCard className="p-4">
-          <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            <CreditCard className="h-3.5 w-3.5" /> Plan value
+          <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            <CreditCard className="h-3.5 w-3.5 text-brass-text" /> Plan value
           </p>
-          <p className="mt-2 text-2xl font-semibold text-foreground">
+          <p className="mt-2.5 font-display text-[1.8rem] font-normal leading-none tracking-[-0.02em] text-foreground tabular-nums">
             {formatNaira(planFor(license.plan).priceNgnMonthly)}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -358,10 +358,10 @@ export function OwnerTenantDetail({
           </p>
         </OwnerCard>
         <OwnerCard className="p-4">
-          <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            <CalendarClock className="h-3.5 w-3.5" /> Expiry
+          <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            <Calendar className="h-3.5 w-3.5 text-brass-text" /> Expiry
           </p>
-          <p className="mt-2 text-lg font-semibold text-foreground">
+          <p className="mt-2.5 font-display text-[1.35rem] font-normal leading-tight tracking-[-0.01em] text-foreground">
             {license.expiresAt
               ? formatDateTime(license.expiresAt)
               : "No expiry"}
@@ -375,10 +375,11 @@ export function OwnerTenantDetail({
           </p>
         </OwnerCard>
         <OwnerCard className="p-4">
-          <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            <Building2 className="h-3.5 w-3.5" /> Lifetime tickets
+          <p className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            <Buildings className="h-3.5 w-3.5 text-brass-text" /> Lifetime
+            tickets
           </p>
-          <p className="mt-2 text-2xl font-semibold text-foreground tabular-nums">
+          <p className="mt-2.5 font-display text-[2rem] font-normal leading-none tracking-[-0.02em] text-foreground tabular-nums">
             {tenant.ticketCount}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -392,8 +393,8 @@ export function OwnerTenantDetail({
         <OwnerCard className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-border px-5 py-4 sm:px-6">
             <div>
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <ShieldCheck className="h-4 w-4 text-foreground" /> License
+              <h2 className="flex items-center gap-2 font-display text-[1.15rem] font-normal tracking-[-0.01em] text-foreground">
+                <ShieldCheck className="h-4 w-4 text-brass-text" /> License
                 &amp; plan
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
@@ -416,7 +417,7 @@ export function OwnerTenantDetail({
                       type="button"
                       onClick={() => setPlan(key)}
                       className={cn(
-                        "relative overflow-hidden rounded-2xl border p-3.5 text-left transition",
+                        "relative overflow-hidden rounded-xl border p-3.5 text-left transition",
                         active
                           ? cn(
                               "border-transparent bg-muted/60 ring-2",
@@ -440,7 +441,7 @@ export function OwnerTenantDetail({
                         </div>
                         {active && (
                           <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                            <Check className="h-3 w-3" strokeWidth={3} />
+                            <Check className="h-3 w-3" weight="bold" />
                           </span>
                         )}
                       </div>
@@ -570,9 +571,9 @@ export function OwnerTenantDetail({
                   className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   ) : (
-                    <Save className="h-4 w-4" />
+                    <FloppyDisk className="h-4 w-4" />
                   )}
                   {saving ? "Saving…" : "Save license"}
                 </button>
@@ -586,8 +587,8 @@ export function OwnerTenantDetail({
           {/* Domain / license identity */}
           <OwnerCard className="overflow-hidden">
             <div className="border-b border-border px-5 py-4">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <Globe2 className="h-4 w-4 text-status-resolved" /> Access &amp;
+              <h2 className="flex items-center gap-2 font-display text-[1.15rem] font-normal tracking-[-0.01em] text-foreground">
+                <GlobeHemisphereWest className="h-4 w-4 text-brass-text" /> Access &amp;
                 identity
               </h2>
             </div>
@@ -645,7 +646,7 @@ export function OwnerTenantDetail({
                 </p>
                 <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/60 px-3 py-2.5">
                   <code className="inline-flex items-center gap-1.5 truncate font-mono text-xs text-foreground">
-                    <KeyRound className="h-3.5 w-3.5 text-status-pending" />
+                    <Key className="h-3.5 w-3.5 text-status-pending" />
                     {license.licenseKey || "Legacy (unlicensed)"}
                   </code>
                   {license.licenseKey && (
@@ -672,7 +673,7 @@ export function OwnerTenantDetail({
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 font-medium text-foreground hover:text-primary"
                 >
-                  Open login <ExternalLink className="h-3 w-3" />
+                  Open login <ArrowSquareOut className="h-3 w-3" />
                 </a>
               </div>
             </div>
@@ -681,8 +682,8 @@ export function OwnerTenantDetail({
           {/* Staff */}
           <OwnerCard className="overflow-hidden">
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <Users className="h-4 w-4 text-primary" /> Workspace staff
+              <h2 className="flex items-center gap-2 font-display text-[1.15rem] font-normal tracking-[-0.01em] text-foreground">
+                <Users className="h-4 w-4 text-brass-text" /> Workspace staff
               </h2>
               <span className="rounded-full bg-muted/60 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                 {tenant.staff.length}
@@ -709,7 +710,7 @@ export function OwnerTenantDetail({
                         )}
                       </p>
                       <p className="flex items-center gap-1 truncate text-[11px] text-muted-foreground">
-                        <Mail className="h-2.5 w-2.5" /> {u.email}
+                        <Envelope className="h-2.5 w-2.5" /> {u.email}
                       </p>
                     </div>
                     <span className="shrink-0 rounded-md border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">
@@ -729,8 +730,8 @@ export function OwnerTenantDetail({
           {/* Billing posture */}
           <OwnerCard className="overflow-hidden">
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <CreditCard className="h-4 w-4 text-foreground" /> Billing &
+              <h2 className="flex items-center gap-2 font-display text-[1.15rem] font-normal tracking-[-0.01em] text-foreground">
+                <CreditCard className="h-4 w-4 text-brass-text" /> Billing &
                 subscription
               </h2>
               {tenant.billing.subscription && (
@@ -842,8 +843,8 @@ export function OwnerTenantDetail({
           {/* Workspace audit */}
           <OwnerCard className="overflow-hidden">
             <div className="border-b border-border px-5 py-4">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <Activity className="h-4 w-4 text-status-pending" /> Recent
+              <h2 className="flex items-center gap-2 font-display text-[1.15rem] font-normal tracking-[-0.01em] text-foreground">
+                <Pulse className="h-4 w-4 text-brass-text" /> Recent
                 workspace audit
               </h2>
               <p className="mt-0.5 text-[11px] text-muted-foreground">

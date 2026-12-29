@@ -16,13 +16,13 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import {
-  CheckCircle2,
-  Loader2,
+  CheckCircle,
+  CircleNotch,
   PhoneCall,
   PhoneOutgoing,
-  Signal,
-  TriangleAlert,
-} from "lucide-react";
+  CellSignalHigh,
+  Warning,
+} from "@phosphor-icons/react/ssr";
 import {
   callStatusVariant,
   providerLabel,
@@ -189,7 +189,7 @@ export function DialerPanel({
 
               {bridgeMissing && (
                 <div className="flex items-start gap-2 rounded-lg border border-warning/25 bg-warning/10 px-3 py-2.5 text-xs text-warning">
-                  <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <Warning className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <p>
                     This SIP trunk has no HTTP SIP bridge URL, so outbound
                     calls cannot be originated yet. Inbound webhooks and IVR
@@ -253,7 +253,7 @@ export function DialerPanel({
                 disabled={busy || bridgeMissing || trunkDisabled}
               >
                 {busy ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <CircleNotch className="h-4 w-4 animate-spin" />
                 ) : (
                   <PhoneCall className="h-4 w-4" />
                 )}
@@ -265,7 +265,7 @@ export function DialerPanel({
           {result && (
             <div className="rounded-lg border border-success/25 bg-success/10 p-4">
               <div className="flex items-start gap-2.5">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-success" />
                 <div className="min-w-0 space-y-1">
                   <p className="text-sm font-semibold">Call submitted</p>
                   <p className="text-xs text-muted-foreground">
@@ -327,7 +327,7 @@ export function DialerPanel({
               </p>
             </div>
             <div className="flex items-start gap-2.5">
-              <Signal className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+              <CellSignalHigh className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
               <p>
                 Inbound calls are matched to the DID under Phone numbers and
                 routed to its IVR menu automatically.

@@ -15,15 +15,15 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import {
-  Loader2,
+  CircleNotch,
   PauseCircle,
   Pencil,
   Phone,
   PlayCircle,
   Plus,
-  Signal,
+  CellSignalHigh,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import {
   formatNairaFromCents,
   providerLabel,
@@ -457,7 +457,7 @@ export function NumbersPanel({
                   disabled={busy === "save"}
                 >
                   {busy === "save" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     "Save number"
                   )}
@@ -497,7 +497,7 @@ export function NumbersPanel({
             <div className="flex min-w-0 items-start gap-3">
               <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
                 {n.provider === "sip_trunk" ? (
-                  <Signal className="h-4 w-4" />
+                  <CellSignalHigh className="h-4 w-4" />
                 ) : (
                   <Phone className="h-4 w-4" />
                 )}
@@ -586,7 +586,7 @@ export function NumbersPanel({
                     }
                   >
                     {busy === `toggle-${n.id}` ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <CircleNotch className="h-4 w-4 animate-spin" />
                     ) : n.status === "active" ? (
                       <PauseCircle className="h-4 w-4" />
                     ) : (

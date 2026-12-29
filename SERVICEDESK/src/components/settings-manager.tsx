@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -16,9 +16,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { PageHeader } from "@/components/page-header";
+import { ProfileEditor } from "@/components/profile-editor";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
-import { MfaSecurityCard } from "@/components/mfa-security-card";
 import {
   ChannelsManager,
   type ChannelRow,
@@ -31,29 +31,32 @@ import {
 import { ApiKeysManager, type ApiKeyRow } from "@/components/api-keys-manager";
 import { ScimManager, type ScimTokenRow } from "@/components/scim-manager";
 import {
-  Building2,
-  UserCircle2,
-  Tags,
-  Mail,
-  Inbox,
+  Buildings,
+  UserCircle,
+  Tag as Tags,
+  Envelope,
+  Tray,
   Plus,
-  Trash2,
-  Loader2,
-  Save,
+  Trash,
+  CircleNotch,
+  FloppyDisk,
   Timer,
-  ChevronRight,
-  Webhook,
-  KeyRound,
-  Settings,
-  Puzzle,
-  MessageCircle,
-  Send,
-  ExternalLink,
+  CaretRight,
+  WebhooksLogo,
+  Key,
+  Gear,
+  PuzzlePiece,
+  ChatCircle,
+  PaperPlaneTilt,
+  ArrowSquareOut,
   Palette,
-  Network,
-  Upload,
+  TreeStructure,
+  UploadSimple,
   Image as ImageIcon,
-} from "lucide-react";
+  ArrowsClockwise,
+  Robot,
+  ChartBar,
+} from "@phosphor-icons/react/ssr";
 import {
   DEFAULT_PORTAL_ACCENT,
   isSafeBrandLogo,
@@ -82,16 +85,17 @@ export type ModuleFlag = {
 };
 
 const TABS = [
-  { id: "profile", label: "My profile", icon: UserCircle2 },
-  { id: "workspace", label: "Workspace", icon: Building2, admin: true },
-  { id: "modules", label: "Modules", icon: Puzzle, admin: true },
-  { id: "livechat", label: "Live chat", icon: MessageCircle, admin: true },
-  { id: "channels", label: "Channels", icon: Inbox, admin: true },
-  { id: "webhooks", label: "Webhooks", icon: Webhook, admin: true },
-  { id: "api-keys", label: "API keys", icon: KeyRound, admin: true },
-  { id: "scim", label: "SCIM", icon: Network, admin: true },
+  { id: "profile", label: "My profile", icon: UserCircle },
+  { id: "workspace", label: "Workspace", icon: Buildings, admin: true },
+  { id: "modules", label: "Modules", icon: PuzzlePiece, admin: true },
+  { id: "livechat", label: "Live chat", icon: ChatCircle, admin: true },
+  { id: "whatsapp", label: "WhatsApp", icon: ChatCircle, admin: true },
+  { id: "channels", label: "Channels", icon: Tray, admin: true },
+  { id: "webhooks", label: "Webhooks", icon: WebhooksLogo, admin: true },
+  { id: "api-keys", label: "API keys", icon: Key, admin: true },
+  { id: "scim", label: "SCIM", icon: TreeStructure, admin: true },
   { id: "tags", label: "Tags", icon: Tags, admin: true },
-  { id: "email", label: "Email", icon: Mail, admin: true },
+  { id: "email", label: "Email", icon: Envelope, admin: true },
 ] as const;
 
 const STATUS_STYLE: Record<string, string> = {
@@ -111,6 +115,87 @@ const KIND_LABELS: Record<string, string> = {
   agent_notification: "Agent alert",
   test: "Test email",
 };
+
+export type WhatsAppConfig = {
+  assignment: "manual" | "round_robin";
+  businessHours: {
+    days: number[];
+    start: string;
+    end: string;
+    timezone: string;
+  };
+  afterHoursMessage: string;
+  afterHoursAutoReply: boolean;
+  bot?: {
+    enabled: boolean;
+    menu: Array<{ key: string; label: string }>;
+    handoverKeywords: string[];
+    unrecognizedLimit: number;
+  };
+  retention?: { months: number };
+};
+
+type WhatsAppReportSummary = {
+  windowDays: number;
+  windowStart: string;
+  messages: {
+    inbound: number;
+    outbound: number;
+    outboundFailed: number;
+  };
+  statuses: { delivered: number; read: number; failed: number };
+  media: { stored: number; failed: number; pending: number };
+  templates: {
+    sent: number;
+    top: Array<{ name: string; language: string; count: number }>;
+  };
+  routing: { assigned: number; unassigned: number; afterHours: number };
+  consents: { optedOut: number };
+  tickets: { created: number };
+};
+
+type WhatsAppTemplateRow = {
+  id: string;
+  connectionId: string;
+  externalId: string | null;
+  name: string;
+  language: string;
+  category: string | null;
+  status: string;
+  parameterFormat: string | null;
+  components: unknown;
+  rejectedReason: string | null;
+  qualityScore: unknown;
+  isActive: boolean;
+  lastSyncedAt: string | null;
+};
+
+function templateVariableCount(components: unknown): number {
+  if (!Array.isArray(components)) return 0;
+  for (const raw of components) {
+    if (!raw || typeof raw !== "object") continue;
+    const comp = raw as { type?: unknown; text?: unknown };
+    if (String(comp.type ?? "").toUpperCase() !== "BODY") continue;
+    const text = typeof comp.text === "string" ? comp.text : "";
+    let max = 0;
+    for (const match of text.matchAll(/\{\{\s*(\d+)\s*\}\}/g)) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > max) max = n;
+    }
+    return max;
+  }
+  return 0;
+}
+
+const WEEKDAY_OPTIONS = [
+  { value: 1, label: "Mon" },
+  { value: 2, label: "Tue" },
+  { value: 3, label: "Wed" },
+  { value: 4, label: "Thu" },
+  { value: 5, label: "Fri" },
+  { value: 6, label: "Sat" },
+  { value: 0, label: "Sun" },
+];
 
 export type EmailConfig = {
   fromName: string;
@@ -207,8 +292,11 @@ export function SettingsManager({
   encryptionReady = false,
   pendingSocial = [],
   socialOAuthConfigured,
+  emailOAuthConfigured,
   socialChannelsEnabled = false,
+  smsEnabled = false,
   socialCallback,
+  emailCallback,
   webhooksEnabled = false,
   webhooks = [],
   canManageWebhooks = false,
@@ -224,6 +312,11 @@ export function SettingsManager({
   widget = {},
   widgetScriptUrl = "",
   emailConfig,
+  whatsapp,
+  whatsappEnabled = false,
+  pendingWhatsAppSignups = [],
+  embeddedSignupConfigured = { configured: false, reason: null },
+  whatsappCallback,
 }: {
   isAdmin: boolean;
   tenant: {
@@ -257,8 +350,14 @@ export function SettingsManager({
   encryptionReady?: boolean;
   pendingSocial?: PendingSocialOAuth[];
   socialOAuthConfigured?: Record<"facebook" | "instagram" | "x", boolean>;
+  emailOAuthConfigured?: Record<
+    "microsoft" | "google" | "google_workspace" | "zoho",
+    boolean
+  >;
   socialChannelsEnabled?: boolean;
+  smsEnabled?: boolean;
   socialCallback?: { connected?: boolean; error?: string };
+  emailCallback?: { connected?: boolean; error?: string };
   webhooksEnabled?: boolean;
   webhooks?: WebhookRow[];
   canManageWebhooks?: boolean;
@@ -284,6 +383,25 @@ export function SettingsManager({
     translations?: Record<string, Partial<Record<string, string>>>;
   };
   widgetScriptUrl?: string;
+  whatsapp?: WhatsAppConfig;
+  whatsappEnabled?: boolean;
+  pendingWhatsAppSignups?: Array<{
+    id: string;
+    assets: Array<{
+      wabaId: string;
+      wabaName: string | null;
+      phoneNumberId: string;
+      displayNumber: string | null;
+      verifiedName: string | null;
+    }>;
+    expiresAt: string;
+  }>;
+  embeddedSignupConfigured?: { configured: boolean; reason: string | null };
+  whatsappCallback?: {
+    connected?: boolean;
+    pendingId?: string;
+    error?: string;
+  };
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<string>("profile");
@@ -294,7 +412,8 @@ export function SettingsManager({
       (t.id !== "webhooks" || webhooksEnabled) &&
       (t.id !== "api-keys" || restApiEnabled) &&
       (t.id !== "scim" || scimEnabled) &&
-      (t.id !== "livechat" || liveChatEnabled),
+      (t.id !== "livechat" || liveChatEnabled) &&
+      (t.id !== "whatsapp" || whatsappEnabled),
   );
 
   // Workspace + customer portal branding
@@ -344,18 +463,51 @@ export function SettingsManager({
       Partial<Record<string, string>>
     >,
   });
+  // WhatsApp cached message templates (Phase 4)
+  const [whatsappTemplates, setWhatsappTemplates] = useState<
+    WhatsAppTemplateRow[]
+  >([]);
+  const [templatesLoading, setTemplatesLoading] = useState(false);
+  const [templatesSyncing, setTemplatesSyncing] = useState(false);
+  const [templatesError, setTemplatesError] = useState("");
+  // WhatsApp bot triage + retention + activity report (Phase 5)
+  const [botForm, setBotForm] = useState({
+    enabled: whatsapp?.bot?.enabled ?? true,
+    menu:
+      whatsapp?.bot?.menu ?? [
+        { key: "1", label: "Sales" },
+        { key: "2", label: "Support" },
+        { key: "3", label: "Accounts" },
+        { key: "4", label: "Talk to an agent" },
+      ],
+    handoverKeywords: (
+      whatsapp?.bot?.handoverKeywords ?? ["4", "agent", "human"]
+    ).join(", "),
+    unrecognizedLimit: whatsapp?.bot?.unrecognizedLimit ?? 2,
+  });
+  const [retentionMonths, setRetentionMonths] = useState(
+    whatsapp?.retention?.months ?? 24,
+  );
+  const [waReport, setWaReport] = useState<WhatsAppReportSummary | null>(
+    null,
+  );
+  const [waReportLoading, setWaReportLoading] = useState(false);
+  const [waReportError, setWaReportError] = useState("");
+  // WhatsApp routing + business hours
+  const [whatsappForm, setWhatsappForm] = useState({
+    assignment: whatsapp?.assignment ?? ("round_robin" as const),
+    days: whatsapp?.businessHours.days ?? [1, 2, 3, 4, 5],
+    start: whatsapp?.businessHours.start ?? "08:00",
+    end: whatsapp?.businessHours.end ?? "17:00",
+    timezone: whatsapp?.businessHours.timezone ?? "Africa/Lagos",
+    afterHoursMessage: whatsapp?.afterHoursMessage ?? "",
+    afterHoursAutoReply: whatsapp?.afterHoursAutoReply ?? true,
+  });
   // SLA monitor
   const [slaForm, setSlaForm] = useState({
     warningsEnabled: sla?.warningsEnabled ?? true,
     atRiskPercent: Math.round((sla?.atRiskPercent ?? 0.25) * 100),
     escalateToManagers: sla?.escalateToManagers ?? true,
-  });
-  // Profile
-  const [prof, setProf] = useState({
-    name: profile.name,
-    title: profile.title,
-    currentPassword: "",
-    newPassword: "",
   });
   // Tags
   const [newTag, setNewTag] = useState({ name: "", color: "#4c1d95" });
@@ -526,36 +678,241 @@ export function SettingsManager({
     }
   }
 
-  async function saveProfile(e: React.FormEvent) {
+
+  async function saveWhatsApp(e: React.FormEvent) {
     e.preventDefault();
-    if (prof.newPassword && prof.newPassword.length < 8)
-      return notify(
-        "profile",
-        "New password must be at least 8 characters.",
-        false,
-      );
-    setBusy("profile");
+    setBusy("whatsapp");
     try {
-      await api("/api/profile", {
+      await api("/api/settings", {
         method: "PATCH",
         body: {
-          name: prof.name,
-          title: prof.title || null,
-          ...(prof.newPassword
-            ? {
-                currentPassword: prof.currentPassword,
-                newPassword: prof.newPassword,
-              }
-            : {}),
+          whatsapp: {
+            assignment: whatsappForm.assignment,
+            businessHours: {
+              days: whatsappForm.days,
+              start: whatsappForm.start,
+              end: whatsappForm.end,
+              timezone: whatsappForm.timezone.trim(),
+            },
+            afterHoursMessage: whatsappForm.afterHoursMessage,
+            afterHoursAutoReply: whatsappForm.afterHoursAutoReply,
+          },
         },
       });
-      setProf({ ...prof, currentPassword: "", newPassword: "" });
-      notify("profile", "Profile updated.");
+      notify("whatsapp", "WhatsApp settings saved.");
       router.refresh();
     } catch (e: any) {
-      notify("profile", e.message ?? "Update failed", false);
+      notify("whatsapp", e.message ?? "Save failed", false);
     } finally {
       setBusy("");
+    }
+  }
+
+  useEffect(() => {
+    if (tab !== "whatsapp" || !isAdmin) return;
+    void refreshWhatsAppReport();
+  }, [tab, isAdmin]);
+
+  useEffect(() => {
+    if (tab !== "whatsapp" || !isAdmin) return;
+    let cancelled = false;
+    setTemplatesLoading(true);
+    setTemplatesError("");
+    api<{ templates: WhatsAppTemplateRow[] }>(
+      "/api/manage/whatsapp/templates",
+    )
+      .then((res) => {
+        if (!cancelled) setWhatsappTemplates(res.templates ?? []);
+      })
+      .catch((e: any) => {
+        if (!cancelled) {
+          setTemplatesError(e?.message ?? "Could not load WhatsApp templates");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setTemplatesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, isAdmin]);
+
+  async function syncWhatsAppTemplates() {
+    setTemplatesSyncing(true);
+    setTemplatesError("");
+    try {
+      const res = await api<{
+        synced: number;
+        templates: WhatsAppTemplateRow[];
+      }>("/api/manage/whatsapp/templates/sync", {
+        method: "POST",
+        body: {},
+      });
+      setWhatsappTemplates(res.templates ?? []);
+      notify(
+        "whatsapp",
+        res.synced > 0
+          ? `Synced ${res.synced} WhatsApp template(s) from Meta.`
+          : "Template sync completed; no templates returned.",
+      );
+    } catch (e: any) {
+      setTemplatesError(e?.message ?? "Template sync failed");
+    } finally {
+      setTemplatesSyncing(false);
+    }
+  }
+
+  async function toggleWhatsAppTemplate(
+    template: WhatsAppTemplateRow,
+    isActive: boolean,
+  ) {
+    setTemplatesError("");
+    try {
+      const res = await api<{ template: WhatsAppTemplateRow }>(
+        `/api/manage/whatsapp/templates/${template.id}`,
+        { method: "PATCH", body: { isActive } },
+      );
+      setWhatsappTemplates((prev) =>
+        prev.map((t) =>
+          t.id === template.id ? { ...t, ...res.template } : t,
+        ),
+      );
+    } catch (e: any) {
+      setTemplatesError(e?.message ?? "Could not update the template");
+    }
+  }
+
+  async function saveWhatsAppBot() {
+    setBusy("whatsapp-bot");
+    try {
+      const menu = botForm.menu
+        .map((item) => ({
+          key: item.key.trim().toLowerCase(),
+          label: item.label.trim(),
+        }))
+        .filter((item) => item.key && item.label);
+      await api("/api/settings", {
+        method: "PATCH",
+        body: {
+          whatsapp: {
+            bot: {
+              enabled: botForm.enabled,
+              menu,
+              handoverKeywords: botForm.handoverKeywords
+                .split(",")
+                .map((k) => k.trim().toLowerCase())
+                .filter(Boolean),
+              unrecognizedLimit: Number(botForm.unrecognizedLimit) || 2,
+            },
+          },
+        },
+      });
+      notify("whatsapp", "WhatsApp assistant settings saved.");
+      router.refresh();
+    } catch (e: any) {
+      notify("whatsapp", e.message ?? "Save failed", false);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveWhatsAppRetention() {
+    setBusy("whatsapp-retention");
+    try {
+      await api("/api/settings", {
+        method: "PATCH",
+        body: {
+          whatsapp: {
+            retention: { months: Number(retentionMonths) || 24 },
+          },
+        },
+      });
+      notify("whatsapp", "WhatsApp retention policy saved.");
+      router.refresh();
+    } catch (e: any) {
+      notify("whatsapp", e.message ?? "Save failed", false);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function refreshWhatsAppReport() {
+    setWaReportLoading(true);
+    setWaReportError("");
+    try {
+      const res = await api<WhatsAppReportSummary>(
+        "/api/manage/whatsapp/reports/summary?days=30",
+      );
+      setWaReport(res);
+    } catch (e: any) {
+      setWaReportError(e?.message ?? "Could not load the WhatsApp report");
+    } finally {
+      setWaReportLoading(false);
+    }
+  }
+
+  // WhatsApp Embedded Signup (Phase 6)
+  const [signupBusy, setSignupBusy] = useState("");
+  useEffect(() => {
+    if (!whatsappCallback) return;
+    if (whatsappCallback.connected) {
+      setTab("whatsapp");
+      notify("whatsapp", "WhatsApp number connected via Embedded Signup.");
+    } else if (whatsappCallback.error) {
+      setTab("whatsapp");
+      notify("whatsapp", whatsappCallback.error, false);
+    } else if (whatsappCallback.pendingId) {
+      setTab("whatsapp");
+      notify(
+        "whatsapp",
+        "Choose which WhatsApp phone number to connect.",
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    whatsappCallback?.connected,
+    whatsappCallback?.error,
+    whatsappCallback?.pendingId,
+  ]);
+
+  async function startEmbeddedSignup() {
+    setSignupBusy("start");
+    try {
+      const res = await api<{ authorizationUrl: string }>(
+        "/api/manage/channels/whatsapp/embedded-signup/start",
+        { method: "POST", body: {} },
+      );
+      window.location.href = res.authorizationUrl;
+    } catch (e: any) {
+      notify(
+        "whatsapp",
+        e?.message ?? "Could not start Embedded Signup",
+        false,
+      );
+      setSignupBusy("");
+    }
+  }
+
+  async function completeEmbeddedSignup(
+    pendingId: string,
+    phoneNumberId: string,
+  ) {
+    setSignupBusy("complete-" + phoneNumberId);
+    try {
+      await api(
+        "/api/manage/channels/whatsapp/embedded-signup/complete",
+        { method: "POST", body: { pendingId, phoneNumberId } },
+      );
+      notify("whatsapp", "WhatsApp number connected.");
+      router.refresh();
+    } catch (e: any) {
+      notify(
+        "whatsapp",
+        e?.message ?? "Could not connect the number",
+        false,
+      );
+    } finally {
+      setSignupBusy("");
     }
   }
 
@@ -626,11 +983,11 @@ export function SettingsManager({
       <PageHeader
         title="Settings"
         subtitle="Your profile, workspace details, channels, integrations and outbound email."
-        icon={<Settings className="h-5 w-5" />}
+        icon={<Gear className="h-5 w-5" />}
       />
 
       <div
-        className="scrollbar-thin -mx-1 flex gap-1 overflow-x-auto rounded-xl border border-border/70 bg-card p-1"
+        className="scrollbar-thin -mx-1 flex gap-1 overflow-x-auto rounded-xl border border-border/80 bg-muted/45 p-1"
         role="tablist"
         aria-label="Settings sections"
       >
@@ -642,10 +999,10 @@ export function SettingsManager({
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
             className={cn(
-              "inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+              "inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
               tab === t.id
-                ? "bg-primary/10 text-primary shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.15)]"
-                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                ? "bg-card text-foreground shadow-xs ring-1 ring-border/80 [&_svg]:text-brass-text"
+                : "text-muted-foreground hover:bg-card/55 hover:text-foreground",
             )}
           >
             <t.icon className="h-4 w-4" /> {t.label}
@@ -653,135 +1010,7 @@ export function SettingsManager({
         ))}
       </div>
 
-      {tab === "profile" && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          {mfaFeatureEnabled && (
-            <MfaSecurityCard
-              initialEnabled={Boolean(mfaEnabled)}
-              featureEnabled
-            />
-          )}
-          <Card className="lg:col-span-2">
-            <CardHeader>
-              <CardTitle>My profile</CardTitle>
-              <CardDescription>
-                Signed in as {profile.email} ·{" "}
-                <span className="capitalize">{profile.role}</span>
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={saveProfile} className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="p-name">Full name</Label>
-                    <Input
-                      id="p-name"
-                      value={prof.name}
-                      onChange={(e) =>
-                        setProf({ ...prof, name: e.target.value })
-                      }
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="p-title">Job title</Label>
-                    <Input
-                      id="p-title"
-                      value={prof.title}
-                      onChange={(e) =>
-                        setProf({ ...prof, title: e.target.value })
-                      }
-                      placeholder="e.g. Support Lead"
-                    />
-                  </div>
-                </div>
-                <div className="border-t pt-4">
-                  <p className="mb-3 text-sm font-medium">Change password</p>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="p-cur">Current password</Label>
-                      <Input
-                        id="p-cur"
-                        type="password"
-                        value={prof.currentPassword}
-                        onChange={(e) =>
-                          setProf({ ...prof, currentPassword: e.target.value })
-                        }
-                        autoComplete="current-password"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="p-new">New password</Label>
-                      <Input
-                        id="p-new"
-                        type="password"
-                        value={prof.newPassword}
-                        onChange={(e) =>
-                          setProf({ ...prof, newPassword: e.target.value })
-                        }
-                        placeholder="At least 8 characters"
-                        autoComplete="new-password"
-                      />
-                    </div>
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Leave these blank to keep your current password.
-                  </p>
-                </div>
-                {flashFor("profile")}
-                <div className="flex justify-end">
-                  <Button
-                    type="submit"
-                    variant="brand"
-                    disabled={busy === "profile"}
-                  >
-                    {busy === "profile" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Save className="h-4 w-4" />
-                    )}{" "}
-                    Save profile
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
-          <Card className="h-fit">
-            <CardHeader>
-              <CardTitle className="text-base">Quick links</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-1 p-3">
-              {isAdmin && (
-                <Link
-                  href="/dashboard/sla"
-                  className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-muted/40"
-                >
-                  <Timer className="h-4 w-4 text-primary" /> SLA & business
-                  hours{" "}
-                  <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
-                </Link>
-              )}
-              {isAdmin && (
-                <Link
-                  href="/dashboard/agents"
-                  className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-muted/40"
-                >
-                  <UserCircle2 className="h-4 w-4 text-primary" /> Agents &
-                  teams{" "}
-                  <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
-                </Link>
-              )}
-              <Link
-                href="/dashboard/automations"
-                className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-muted/40"
-              >
-                <Building2 className="h-4 w-4 text-primary" /> Automations{" "}
-                <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
-              </Link>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      {tab === "profile" && <ProfileEditor />}
 
       {tab === "workspace" && isAdmin && (
         <Card className="max-w-5xl">
@@ -868,9 +1097,9 @@ export function SettingsManager({
                       )}
                     >
                       {busy === "logo" ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                       ) : (
-                        <Upload className="h-3.5 w-3.5" />
+                        <UploadSimple className="h-3.5 w-3.5" />
                       )}
                       Upload logo
                       <input
@@ -973,9 +1202,9 @@ export function SettingsManager({
                     disabled={busy === "workspace"}
                   >
                     {busy === "workspace" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <CircleNotch className="h-4 w-4 animate-spin" />
                     ) : (
-                      <Save className="h-4 w-4" />
+                      <FloppyDisk className="h-4 w-4" />
                     )}{" "}
                     Save workspace
                   </Button>
@@ -984,7 +1213,7 @@ export function SettingsManager({
 
               <aside className="space-y-3">
                 <div
-                  className="rounded-2xl border bg-muted/30 p-4"
+                  className="rounded-xl border bg-muted/30 p-4"
                   style={portalAccentStyle(previewAccent) as CSSProperties}
                 >
                   <div className="rounded-xl border bg-card p-4">
@@ -1032,7 +1261,7 @@ export function SettingsManager({
                 </div>
                 <Button asChild variant="outline" size="sm" className="w-full">
                   <Link href={portalLink} target="_blank" rel="noreferrer">
-                    <ExternalLink className="h-3.5 w-3.5" /> Open customer
+                    <ArrowSquareOut className="h-3.5 w-3.5" /> Open customer
                     portal
                   </Link>
                 </Button>
@@ -1122,9 +1351,9 @@ export function SettingsManager({
                   disabled={busy === "sla"}
                 >
                   {busy === "sla" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   ) : (
-                    <Save className="h-4 w-4" />
+                    <FloppyDisk className="h-4 w-4" />
                   )}{" "}
                   Save SLA settings
                 </Button>
@@ -1138,7 +1367,7 @@ export function SettingsManager({
         <Card className="max-w-3xl">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Puzzle className="h-4 w-4" /> Workspace modules
+              <PuzzlePiece className="h-4 w-4" /> Workspace modules
             </CardTitle>
             <CardDescription>
               Turn optional modules on or off for everyone in this workspace.
@@ -1221,7 +1450,7 @@ export function SettingsManager({
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <MessageCircle className="h-4 w-4" /> Chat widget
+                <ChatCircle className="h-4 w-4" /> Chat widget
               </CardTitle>
               <CardDescription>
                 Appearance and behaviour served to the embeddable widget by{" "}
@@ -1494,9 +1723,9 @@ export function SettingsManager({
                     disabled={busy === "widget"}
                   >
                     {busy === "widget" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <CircleNotch className="h-4 w-4 animate-spin" />
                     ) : (
-                      <Save className="h-4 w-4" />
+                      <FloppyDisk className="h-4 w-4" />
                     )}{" "}
                     Save widget settings
                   </Button>
@@ -1524,7 +1753,7 @@ export function SettingsManager({
                 asChild
               >
                 <Link href="/widget-demo">
-                  <ChevronRight className="h-3.5 w-3.5" /> Open live widget demo
+                  <CaretRight className="h-3.5 w-3.5" /> Open live widget demo
                 </Link>
               </Button>
               <Button
@@ -1534,7 +1763,7 @@ export function SettingsManager({
                 asChild
               >
                 <Link href="/dashboard/chat/flows">
-                  <ChevronRight className="h-3.5 w-3.5" /> Manage guided chat
+                  <CaretRight className="h-3.5 w-3.5" /> Manage guided chat
                   flows
                 </Link>
               </Button>
@@ -1583,7 +1812,7 @@ export function SettingsManager({
                       className="ml-1 text-muted-foreground hover:text-destructive"
                       title="Delete tag"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash className="h-3.5 w-3.5" />
                     </button>
                   </span>
                 ))}
@@ -1633,7 +1862,7 @@ export function SettingsManager({
                   disabled={busy === "tag-new"}
                 >
                   {busy === "tag-new" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   ) : (
                     <Plus className="h-4 w-4" />
                   )}{" "}
@@ -1652,8 +1881,11 @@ export function SettingsManager({
           encryptionReady={encryptionReady}
           pendingSocial={pendingSocial}
           socialOAuthConfigured={socialOAuthConfigured}
+          emailOAuthConfigured={emailOAuthConfigured}
           socialChannelsEnabled={socialChannelsEnabled}
+          smsEnabled={smsEnabled}
           socialCallback={socialCallback}
+          emailCallback={emailCallback}
         />
       )}
 
@@ -1677,6 +1909,751 @@ export function SettingsManager({
         />
       )}
 
+      {tab === "whatsapp" && isAdmin && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <WebhooksLogo className="h-4 w-4" /> Connect WhatsApp number
+              </CardTitle>
+              <CardDescription>
+                Use Meta&apos;s Embedded Signup to onboard a WhatsApp Business
+                API number: you authenticate in Meta&apos;s dialog, pick the
+                phone number, and it is connected here with its token stored
+                encrypted. No tokens or webhooks are pasted by hand.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {whatsappCallback?.connected && (
+                <p className="rounded-lg border border-success/25 bg-success/10 px-3 py-2 text-xs text-success">
+                  WhatsApp number connected. It now appears under Channels and
+                  inbound messages will start creating tickets.
+                </p>
+              )}
+              {whatsappCallback?.error && (
+                <p
+                  className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                  role="alert"
+                >
+                  {whatsappCallback.error}
+                </p>
+              )}
+              {!embeddedSignupConfigured.configured && (
+                <p className="rounded-lg border border-warning/25 bg-warning/10 px-3 py-2 text-xs text-foreground">
+                  Embedded Signup is not configured yet.{" "}
+                  {embeddedSignupConfigured.reason ??
+                    "Set the Meta app credentials in the deployment environment."}
+                </p>
+              )}
+
+              {pendingWhatsAppSignups.length === 0 ? (
+                <Button
+                  type="button"
+                  variant="brand"
+                  size="sm"
+                  disabled={
+                    !embeddedSignupConfigured.configured ||
+                    signupBusy === "start"
+                  }
+                  onClick={() => void startEmbeddedSignup()}
+                >
+                  {signupBusy === "start" ? (
+                    <CircleNotch className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <WebhooksLogo className="h-4 w-4" />
+                  )}{" "}
+                  Start Embedded Signup
+                </Button>
+              ) : (
+                pendingWhatsAppSignups.map((pending) => (
+                  <div
+                    key={pending.id}
+                    className="space-y-2 rounded-xl border border-border/70 p-3"
+                  >
+                    <p className="text-xs font-medium">
+                      Choose the WhatsApp phone number to connect
+                    </p>
+                    <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60">
+                      {pending.assets.map((asset) => (
+                        <li
+                          key={asset.phoneNumberId}
+                          className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium">
+                              {asset.verifiedName ??
+                                (asset.displayNumber
+                                  ? "+" + asset.displayNumber
+                                  : asset.phoneNumberId)}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {asset.displayNumber
+                                ? "+" + asset.displayNumber
+                                : "Number " + asset.phoneNumberId}
+                              {asset.wabaName
+                                ? " · " + asset.wabaName
+                                : ""}
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={
+                              signupBusy ===
+                              "complete-" + asset.phoneNumberId
+                            }
+                            onClick={() =>
+                              void completeEmbeddedSignup(
+                                pending.id,
+                                asset.phoneNumberId,
+                              )
+                            }
+                          >
+                            {signupBusy ===
+                            "complete-" + asset.phoneNumberId ? (
+                              <CircleNotch className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Plus className="h-3.5 w-3.5" />
+                            )}{" "}
+                            Connect
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))
+              )}
+              <p className="text-[11px] text-muted-foreground">
+                Requires META_APP_ID, META_APP_SECRET and
+                META_EMBEDDED_SIGNUP_CONFIG_ID from the Meta app dashboard,
+                plus the whatsapp feature flag. The connected token is
+                encrypted at rest and can be rotated later under Channels.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ChatCircle className="h-4 w-4" /> WhatsApp routing
+              </CardTitle>
+              <CardDescription>
+                Controls how new inbound WhatsApp tickets are assigned. Only
+                online agents are eligible for round-robin; manual mode leaves
+                new tickets unassigned for a supervisor to pick.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={saveWhatsApp} className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="whatsapp-assignment">Assignment</Label>
+                  <Select
+                    id="whatsapp-assignment"
+                    value={whatsappForm.assignment}
+                    onChange={(e) =>
+                      setWhatsappForm({
+                        ...whatsappForm,
+                        assignment: e.target.value as
+                          | "manual"
+                          | "round_robin",
+                      })
+                    }
+                  >
+                    <option value="round_robin">
+                      Round-robin to online agents
+                    </option>
+                    <option value="manual">
+                      Manual - supervisors assign tickets
+                    </option>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    If nobody is eligible, the ticket stays unassigned and
+                    supervisors are alerted.
+                  </p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="whatsapp-start">Business hours start</Label>
+                    <Input
+                      id="whatsapp-start"
+                      type="time"
+                      value={whatsappForm.start}
+                      onChange={(e) =>
+                        setWhatsappForm({
+                          ...whatsappForm,
+                          start: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="whatsapp-end">Business hours end</Label>
+                    <Input
+                      id="whatsapp-end"
+                      type="time"
+                      value={whatsappForm.end}
+                      onChange={(e) =>
+                        setWhatsappForm({
+                          ...whatsappForm,
+                          end: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Business days</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {WEEKDAY_OPTIONS.map((day) => {
+                      const checked = whatsappForm.days.includes(day.value);
+                      return (
+                        <button
+                          key={day.value}
+                          type="button"
+                          role="checkbox"
+                          aria-checked={checked}
+                          onClick={() =>
+                            setWhatsappForm({
+                              ...whatsappForm,
+                              days: checked
+                                ? whatsappForm.days.filter(
+                                    (d) => d !== day.value,
+                                  )
+                                : [...whatsappForm.days, day.value],
+                            })
+                          }
+                          className={cn(
+                            "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
+                            checked
+                              ? "border-primary/40 bg-primary/10 text-primary"
+                              : "border-border bg-card text-muted-foreground hover:bg-muted/60",
+                          )}
+                        >
+                          {day.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="whatsapp-timezone">Timezone</Label>
+                  <Input
+                    id="whatsapp-timezone"
+                    value={whatsappForm.timezone}
+                    onChange={(e) =>
+                      setWhatsappForm({
+                        ...whatsappForm,
+                        timezone: e.target.value,
+                      })
+                    }
+                    placeholder="Africa/Lagos"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    IANA timezone name, e.g. Africa/Lagos, Europe/London,
+                    America/New_York.
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={whatsappForm.afterHoursAutoReply}
+                      onChange={(e) =>
+                        setWhatsappForm({
+                          ...whatsappForm,
+                          afterHoursAutoReply: e.target.checked,
+                        })
+                      }
+                    />
+                    Auto-reply outside business hours
+                  </label>
+                  <Label htmlFor="whatsapp-after-hours">
+                    After-hours message
+                  </Label>
+                  <Textarea
+                    id="whatsapp-after-hours"
+                    value={whatsappForm.afterHoursMessage}
+                    onChange={(e) =>
+                      setWhatsappForm({
+                        ...whatsappForm,
+                        afterHoursMessage: e.target.value,
+                      })
+                    }
+                    rows={4}
+                    maxLength={600}
+                    placeholder="Thanks for messaging us. We will reply during business hours."
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Leave empty or turn off auto-reply to send nothing outside
+                    business hours. Tickets still stay unassigned and
+                    supervisors are alerted.
+                  </p>
+                </div>
+                {flashFor("whatsapp")}
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    variant="brand"
+                    disabled={busy === "whatsapp"}
+                  >
+                    {busy === "whatsapp" ? (
+                      <CircleNotch className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <FloppyDisk className="h-4 w-4" />
+                    )}{" "}
+                    Save WhatsApp settings
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>24-hour customer service window</CardTitle>
+              <CardDescription>
+                Meta allows free-form WhatsApp replies for 24 hours after the
+                customer&apos;s last message. The server enforces this window
+                before queueing any reply, and the ticket view shows a live
+                countdown. Replies outside the window are rejected with a 409;
+                only approved template messages can reach the customer until
+                they write in again.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2 text-xs leading-relaxed text-muted-foreground">
+              <p>
+                <span className="font-medium text-foreground">
+                  Ticket lifecycle:
+                </span>{" "}
+                open and pending tickets keep one active conversation per
+                contact per business number. Resolving or closing the ticket
+                releases it, so the customer&apos;s next message starts a fresh
+                ticket.
+              </p>
+              <p>
+                <span className="font-medium text-foreground">Transfers:</span>{" "}
+                agents can transfer a ticket to another agent or department
+                from the ticket view. Every transfer is recorded in the audit
+                log.
+              </p>
+            </CardContent>
+          </Card>
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <CardTitle>Approved message templates</CardTitle>
+                  <CardDescription>
+                    Template messages are the only way to message a customer
+                    once the 24-hour window closes. Templates are authored and
+                    approved in Meta&apos;s WhatsApp Manager; sync them here
+                    from the official Graph API, then choose which approved
+                    templates are available in the ticket composer.
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  variant="brand"
+                  size="sm"
+                  onClick={() => void syncWhatsAppTemplates()}
+                  disabled={templatesSyncing}
+                >
+                  {templatesSyncing ? (
+                    <CircleNotch className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ArrowsClockwise className="h-4 w-4" />
+                  )}{" "}
+                  Sync from Meta
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {templatesError && (
+                <p
+                  className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                  role="alert"
+                >
+                  {templatesError}
+                </p>
+              )}
+              {templatesLoading ? (
+                <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <CircleNotch className="h-3.5 w-3.5 animate-spin" /> Loading
+                  cached templates...
+                </p>
+              ) : whatsappTemplates.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-6 text-center text-xs text-muted-foreground">
+                  No templates synced yet. Click Sync from Meta to load the
+                  approved templates for your connected WhatsApp business
+                  numbers.
+                </div>
+              ) : (
+                <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/70">
+                  {whatsappTemplates.map((t) => {
+                    const approved =
+                      t.status.toLowerCase() === "approved";
+                    const vars = templateVariableCount(t.components);
+                    return (
+                      <li
+                        key={t.id}
+                        className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium">
+                            {t.name}{" "}
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              {t.language}
+                            </span>
+                          </p>
+                          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                            <span>{t.category ?? "Uncategorised"}</span>
+                            <span aria-hidden>-</span>
+                            <span
+                              className={cn(
+                                "rounded-full px-1.5 py-0.5 font-medium",
+                                approved
+                                  ? "bg-success/15 text-success"
+                                  : t.status.toLowerCase() === "rejected"
+                                    ? "bg-destructive/10 text-destructive"
+                                    : "bg-warning/15 text-warning",
+                              )}
+                            >
+                              {t.status}
+                            </span>
+                            {vars > 0 && (
+                              <span>
+                                {vars} parameter{vars === 1 ? "" : "s"}
+                              </span>
+                            )}
+                            {t.lastSyncedAt && (
+                              <span suppressHydrationWarning>
+                                synced {formatRelative(new Date(t.lastSyncedAt))}
+                              </span>
+                            )}
+                            {t.rejectedReason && (
+                              <span className="text-destructive">
+                                {t.rejectedReason}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                        <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                          <input
+                            type="checkbox"
+                            checked={t.isActive}
+                            disabled={!approved}
+                            onChange={(e) =>
+                              void toggleWhatsAppTemplate(t, e.target.checked)
+                            }
+                            aria-label={`Enable ${t.name} in the composer`}
+                            className="h-3.5 w-3.5 accent-primary"
+                          />
+                          {t.isActive ? "Enabled" : "Disabled"}
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <p className="text-[11px] text-muted-foreground">
+                Only templates with Meta status <strong>approved</strong> and
+                enabled here can be queued from a ticket. Template creation
+                and approval still happen in Meta WhatsApp Manager.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Robot className="h-4 w-4" /> Automated assistant
+              </CardTitle>
+              <CardDescription>
+                New WhatsApp conversations immediately receive this triage
+                menu. Customers reply with a number to pick a topic, or a
+                handover keyword to reach a human. After the configured number
+                of unrecognised replies the conversation is handed to a human
+                automatically. The assistant never messages customers who have
+                opted out (STOP).
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={botForm.enabled}
+                  onChange={(e) =>
+                    setBotForm({ ...botForm, enabled: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-primary"
+                />
+                Enable the automated assistant for new conversations
+              </label>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Menu options (reply key + label)
+                </p>
+                {botForm.menu.map((item, index) => (
+                  <div key={index} className="flex items-center gap-2">
+                    <Input
+                      value={item.key}
+                      maxLength={20}
+                      onChange={(e) =>
+                        setBotForm({
+                          ...botForm,
+                          menu: botForm.menu.map((entry, i) =>
+                            i === index
+                              ? { ...entry, key: e.target.value }
+                              : entry,
+                          ),
+                        })
+                      }
+                      className="w-16"
+                      aria-label={"Menu option " + (index + 1) + " key"}
+                    />
+                    <Input
+                      value={item.label}
+                      maxLength={80}
+                      onChange={(e) =>
+                        setBotForm({
+                          ...botForm,
+                          menu: botForm.menu.map((entry, i) =>
+                            i === index
+                              ? { ...entry, label: e.target.value }
+                              : entry,
+                          ),
+                        })
+                      }
+                      placeholder="e.g. Sales"
+                      aria-label={"Menu option " + (index + 1) + " label"}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={botForm.menu.length <= 1}
+                      onClick={() =>
+                        setBotForm({
+                          ...botForm,
+                          menu: botForm.menu.filter((_, i) => i !== index),
+                        })
+                      }
+                      aria-label={"Remove menu option " + (index + 1)}
+                    >
+                      <Trash className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={botForm.menu.length >= 9}
+                  onClick={() =>
+                    setBotForm({
+                      ...botForm,
+                      menu: [
+                        ...botForm.menu,
+                        { key: String(botForm.menu.length + 1), label: "" },
+                      ],
+                    })
+                  }
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add option
+                </Button>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="wa-handover">Handover keywords</Label>
+                  <Input
+                    id="wa-handover"
+                    value={botForm.handoverKeywords}
+                    onChange={(e) =>
+                      setBotForm({
+                        ...botForm,
+                        handoverKeywords: e.target.value,
+                      })
+                    }
+                    placeholder="4, agent, human"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Comma-separated. Matched case-insensitively against the
+                    whole reply.
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="wa-unrecognised">
+                    Unrecognised-reply limit
+                  </Label>
+                  <Input
+                    id="wa-unrecognised"
+                    type="number"
+                    min={1}
+                    max={5}
+                    value={botForm.unrecognizedLimit}
+                    onChange={(e) =>
+                      setBotForm({
+                        ...botForm,
+                        unrecognizedLimit: Number(e.target.value),
+                      })
+                    }
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Hand over to a human after this many unrecognised replies
+                    (1-5).
+                  </p>
+                </div>
+              </div>
+
+              {flashFor("whatsapp")}
+              <Button
+                type="button"
+                variant="brand"
+                size="sm"
+                onClick={() => void saveWhatsAppBot()}
+                disabled={busy === "whatsapp-bot"}
+              >
+                {busy === "whatsapp-bot" ? (
+                  <CircleNotch className="h-4 w-4 animate-spin" />
+                ) : (
+                  <FloppyDisk className="h-4 w-4" />
+                )}{" "}
+                Save assistant settings
+              </Button>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Timer className="h-4 w-4" /> Data retention
+              </CardTitle>
+              <CardDescription>
+                WhatsApp media and message bodies for tickets resolved longer
+                ago than this are purged by the retention sweep. Ticket shells
+                and audit metadata are kept. Default 24 months.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="wa-retention">Retention (months)</Label>
+                <Input
+                  id="wa-retention"
+                  type="number"
+                  min={1}
+                  max={120}
+                  value={retentionMonths}
+                  onChange={(e) => setRetentionMonths(Number(e.target.value))}
+                  className="w-32"
+                />
+              </div>
+              {flashFor("whatsapp")}
+              <Button
+                type="button"
+                variant="brand"
+                size="sm"
+                onClick={() => void saveWhatsAppRetention()}
+                disabled={busy === "whatsapp-retention"}
+              >
+                {busy === "whatsapp-retention" ? (
+                  <CircleNotch className="h-4 w-4 animate-spin" />
+                ) : (
+                  <FloppyDisk className="h-4 w-4" />
+                )}{" "}
+                Save retention policy
+              </Button>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <ChartBar className="h-4 w-4" /> WhatsApp activity
+                  </CardTitle>
+                  <CardDescription>
+                    Last 30 days for this workspace, from the durable WhatsApp
+                    ledger.
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void refreshWhatsAppReport()}
+                  disabled={waReportLoading}
+                >
+                  {waReportLoading ? (
+                    <CircleNotch className="h-4 w-4 animate-spin" />
+                ) : (
+                    <ArrowsClockwise className="h-4 w-4" />
+                  )}{" "}
+                  Refresh
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {waReportError && (
+                <p
+                  className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                  role="alert"
+                >
+                  {waReportError}
+                </p>
+              )}
+              {waReportLoading && !waReport ? (
+                <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <CircleNotch className="h-3.5 w-3.5 animate-spin" /> Loading
+                  activity...
+                </p>
+              ) : !waReport ? (
+                <p className="text-xs text-muted-foreground">
+                  No activity data loaded yet.
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+                  {[
+                    ["Tickets created", waReport.tickets.created],
+                    ["Inbound messages", waReport.messages.inbound],
+                    ["Outbound messages", waReport.messages.outbound],
+                    ["Delivered", waReport.statuses.delivered],
+                    ["Read", waReport.statuses.read],
+                    ["Failed sends", waReport.messages.outboundFailed],
+                    ["Media stored", waReport.media.stored],
+                    ["Media failed", waReport.media.failed],
+                    ["Templates sent", waReport.templates.sent],
+                    ["Auto-assigned", waReport.routing.assigned],
+                    ["Needs assignment", waReport.routing.unassigned],
+                    ["Opted-out contacts", waReport.consents.optedOut],
+                  ].map(([label, value]) => (
+                    <div
+                      key={String(label)}
+                      className="rounded-lg border border-border/70 bg-muted/20 px-3 py-2"
+                    >
+                      <p className="text-[11px] text-muted-foreground">
+                        {label}
+                      </p>
+                      <p className="text-lg font-semibold">{value}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {waReport && waReport.templates.top.length > 0 && (
+                <p className="text-[11px] text-muted-foreground">
+                  Top templates:{" "}
+                  {waReport.templates.top
+                    .map((t) => t.name + " (" + t.language + ") x" + t.count)
+                    .join(", ")}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
       {tab === "email" && isAdmin && (
         <div className="space-y-6">
           <Card className="max-w-3xl">
@@ -1688,6 +2665,14 @@ export function SettingsManager({
               </CardDescription>
             </CardHeader>
             <CardContent>
+              <div className="mb-5 flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                <Palette className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Every invitation, reply and notification email uses your
+                  branded layout — the logo, brand name and accent colour come
+                  from your <strong>Workspace</strong> settings.
+                </span>
+              </div>
               <div
                 className={cn(
                   "mb-5 rounded-lg border px-3 py-2 text-xs",
@@ -1878,9 +2863,9 @@ export function SettingsManager({
                     disabled={busy === "email-test"}
                   >
                     {busy === "email-test" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <CircleNotch className="h-4 w-4 animate-spin" />
                     ) : (
-                      <Send className="h-4 w-4" />
+                      <PaperPlaneTilt className="h-4 w-4" />
                     )}
                     Send test email
                   </Button>
@@ -1890,9 +2875,9 @@ export function SettingsManager({
                     disabled={busy === "email"}
                   >
                     {busy === "email" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <CircleNotch className="h-4 w-4 animate-spin" />
                     ) : (
-                      <Save className="h-4 w-4" />
+                      <FloppyDisk className="h-4 w-4" />
                     )}{" "}
                     Save email settings
                   </Button>
@@ -1984,3 +2969,4 @@ export function SettingsManager({
     </div>
   );
 }
+

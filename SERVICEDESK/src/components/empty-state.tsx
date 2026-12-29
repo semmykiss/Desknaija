@@ -20,20 +20,20 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "relative flex flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border border-dashed border-border bg-muted/40 px-6 py-12 text-center",
+        "relative flex flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border border-dashed border-border bg-card/65 px-6 py-14 text-center",
         className,
       )}
     >
       {icon && (
-        <div className="relative mb-2 flex h-12 w-12 items-center justify-center rounded-lg border border-border bg-card text-primary">
+        <div className="relative mb-3 flex h-12 w-12 items-center justify-center rounded-xl border border-brass/35 bg-background text-primary shadow-xs [&_svg]:h-5 [&_svg]:w-5">
           {icon}
         </div>
       )}
-      <h3 className="relative text-base font-semibold tracking-tight">
+      <h3 className="relative font-display text-xl font-normal leading-snug tracking-[-0.01em]">
         {title}
       </h3>
       {description && (
-        <p className="relative max-w-sm text-sm leading-relaxed text-muted-foreground">
+        <p className="relative max-w-md text-sm leading-relaxed text-muted-foreground">
           {description}
         </p>
       )}

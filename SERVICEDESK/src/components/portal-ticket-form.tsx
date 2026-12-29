@@ -15,7 +15,14 @@ import type {
   PortalServiceOption,
   PortalTicketTypeOption,
 } from "@/lib/portal-types";
-import { AlertCircle, Loader2, Paperclip, Send, Upload, X } from "lucide-react";
+import {
+  WarningCircle,
+  CircleNotch,
+  Paperclip,
+  PaperPlaneTilt,
+  UploadSimple,
+  X,
+} from "@phosphor-icons/react/ssr";
 
 export type {
   PortalCustomFieldOption,
@@ -474,7 +481,7 @@ export function PortalTicketForm({
                   : "bg-primary/10 text-primary",
               )}
             >
-              <Upload className="h-4 w-4" />
+              <UploadSimple className="h-4 w-4" />
             </span>
             <span className="text-sm font-medium">
               {files.length
@@ -537,7 +544,7 @@ export function PortalTicketForm({
           role="alert"
           className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+          <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </p>
       )}
       <Button
@@ -548,11 +555,11 @@ export function PortalTicketForm({
       >
         {loading ? (
           <>
-            <Loader2 className="h-4 w-4 animate-spin" /> Submitting request…
+            <CircleNotch className="h-4 w-4 animate-spin" /> Submitting request…
           </>
         ) : (
           <>
-            <Send className="h-4 w-4" /> Submit request
+            <PaperPlaneTilt className="h-4 w-4" /> Submit request
           </>
         )}
       </Button>

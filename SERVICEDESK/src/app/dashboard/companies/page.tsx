@@ -6,7 +6,9 @@ import {
   CompaniesManager,
   type CompanyRow,
 } from "@/components/companies-manager";
-import { Building2 } from "lucide-react";
+import {
+  Buildings,
+} from "@phosphor-icons/react/ssr";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +45,7 @@ export default async function CompaniesPage() {
       <PageHeader
         title="Companies"
         subtitle={`${rows.filter((r) => r.isActive).length} active account${rows.filter((r) => r.isActive).length === 1 ? "" : "s"} • Group customer contacts and track work per organisation`}
-        icon={<Building2 className="h-5 w-5" />}
+        icon={<Buildings className="h-5 w-5" />}
       />
       <CompaniesManager rows={rows} canManage={canManage} />
     </div>

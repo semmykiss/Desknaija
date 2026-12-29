@@ -6,7 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
-import { AlertCircle, CheckCircle2, Loader2, Send } from "lucide-react";
+import {
+  WarningCircle,
+  CheckCircle,
+  CircleNotch,
+  PaperPlaneTilt,
+} from "@phosphor-icons/react/ssr";
 
 export type PublicFormField = {
   key: string;
@@ -127,7 +132,7 @@ export function PublicForm({ tenantSlug, form, workspace }: PublicFormProps) {
             />
           ) : (
             <span
-              className="flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold text-primary-foreground"
+              className="flex h-10 w-10 items-center justify-center rounded-xl font-display text-base font-normal text-primary-foreground"
               style={{ backgroundColor: workspace.accentColor }}
             >
               {workspace.name.slice(0, 1).toUpperCase()}
@@ -143,13 +148,18 @@ export function PublicForm({ tenantSlug, form, workspace }: PublicFormProps) {
           </div>
         </header>
 
-        <section className="rounded-2xl border border-border/70 bg-card p-6 sm:p-8">
+        <section className="rounded-xl border border-border/70 bg-card p-6 sm:p-8">
           {result ? (
             <div className="space-y-4 text-center">
-              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-success">
-                <CheckCircle2 className="h-6 w-6" />
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-brass/45 text-brass-text">
+                <CheckCircle className="h-6 w-6" weight="light" />
               </span>
-              <h1 className="text-xl font-semibold tracking-tight">
+              <p className="flex items-center justify-center gap-3 text-[10.5px] font-medium uppercase tracking-[0.28em] text-muted-foreground">
+                <span className="h-px w-5 bg-brass/70" aria-hidden="true" />
+                Submitted
+                <span className="h-px w-5 bg-brass/70" aria-hidden="true" />
+              </p>
+              <h1 className="font-display text-[2rem] font-normal leading-[1.12] tracking-[-0.01em]">
                 Request received
               </h1>
               <p className="text-sm leading-relaxed text-muted-foreground">
@@ -179,7 +189,15 @@ export function PublicForm({ tenantSlug, form, workspace }: PublicFormProps) {
             </div>
           ) : (
             <>
-              <h1 className="text-2xl font-semibold tracking-tight">
+              <p className="mb-2 flex items-center gap-3 text-[10.5px] font-medium uppercase tracking-[0.28em] text-muted-foreground">
+                <span
+                  className="h-px w-5"
+                  style={{ backgroundColor: workspace.accentColor }}
+                  aria-hidden="true"
+                />
+                Support request
+              </p>
+              <h1 className="font-display text-[2rem] font-normal leading-[1.12] tracking-[-0.01em]">
                 {heading}
               </h1>
               {description && (
@@ -342,7 +360,7 @@ export function PublicForm({ tenantSlug, form, workspace }: PublicFormProps) {
                     role="alert"
                     className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
                   >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+                    <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
                   </p>
                 )}
 
@@ -354,9 +372,9 @@ export function PublicForm({ tenantSlug, form, workspace }: PublicFormProps) {
                   className="w-full rounded-xl"
                 >
                   {busy ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   ) : (
-                    <Send className="h-4 w-4" />
+                    <PaperPlaneTilt className="h-4 w-4" />
                   )}{" "}
                   {busy ? "Submitting..." : submitLabel}
                 </Button>

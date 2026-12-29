@@ -9,13 +9,13 @@ import { Select } from "@/components/ui/select";
 import { EmptyState } from "@/components/empty-state";
 import { api } from "@/lib/api-client";
 import {
-  Loader2,
+  CircleNotch,
   X,
-  ChevronLeft,
-  ChevronRight,
-  SearchX,
+  CaretLeft,
+  CaretRight,
+  MagnifyingGlassMinus,
   Check,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import { cn } from "@/lib/utils";
 import type { Ticket } from "@/lib/db/schema";
 
@@ -281,7 +281,7 @@ export function TicketList({
               disabled={busy}
             >
               {busy ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <CircleNotch className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Check className="h-3.5 w-3.5" />
               )}{" "}
@@ -326,7 +326,7 @@ export function TicketList({
 
       {rows.length === 0 ? (
         <EmptyState
-          icon={<SearchX className="h-6 w-6" />}
+          icon={<MagnifyingGlassMinus className="h-6 w-6" />}
           title="No matching tickets"
           description="No tickets match this view. Try another queue or clear the filters."
         />
@@ -348,7 +348,7 @@ export function TicketList({
           </div>
 
           {/* Pagination footer */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/40 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-divider bg-muted/35 px-4 py-3">
             <p className="text-xs text-muted-foreground">
               Showing{" "}
               <span className="font-medium text-foreground">{rangeStart}</span>-
@@ -368,7 +368,7 @@ export function TicketList({
                 disabled={safePage <= 1}
                 aria-label="Previous page"
               >
-                <ChevronLeft className="h-4 w-4" />
+                <CaretLeft className="h-4 w-4" />
               </Button>
               <div className="flex items-center gap-0.5">
                 {pageNumbers.map((n, i) => {
@@ -407,7 +407,7 @@ export function TicketList({
                 disabled={safePage >= totalPages}
                 aria-label="Next page"
               >
-                <ChevronRight className="h-4 w-4" />
+                <CaretRight className="h-4 w-4" />
               </Button>
             </div>
           </div>

@@ -24,13 +24,13 @@ import {
 import {
   Check,
   Copy,
-  KeyRound,
-  Loader2,
+  Key,
+  CircleNotch,
   Plus,
   Power,
-  Send,
-  Webhook,
-} from "lucide-react";
+  PaperPlaneTilt,
+  WebhooksLogo,
+} from "@phosphor-icons/react/ssr";
 
 export type WebhookRow = {
   id: string;
@@ -244,7 +244,7 @@ export function WebhooksManager({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Webhook className="h-4 w-4" /> Outbound webhooks
+            <WebhooksLogo className="h-4 w-4" /> Outbound webhooks
           </CardTitle>
           <CardDescription>
             Send signed HTTP POST callbacks to your systems when ticket events
@@ -264,7 +264,7 @@ export function WebhooksManager({
         <CardContent className="space-y-4">
           {!encryptionReady && (
             <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/10 p-3 text-sm text-warning">
-              <KeyRound className="mt-0.5 h-4 w-4 shrink-0" />
+              <Key className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 <code className="font-medium">APP_ENCRYPTION_KEY</code> is not
                 set, so signing secrets cannot be stored. Webhooks are read-only
@@ -369,9 +369,9 @@ export function WebhooksManager({
                         onClick={() => sendTest(w)}
                       >
                         {busy === `test-${w.id}` ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                         ) : (
-                          <Send className="h-3.5 w-3.5" />
+                          <PaperPlaneTilt className="h-3.5 w-3.5" />
                         )}{" "}
                         Send test
                       </Button>
@@ -382,7 +382,7 @@ export function WebhooksManager({
                         onClick={() => toggleDeliveries(w)}
                       >
                         {busy === `deliveries-${w.id}` ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                         ) : null}
                         {expanded === w.id ? "Hide deliveries" : "Deliveries"}
                       </Button>
@@ -395,9 +395,9 @@ export function WebhooksManager({
                             onClick={() => rotate(w)}
                           >
                             {busy === `rotate-${w.id}` ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                             ) : (
-                              <KeyRound className="h-3.5 w-3.5" />
+                              <Key className="h-3.5 w-3.5" />
                             )}{" "}
                             Rotate secret
                           </Button>
@@ -603,7 +603,7 @@ export function WebhooksManager({
                   disabled={busy === "create"}
                 >
                   {busy === "create" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   ) : (
                     <Plus className="h-4 w-4" />
                   )}{" "}

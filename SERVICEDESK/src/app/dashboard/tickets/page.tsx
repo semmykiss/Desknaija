@@ -28,7 +28,12 @@ import {
   CHANNEL_LABELS,
   TICKET_TYPE_LABELS,
 } from "@/lib/utils";
-import { Plus, Inbox, Search, X } from "lucide-react";
+import {
+  Plus,
+  Tray,
+  MagnifyingGlass,
+  X,
+} from "@phosphor-icons/react/ssr";
 
 export const dynamic = "force-dynamic";
 
@@ -389,7 +394,7 @@ export default async function TicketsPage({
               )}
               <div className="flex items-center gap-2">
                 <div className="relative min-w-0 flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     name="search"
                     defaultValue={filters.search}
@@ -528,7 +533,7 @@ export default async function TicketsPage({
               <EmptyState
                 title="No tickets yet"
                 description="Create a ticket or submit one from the customer portal."
-                icon={<Inbox className="h-6 w-6" />}
+                icon={<Tray className="h-6 w-6" />}
                 action={
                   <Button asChild variant="brand">
                     <Link href="/dashboard/tickets/new">Create ticket</Link>

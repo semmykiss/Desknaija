@@ -10,21 +10,21 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
-  Activity,
+  Pulse,
   ArrowRight,
-  CalendarDays,
-  CheckCircle2,
+  CalendarDots,
+  CheckCircle,
   Headset,
-  KeyRound,
+  Key,
   Phone,
   PhoneCall,
   PhoneIncoming,
   PhoneOutgoing,
   ShieldCheck,
-  Signal,
-  TriangleAlert,
+  CellSignalHigh,
+  Warning,
   Voicemail,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import {
   callStatusVariant,
   formatDuration,
@@ -63,7 +63,7 @@ export function OverviewPanel({
       label: "Active SIP trunks",
       value: stats.trunks,
       hint: "Generic SIP trunks connected",
-      icon: Signal,
+      icon: CellSignalHigh,
     },
     {
       label: "IVR menus",
@@ -75,7 +75,7 @@ export function OverviewPanel({
       label: "Total calls",
       value: stats.calls,
       hint: `${stats.inbound} inbound → ${stats.outbound} outbound`,
-      icon: Activity,
+      icon: Pulse,
     },
   ];
 
@@ -120,7 +120,7 @@ export function OverviewPanel({
             </div>
             <div className="rounded-lg border bg-muted/30 px-4 py-3">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <CalendarDays className="h-3.5 w-3.5" /> Calls today
+                <CalendarDots className="h-3.5 w-3.5" /> Calls today
               </div>
               <p className="mt-1 text-xl font-semibold">{stats.today}</p>
             </div>
@@ -290,7 +290,7 @@ export function OverviewPanel({
                 className="w-full justify-start"
                 onClick={() => onNavigate("trunks")}
               >
-                <Signal className="mr-1.5 h-3.5 w-3.5" /> Connect SIP trunk
+                <CellSignalHigh className="mr-1.5 h-3.5 w-3.5" /> Connect SIP trunk
               </Button>
               <Button
                 size="sm"
@@ -336,9 +336,9 @@ function ReadinessRow({
   return (
     <div className="flex items-start gap-2.5">
       {ok ? (
-        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+        <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-success" />
       ) : (
-        <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+        <Warning className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
       )}
       <div className="min-w-0">
         <p className="text-xs font-semibold">{label}</p>

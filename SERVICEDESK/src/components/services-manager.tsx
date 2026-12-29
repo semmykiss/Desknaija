@@ -16,7 +16,14 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { LifeBuoy, Plus, Loader2, Power, Pencil, X } from "lucide-react";
+import {
+  Lifebuoy,
+  Plus,
+  CircleNotch,
+  Power,
+  Pencil,
+  X,
+} from "@phosphor-icons/react/ssr";
 import { PageHeader } from "@/components/page-header";
 
 export type ServiceRow = {
@@ -78,7 +85,7 @@ export function ServicesManager({
       <PageHeader
         title="Service catalogue"
         subtitle="Services customers can pick from in the portal. Each request filed against a service is tagged with it so the right team can pick it up. Deactivate to hide a service without breaking old tickets."
-        icon={<LifeBuoy className="h-5 w-5" />}
+        icon={<Lifebuoy className="h-5 w-5" />}
       />
 
       {error && (
@@ -157,7 +164,7 @@ export function ServicesManager({
                           }
                         >
                           {busy === s.id && (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                           )}{" "}
                           Save
                         </Button>
@@ -305,9 +312,9 @@ export function ServicesManager({
                 disabled={busy === "create-service"}
               >
                 {busy === "create-service" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <CircleNotch className="h-4 w-4 animate-spin" />
                 ) : (
-                  <LifeBuoy className="h-4 w-4" />
+                  <Lifebuoy className="h-4 w-4" />
                 )}{" "}
                 Create service
               </Button>

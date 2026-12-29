@@ -11,43 +11,44 @@ import {
   ticketNumber,
 } from "@/lib/utils";
 import {
-  Mail,
+  Envelope,
   Clock,
-  Send,
+  PaperPlaneTilt,
   Check,
   Copy,
-  ArrowLeftRight,
+  ArrowsLeftRight,
   Ticket,
   Globe,
-  CornerDownLeft,
+  ArrowElbowDownLeft,
   Flag,
   Eye,
-  Smartphone,
+  DeviceMobile,
   MapPin,
-  Monitor,
-  Languages,
-  TrendingUp,
+  Desktop,
+  Translate,
+  TrendUp,
   Target,
-  ChevronDown,
-  ChevronRight,
-  UserRound,
-  MousePointerClick,
+  CaretDown,
+  CaretRight,
+  User,
+  CursorClick,
   ShieldCheck,
-  PanelRightClose,
-  PanelRightOpen,
+  SidebarSimple as PanelRightClose,
+  SidebarSimple as PanelRightOpen,
   X,
-  Route,
-  Loader2,
+  Path,
+  CircleNotch,
   BookOpen,
-  PenLine,
+  Pen,
   Phone,
-  PhoneOff,
-  Mic,
-  MicOff,
+  PhoneSlash,
+  Microphone,
+  MicrophoneSlash,
   PhoneIncoming,
-  Reply,
+  ArrowBendUpLeft,
   GitFork,
-} from "lucide-react";
+  Lock,
+} from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -170,7 +171,7 @@ type ChatWindowProps = {
   conversation: Conversation;
   messages: Message[];
   currentUser: { id: string; name: string };
-  /** Reply suggestions are enabled for this workspace and the agent may use them. */
+  /** ArrowBendUpLeft suggestions are enabled for this workspace and the agent may use them. */
   aiEnabled?: boolean;
   /** Active staff members offered in the transfer dialog. */
   agents?: Array<{ id: string; name: string }>;
@@ -255,9 +256,9 @@ function Collapsible({
       >
         <span>{title}</span>
         {open ? (
-          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+          <CaretDown className="h-3.5 w-3.5 text-muted-foreground" />
         ) : (
-          <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+          <CaretRight className="h-3.5 w-3.5 text-muted-foreground" />
         )}
       </button>
       {open && <div className="space-y-1.5 px-4 pb-4">{children}</div>}
@@ -370,7 +371,11 @@ export function ChatWindow({
     [initialConversation.conversation.id],
   );
 
-  const voiceCall = useVoiceCall({ role: "agent", sendSignal: sendCallSignal });
+  const voiceCall = useVoiceCall({
+    role: "agent",
+    sendSignal: sendCallSignal,
+    currentUserId: currentUser.id,
+  });
   callSignalRef.current = voiceCall.handleSignal;
   activeCallIdRef.current = voiceCall.callId;
   // Sequence numbers are per call, so reset the cursor when a new call starts.
@@ -1050,7 +1055,7 @@ export function ChatWindow({
           title="Reply to this message"
           aria-label={`Reply to message from ${m.authorName}`}
         >
-          <Reply className="h-3.5 w-3.5" />
+          <ArrowBendUpLeft className="h-3.5 w-3.5" />
         </button>
       )}
       {!m.pending && (
@@ -1143,18 +1148,18 @@ export function ChatWindow({
     <div className="space-y-5">
       <PageHeader
         title={
-          <span className="flex items-center gap-2">
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
             <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
               <Link href="/dashboard/chat" aria-label="Back to inbox">
-                <ArrowLeftRight className="h-4 w-4" />
+                <ArrowsLeftRight className="h-4 w-4" />
               </Link>
             </Button>
-            Chat · {visitorName}
+            <span className="min-w-0 break-words">Chat · {visitorName}</span>
           </span>
         }
         subtitle={visitorEmail}
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex max-w-full flex-wrap items-center gap-2">
             <AvailabilityMenu compact />
             <select
               value={conversation.conversation.priority ?? "medium"}
@@ -1196,7 +1201,7 @@ export function ChatWindow({
               >
                 <span>{"★".repeat(conversation.conversation.csatRating)}</span>
                 <span className="text-warning/40">
-                  {"★".repeat(5 - conversation.conversation.csatRating)}
+                  {"☆".repeat(5 - conversation.conversation.csatRating)}
                 </span>
               </span>
             )}
@@ -1347,7 +1352,7 @@ export function ChatWindow({
             <div className="space-y-3 p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <UserRound className="h-3.5 w-3.5" /> Type
+                  <User className="h-3.5 w-3.5" /> Type
                 </span>
                 <Badge variant="secondary" className="text-[10px]">
                   {visitorType}
@@ -1358,8 +1363,8 @@ export function ChatWindow({
                   <Globe className="h-3.5 w-3.5" /> Source
                 </span>
                 <span className="flex items-center gap-1 text-xs text-foreground">
-                  <Monitor className="h-3 w-3" />{" "}
-                  <Smartphone className="h-3 w-3" />{" "}
+                  <Desktop className="h-3 w-3" />{" "}
+                  <DeviceMobile className="h-3 w-3" />{" "}
                   <Globe className="h-3 w-3 text-info" />
                   <span className="ml-1 truncate">
                     {sourceLabel ?? "Direct"}
@@ -1386,7 +1391,7 @@ export function ChatWindow({
                 </span>
               </div>
               <ContextRow
-                icon={CornerDownLeft}
+                icon={ArrowElbowDownLeft}
                 label="Chat initiated page"
                 value={pathOf(context?.landingPage)}
                 href={context?.landingPage}
@@ -1398,7 +1403,7 @@ export function ChatWindow({
                 href={context?.currentUrl}
               />
               <ContextRow
-                icon={MousePointerClick}
+                icon={CursorClick}
                 label="Referrer"
                 value={hostOf(context?.referrer)}
               />
@@ -1417,7 +1422,7 @@ export function ChatWindow({
                 />
               )}
               <ContextRow
-                icon={Monitor}
+                icon={Desktop}
                 label="Device"
                 value={
                   [conversation.visitor?.device, context?.screen]
@@ -1428,7 +1433,7 @@ export function ChatWindow({
                 }
               />
               <ContextRow
-                icon={Languages}
+                icon={Translate}
                 label="Language"
                 value={context?.language ?? null}
               />
@@ -1452,7 +1457,7 @@ export function ChatWindow({
               {leadScore != null && (
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <TrendingUp className="h-3.5 w-3.5" /> Lead score
+                    <TrendUp className="h-3.5 w-3.5" /> Lead score
                   </span>
                   <span className="text-xs font-semibold text-foreground">
                     {leadScore}
@@ -1522,7 +1527,7 @@ export function ChatWindow({
               {routingHint && (
                 <div className="rounded-lg border border-primary/20 bg-primary/5 p-2.5">
                   <p className="flex items-center gap-1.5 text-[11px] font-semibold text-primary">
-                    <Route className="h-3.5 w-3.5" /> Suggested routing
+                    <Path className="h-3.5 w-3.5" /> Suggested routing
                   </p>
                   <p className="mt-1 text-[11px] text-foreground">
                     {routingHint.departmentName ?? routingHint.departmentId}
@@ -1637,18 +1642,7 @@ export function ChatWindow({
             </div>
           </div>
 
-          {conversation.conversation.forkedFromConversationId && (
-            <div className="flex items-center gap-2 border-b border-border bg-primary/[0.04] px-4 py-2 text-xs text-muted-foreground">
-              <GitFork className="h-3.5 w-3.5 shrink-0 text-primary" />
-              <span>Forked from an earlier chat.</span>
-              <Link
-                href={`/dashboard/chat/${conversation.conversation.forkedFromConversationId}`}
-                className="font-medium text-primary hover:underline"
-              >
-                View original conversation
-              </Link>
-            </div>
-          )}
+
 
           <div
             ref={scrollRef}
@@ -1657,7 +1651,7 @@ export function ChatWindow({
             {messageList.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center text-center">
                 <div className="flex h-12 w-12 items-center justify-center rounded-full bg-secondary">
-                  <Mail className="h-6 w-6 text-muted-foreground/60" />
+                  <Envelope className="h-6 w-6 text-muted-foreground/60" />
                 </div>
                 <p className="mt-3 text-sm font-medium">No messages yet</p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -1717,7 +1711,15 @@ export function ChatWindow({
                         {m.authorName} · {formatRelative(m.createdAt)}
                       </p>
                       {m.isInternal && (
-                        <span className="mt-1 block text-[10px] font-medium text-warning/60">
+                        <span
+                          className={cn(
+                            "mt-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold",
+                            m.authorType === "agent"
+                              ? "bg-white/20 text-white"
+                              : "bg-warning/15 text-warning",
+                          )}
+                        >
+                          <Lock className="h-2.5 w-2.5" aria-hidden="true" />
                           Internal note
                         </span>
                       )}
@@ -1753,7 +1755,7 @@ export function ChatWindow({
             <div className="border-t border-border bg-primary/[0.03] px-4 py-2.5">
               <div className="mb-1.5 flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <PenLine className="h-3 w-3 text-primary" /> Suggested reply
+                  <Pen className="h-3 w-3 text-primary" /> Suggested reply
                   <span className="font-normal normal-case tracking-normal">
                     suggestion only - review before sending
                   </span>
@@ -2042,9 +2044,9 @@ export function ChatWindow({
                   title="Suggest a reply"
                 >
                   {aiBusy ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   ) : (
-                    <PenLine className="h-4 w-4 text-primary" />
+                    <Pen className="h-4 w-4 text-primary" />
                   )}
                 </Button>
               )}
@@ -2054,7 +2056,7 @@ export function ChatWindow({
                 className="h-10 w-10 shrink-0"
                 disabled={!inputValue.trim() || isClosed || sending}
               >
-                <Send className="h-4 w-4" />
+                <PaperPlaneTilt className="h-4 w-4" />
               </Button>
             </div>
           </form>
@@ -2126,7 +2128,7 @@ export function ChatWindow({
                   className="h-9 flex-1 text-destructive"
                   onClick={voiceCall.declineCall}
                 >
-                  <PhoneOff className="h-3.5 w-3.5" /> Decline
+                  <PhoneSlash className="h-3.5 w-3.5" /> Decline
                 </Button>
               </>
             ) : (
@@ -2143,9 +2145,9 @@ export function ChatWindow({
                     title={voiceCall.muted ? "Unmute" : "Mute"}
                   >
                     {voiceCall.muted ? (
-                      <MicOff className="h-4 w-4" />
+                      <MicrophoneSlash className="h-4 w-4" />
                     ) : (
-                      <Mic className="h-4 w-4" />
+                      <Microphone className="h-4 w-4" />
                     )}
                   </Button>
                 )}
@@ -2155,7 +2157,7 @@ export function ChatWindow({
                   className="h-9 flex-1"
                   onClick={voiceCall.hangup}
                 >
-                  <PhoneOff className="h-3.5 w-3.5" />
+                  <PhoneSlash className="h-3.5 w-3.5" />
                   {voiceCall.phase === "outgoing" ? "Cancel" : "End call"}
                 </Button>
               </>

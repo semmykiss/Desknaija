@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireActor } from "@/lib/authz/actor";
 import { hasPermission } from "@/lib/authz/policy";
 import { getStats, listTickets } from "@/lib/services/tickets";
+import { getTaskStats } from "@/lib/services/tasks";
 import { StatCard } from "@/components/stat-card";
 import { TicketRow } from "@/components/ticket-row";
 import { PageHeader } from "@/components/page-header";
@@ -12,17 +13,19 @@ import { cn } from "@/lib/utils";
 import {
   Plus,
   Ticket as TicketIcon,
-  MessageSquare,
+  Chat,
   Users,
-  ChevronRight,
+  CaretRight,
   BookOpen,
   Timer,
   Star,
   ShieldCheck,
   ArrowUpRight,
-  Workflow,
-  BarChart3,
-} from "lucide-react";
+  FlowArrow,
+  ChartBar,
+  ListChecks,
+} from "@phosphor-icons/react/ssr";
+import type { Icon } from "@phosphor-icons/react";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +45,7 @@ type QuickAction = {
   label: string;
   hint?: string;
   priority: "high" | "medium" | "low";
+  icon: Icon;
 };
 
 const QUICK_ACTIONS: QuickAction[] = [
@@ -50,36 +54,56 @@ const QUICK_ACTIONS: QuickAction[] = [
     label: "New ticket",
     hint: "Log a request manually",
     priority: "high",
+    icon: Plus,
   },
   {
     href: "/dashboard/chat",
     label: "Live chat inbox",
     hint: "Answer visitors in real time",
     priority: "high",
+    icon: Chat,
+  },
+  {
+    href: "/dashboard/tasks?new=1",
+    label: "New task",
+    hint: "Create, assign and track work",
+    priority: "medium",
+    icon: ListChecks,
   },
   {
     href: "/dashboard/customers",
     label: "Customers",
     hint: "Contacts and visitor insights",
     priority: "medium",
+    icon: Users,
   },
   {
     href: "/dashboard/knowledge",
     label: "Knowledge base",
     hint: "Publish help articles",
     priority: "medium",
+    icon: BookOpen,
   },
   {
     href: "/dashboard/workflows",
     label: "Workflows",
     hint: "Multi-step ticket automation",
     priority: "low",
+    icon: FlowArrow,
   },
   {
     href: "/dashboard/analytics",
     label: "Analytics",
     hint: "SLA, CSAT and agent performance",
     priority: "low",
+    icon: ChartBar,
+  },
+  {
+    href: "/dashboard/reports",
+    label: "Reports",
+    hint: "Ticket, agent, chat and call reports",
+    priority: "medium",
+    icon: ChartBar,
   },
 ];
 
@@ -87,7 +111,8 @@ export default async function DashboardPage() {
   const actor = await requireActor();
   const canViewTickets = hasPermission(actor, "ticket.view");
   const canCreateTicket = hasPermission(actor, "ticket.create");
-  const [stats, recent] = await Promise.all([
+  const canViewTasks = hasPermission(actor, "task.view");
+  const [stats, recent, taskStats] = await Promise.all([
     canViewTickets
       ? getStats(actor.tenantId, actor)
       : Promise.resolve({
@@ -108,6 +133,7 @@ export default async function DashboardPage() {
     canViewTickets
       ? listTickets(actor.tenantId, { limit: 6 }, actor)
       : Promise.resolve([]),
+    canViewTasks ? getTaskStats(actor) : Promise.resolve(null),
   ]);
 
   const slaCompliance = stats.total
@@ -115,7 +141,7 @@ export default async function DashboardPage() {
     : 100;
   const resolutionRate =
     stats.total > 0 ? Math.round((stats.resolved / stats.total) * 100) : 0;
-  const firstName = actor.name.split("")[0];
+  const firstName = actor.name.trim().split(/\s+/)[0] || "there";
   const today = new Date().toLocaleDateString("en-NG", {
     weekday: "long",
     day: "numeric",
@@ -140,7 +166,7 @@ export default async function DashboardPage() {
       />
       
       {/* Joined stats strip */}
-      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-border bg-divider sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-border bg-divider shadow-xs sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           title="Total tickets"
           value={stats.total}
@@ -175,12 +201,13 @@ export default async function DashboardPage() {
       <div className="grid items-start gap-6 lg:grid-cols-3">
         {/* Recent tickets */}
         <Card className="lg:col-span-2 overflow-hidden">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-divider px-5 py-4">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-divider px-5 py-4 sm:px-6">
             <div>
-              <h3 className="text-[15px] font-semibold tracking-tight">
+              <p className="eyebrow text-[10px]">Conversations</p>
+              <h3 className="mt-1 font-display text-[1.35rem] font-normal leading-tight tracking-[-0.01em]">
                 Recent tickets
               </h3>
-              <p className="text-xs text-muted-foreground">
+              <p className="mt-1 text-xs text-muted-foreground">
                 Latest activity across every channel
               </p>
             </div>
@@ -188,10 +215,10 @@ export default async function DashboardPage() {
               asChild
               variant="ghost"
               size="sm"
-              className="h-8 gap-1 text-xs text-primary"
+              className="h-8 gap-1 rounded-full border border-border/80 bg-background px-3 text-xs text-foreground hover:border-brass/45 hover:bg-background hover:text-brass-text"
             >
               <Link href="/dashboard/tickets">
-                View all <ChevronRight className="h-3.5 w-3.5" />
+                View all <CaretRight className="h-3.5 w-3.5" />
               </Link>
             </Button>
           </CardHeader>
@@ -230,11 +257,16 @@ export default async function DashboardPage() {
         <div className="space-y-6">
           {/* Performance */}
           <Card>
-            <CardHeader className="flex flex-row items-center gap-2 space-y-0 px-5 py-4">
-              <Timer className="h-4 w-4 text-primary" />
-              <h3 className="text-[15px] font-semibold tracking-tight">
-                Support metrics
-              </h3>
+            <CardHeader className="flex flex-row items-center gap-2.5 space-y-0 px-5 py-4 sm:px-6">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-brass/35 bg-background text-brass-text">
+                <Timer className="h-3.5 w-3.5" />
+              </span>
+              <div>
+                <p className="eyebrow text-[10px]">Performance</p>
+                <h3 className="mt-0.5 font-display text-[1.2rem] font-normal leading-tight tracking-[-0.01em]">
+                  Support metrics
+                </h3>
+              </div>
             </CardHeader>
             <CardContent className="px-5 pb-5 pt-0">
               <dl className="grid grid-cols-3 divide-x divide-divider rounded-xl border border-border bg-card">
@@ -299,42 +331,122 @@ export default async function DashboardPage() {
             </CardContent>
           </Card>
 
+          {/* Tasks summary */}
+          {taskStats && (
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 px-5 py-4 sm:px-6">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-brass/35 bg-background text-brass-text">
+                    <ListChecks className="h-3.5 w-3.5" />
+                  </span>
+                  <div>
+                    <p className="eyebrow text-[10px]">Work management</p>
+                    <h3 className="mt-0.5 font-display text-[1.2rem] font-normal leading-tight tracking-[-0.01em]">
+                      Tasks
+                    </h3>
+                  </div>
+                </div>
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 gap-1 rounded-full border border-border/80 bg-background px-3 text-xs text-foreground hover:border-brass/45 hover:bg-background hover:text-brass-text"
+                >
+                  <Link href="/dashboard/tasks">
+                    View all <CaretRight className="h-3.5 w-3.5" />
+                  </Link>
+                </Button>
+              </CardHeader>
+              <CardContent className="px-5 pb-5 pt-0 sm:px-6">
+                <dl className="grid grid-cols-3 divide-x divide-divider rounded-xl border border-border bg-card">
+                  <div className="min-w-0 px-3 py-3">
+                    <dt className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                      Active
+                    </dt>
+                    <dd className="mt-1 font-display text-[1.45rem] font-normal leading-none tabular-nums">
+                      {taskStats.open +
+                        taskStats.inProgress +
+                        taskStats.blocked}
+                    </dd>
+                  </div>
+                  <div className="min-w-0 px-3 py-3">
+                    <dt className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                      Mine
+                    </dt>
+                    <dd className="mt-1 font-display text-[1.45rem] font-normal leading-none tabular-nums">
+                      {taskStats.mine}
+                    </dd>
+                  </div>
+                  <div className="min-w-0 px-3 py-3">
+                    <dt className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                      Overdue
+                    </dt>
+                    <dd
+                      className={cn(
+                        "mt-1 font-display text-[1.45rem] font-normal leading-none tabular-nums",
+                        taskStats.overdue > 0 && "text-destructive",
+                      )}
+                    >
+                      {taskStats.overdue}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="mt-3 text-xs text-muted-foreground">
+                  {taskStats.completed} completed · {taskStats.unassigned}{" "}
+                  unassigned · {taskStats.dueToday} due today
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Quick actions */}
           <Card>
-            <CardHeader className="px-5 py-4">
-              <h3 className="text-[15px] font-semibold tracking-tight">
-                Quick actions
-              </h3>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 px-5 pb-3 pt-4 sm:px-6">
+              <div>
+                <p className="eyebrow text-[10px]">Shortcuts</p>
+                <h3 className="mt-0.5 font-display text-[1.2rem] font-normal leading-tight tracking-[-0.01em]">
+                  Quick actions
+                </h3>
+              </div>
             </CardHeader>
-            <CardContent className="grid gap-1.5 px-3 pb-3 pt-0">
-              {QUICK_ACTIONS.map((a) => (
-                <Link
-                  key={a.href}
-                  href={a.href}
-                  className={cn(
-                    "group flex items-center gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-                    `priority-${a.priority}`,
-                  )}
-                >
-                  <span className={cn(
-                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-md",
-                    a.priority === "high" ? "bg-primary-soft text-primary" : "bg-muted/60 text-muted-foreground",
-                  )}>
-                    <Plus className="h-4 w-4 shrink-0" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-foreground">
-                      {a.label}
-                    </span>
-                    {a.hint && (
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {a.hint}
-                      </span>
+            <CardContent className="divide-y divide-divider p-0">
+              {QUICK_ACTIONS.filter((a) =>
+                a.href.startsWith("/dashboard/tasks") ? canViewTasks : true,
+              ).map((a) => {
+                const Icon = a.icon;
+                return (
+                  <Link
+                    key={a.href}
+                    href={a.href}
+                    className={cn(
+                      "group flex items-center gap-3 px-5 py-3 transition-colors hover:bg-accent/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40 sm:px-6",
+                      `priority-${a.priority}`,
                     )}
-                  </span>
-                  <span className="absolute -bottom-0.5 -right-0.5 h-1 w-1 rounded-full bg-primary/20" />
-                </Link>
-              ))}
+                  >
+                    <span
+                      className={cn(
+                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors",
+                        a.priority === "high"
+                          ? "border-brass/40 bg-background text-brass-text group-hover:bg-brass/10"
+                          : "border-border bg-background text-muted-foreground group-hover:border-brass/35 group-hover:text-brass-text",
+                      )}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-foreground">
+                        {a.label}
+                      </span>
+                      {a.hint && (
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {a.hint}
+                        </span>
+                      )}
+                    </span>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50 transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brass-text" />
+                  </Link>
+                );
+              })}
             </CardContent>
           </Card>
         </div>

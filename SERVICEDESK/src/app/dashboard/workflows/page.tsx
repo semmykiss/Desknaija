@@ -25,7 +25,7 @@ export default async function WorkflowsPage() {
   if (!enabled) {
     return (
       <div className="space-y-5">
-        <h1 className="text-xl font-semibold">Workflows</h1>
+        <h1 className="font-display text-[2rem] font-normal tracking-[-0.015em] text-foreground">Workflows</h1>
         <div className="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground">
           The workflow builder is not enabled for this workspace. Ask an admin
           to turn on the

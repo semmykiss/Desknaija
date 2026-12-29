@@ -18,14 +18,14 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
 import {
-  AlertCircle,
+  WarningCircle,
   Check,
   GitBranch,
-  Loader2,
+  CircleNotch,
   Plus,
-  Save,
-  Trash2,
-} from "lucide-react";
+  FloppyDisk,
+  Trash,
+} from "@phosphor-icons/react/ssr";
 
 export type FlowOptionDraft = {
   label: string;
@@ -386,7 +386,7 @@ function FlowEditor({
           {flash.ok ? (
             <Check className="h-4 w-4 shrink-0" />
           ) : (
-            <AlertCircle className="h-4 w-4 shrink-0" />
+            <WarningCircle className="h-4 w-4 shrink-0" />
           )}{" "}
           {flash.message}
         </div>
@@ -414,9 +414,9 @@ function FlowEditor({
               onClick={() => void remove()}
             >
               {busy === "delete" ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <CircleNotch className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash className="h-3.5 w-3.5" />
               )}{" "}
               Delete flow
             </Button>
@@ -576,7 +576,7 @@ function FlowEditor({
                     className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
                     aria-label={`Remove node ${n.id || i + 1}`}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
@@ -729,7 +729,7 @@ function FlowEditor({
                         className="mt-5 rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                         aria-label="Remove option"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash className="h-3.5 w-3.5" />
                       </button>
                     )}
                   </div>
@@ -748,9 +748,9 @@ function FlowEditor({
             disabled={busy === "save" || !draft.name.trim()}
           >
             {busy === "save" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <CircleNotch className="h-4 w-4 animate-spin" />
             ) : (
-              <Save className="h-4 w-4" />
+              <FloppyDisk className="h-4 w-4" />
             )}{" "}
             {flow ? "Save flow" : "Create flow"}
           </Button>

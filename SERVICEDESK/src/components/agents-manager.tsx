@@ -33,15 +33,15 @@ import { api } from "@/lib/api-client";
 import { cn, initials } from "@/lib/utils";
 import {
   UserPlus,
-  Trash2,
+  Trash,
   Copy,
   Check,
   Users,
-  Loader2,
+  CircleNotch,
   ShieldCheck,
-  Layers,
-  RotateCcw,
-} from "lucide-react";
+  Stack,
+  ArrowUUpLeft,
+} from "@phosphor-icons/react/ssr";
 import { PageHeader } from "@/components/page-header";
 
 type ModuleAccess = {
@@ -437,7 +437,7 @@ export function AgentsManager({
                           onClick={() => openModuleAccess(a)}
                           title="Assign modules based on job description"
                         >
-                          <Layers className="h-3.5 w-3.5" /> Modules
+                          <Stack className="h-3.5 w-3.5" /> Modules
                         </Button>
                       )}
                       <Select
@@ -463,9 +463,9 @@ export function AgentsManager({
                           title="Remove agent"
                         >
                           {busy ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
+                            <CircleNotch className="h-4 w-4 animate-spin" />
                           ) : (
-                            <Trash2 className="h-4 w-4" />
+                            <Trash className="h-4 w-4" />
                           )}
                         </button>
                       )}
@@ -584,7 +584,7 @@ export function AgentsManager({
                     />
                   </div>
                   {invite.moduleMode === "custom" ? (
-                    <div className="max-h-[340px] overflow-y-auto rounded-lg border border-border bg-muted/20 p-3">
+                    <div className="scrollbar-thin max-h-[360px] overflow-y-auto rounded-xl border border-border bg-muted/20 p-3.5">
                       <ModuleAccessPicker
                         value={inviteModules}
                         onChange={setInviteModules}
@@ -592,15 +592,22 @@ export function AgentsManager({
                       />
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2">
-                      <p className="text-[11px] text-muted-foreground">
-                        {inviteModules.length} module
-                        {inviteModules.length === 1 ? "" : "s"} selected
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/35 px-3.5 py-2.5">
+                      <p className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                        <Stack className="h-3.5 w-3.5 text-primary" />
+                        <span>
+                          <span className="font-semibold tabular-nums text-foreground">
+                            {inviteModules.length}
+                          </span>{" "}
+                          module
+                          {inviteModules.length === 1 ? "" : "s"} selected from
+                          this preset
+                        </span>
                       </p>
                       <Button
                         type="button"
                         size="sm"
-                        variant="ghost"
+                        variant="outline"
                         className="h-7"
                         onClick={() =>
                           setInvite({ ...invite, moduleMode: "custom" })
@@ -621,7 +628,7 @@ export function AgentsManager({
                 className="w-full"
                 disabled={inviteBusy}
               >
-                {inviteBusy && <Loader2 className="h-4 w-4 animate-spin" />}{" "}
+                {inviteBusy && <CircleNotch className="h-4 w-4 animate-spin" />}{" "}
                 Send invitation
               </Button>
             </form>
@@ -685,7 +692,7 @@ export function AgentsManager({
                     className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     title="Delete team"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash className="h-4 w-4" />
                   </button>
                 </div>
                 <p className="mb-2 text-xs font-medium text-muted-foreground">
@@ -771,7 +778,7 @@ export function AgentsManager({
                 className="w-full"
                 disabled={teamBusy}
               >
-                {teamBusy && <Loader2 className="h-4 w-4 animate-spin" />}{" "}
+                {teamBusy && <CircleNotch className="h-4 w-4 animate-spin" />}{" "}
                 Create team
               </Button>
             </form>
@@ -779,28 +786,64 @@ export function AgentsManager({
         </Card>
       </div>
 
-      <Dialog
+            <Dialog
         open={!!accessAgent}
         onOpenChange={(open) => {
           if (!open && !accessBusy && !accessResetBusy) setAccessAgent(null);
         }}
       >
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
-              Module access
-              {accessAgent ? ` — ${accessAgent.name}` : ""}
-            </DialogTitle>
-            <DialogDescription>
-              Assign the modules this agent needs for their job description.
-              Module access overrides their role&apos;s permission bundle while
-              keeping each role assignment&apos;s scope (department, group,
-              own or tenant).
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent className="max-w-3xl gap-0 p-0">
+          <div className="relative overflow-hidden border-b border-divider bg-gradient-to-br from-primary/[0.08] via-card to-card px-6 pb-5 pt-6">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-primary/10 blur-3xl"
+            />
+            <DialogHeader className="relative">
+              <div className="flex items-start gap-4">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-sm font-semibold text-primary-foreground shadow-sm">
+                  {accessAgent ? initials(accessAgent.name) : "AM"}
+                </span>
+                <div className="min-w-0 flex-1 pr-8">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
+                    Agent module access
+                  </p>
+                  <DialogTitle className="mt-1 truncate">
+                    {accessAgent?.name ?? "Module access"}
+                  </DialogTitle>
+                  <DialogDescription className="mt-1.5">
+                    Assign the modules this agent needs for their job
+                    description. Module access overrides their role&apos;s
+                    permission bundle while keeping each role assignment&apos;s
+                    scope (department, group, own or tenant).
+                  </DialogDescription>
+                  {accessAgent && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/80 px-2.5 py-1 text-[11px] font-medium text-foreground">
+                        <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+                        {accessAgent.role}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {accessAgent.email}
+                      </span>
+                      {accessAgent.moduleAccess?.hasCustomProfile ? (
+                        <Badge variant="info" size="sm">
+                          Custom profile
+                        </Badge>
+                      ) : (
+                        <Badge variant="secondary" size="sm">
+                          Role defaults
+                        </Badge>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </DialogHeader>
+          </div>
+
           {accessAgent && (
-            <div className="mt-4 space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-5 px-6 py-5">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                 <div className="space-y-1.5">
                   <Label htmlFor="access-preset">
                     Start from a job description
@@ -820,18 +863,24 @@ export function AgentsManager({
                     ))}
                   </Select>
                 </div>
-                <div className="flex flex-col justify-end">
-                  <p className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">
-                      {accessModules.length}
-                    </span>{" "}
-                    module{accessModules.length === 1 ? "" : "s"} selected
-                    {accessAgent.moduleAccess?.hasCustomProfile
-                      ? " · custom profile active"
-                      : " · currently using role defaults"}
-                  </p>
+                <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/35 px-3.5 py-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <Stack className="h-4 w-4" weight="duotone" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold leading-none tabular-nums text-foreground">
+                      {accessModules.length} module
+                      {accessModules.length === 1 ? "" : "s"}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      {accessAgent.moduleAccess?.hasCustomProfile
+                        ? "Custom profile active"
+                        : "Currently using role defaults"}
+                    </p>
+                  </div>
                 </div>
               </div>
+
               <div className="space-y-1.5">
                 <Label htmlFor="access-jd">Job description</Label>
                 <Textarea
@@ -842,24 +891,31 @@ export function AgentsManager({
                   disabled={accessBusy || accessResetBusy}
                 />
               </div>
-              <div className="max-h-[42dvh] overflow-y-auto rounded-lg border border-border bg-muted/20 p-3">
+
+              <div className="scrollbar-thin max-h-[44dvh] overflow-y-auto rounded-xl border border-border bg-muted/20 p-3.5">
                 <ModuleAccessPicker
                   value={accessModules}
                   onChange={setAccessModules}
                   disabled={accessBusy || accessResetBusy}
                 />
               </div>
-              <p className="text-xs text-muted-foreground">
+
+              <p className="flex items-start gap-2 rounded-xl border border-border bg-muted/25 px-3.5 py-2.5 text-xs text-muted-foreground">
+                <Stack className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
                 Saving applies these modules within this agent&apos;s assigned
                 role scopes. Reset restores the permissions bundled with their
                 roles.
               </p>
+
               {accessError && (
-                <p className="text-sm text-destructive">{accessError}</p>
+                <p className="rounded-lg border border-destructive/25 bg-destructive/[0.07] px-3 py-2 text-sm text-destructive">
+                  {accessError}
+                </p>
               )}
             </div>
           )}
-          <DialogFooter>
+
+          <DialogFooter className="sticky bottom-0 z-10 mt-0 border-t border-divider bg-muted/20 px-6 py-4 backdrop-blur">
             <Button
               type="button"
               variant="ghost"
@@ -876,9 +932,9 @@ export function AgentsManager({
                 disabled={accessBusy || accessResetBusy}
               >
                 {accessResetBusy ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <CircleNotch className="h-4 w-4 animate-spin" />
                 ) : (
-                  <RotateCcw className="h-4 w-4" />
+                  <ArrowUUpLeft className="h-4 w-4" />
                 )}{" "}
                 Reset to role default
               </Button>
@@ -889,7 +945,7 @@ export function AgentsManager({
               onClick={saveModuleAccess}
               disabled={accessBusy || accessResetBusy || !accessAgent}
             >
-              {accessBusy && <Loader2 className="h-4 w-4 animate-spin" />}{" "}
+              {accessBusy && <CircleNotch className="h-4 w-4 animate-spin" />}{" "}
               Save modules
             </Button>
           </DialogFooter>

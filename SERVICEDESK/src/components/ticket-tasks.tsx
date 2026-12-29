@@ -8,14 +8,14 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
-  CheckCircle2,
+  CheckCircle,
   Circle,
-  Loader2,
+  CircleNotch,
   Plus,
-  Trash2,
-  CalendarDays,
+  Trash,
+  CalendarDots,
   User,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 
 export type TaskItem = {
   id: string;
@@ -140,15 +140,18 @@ export function TicketTasks({
 
   return (
     <section
-      className="rounded-2xl border border-border/70 bg-card p-5"
+      className="rounded-2xl border border-border/80 bg-card p-4 shadow-xs sm:p-5"
       aria-label="Ticket tasks"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold tracking-tight">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            Support workflow
+          </p>
+          <h2 className="mt-1 font-display text-lg font-normal leading-snug text-foreground">
             Tasks &amp; checklist
           </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             Break this ticket into steps.{" "}
             {tasks.length
               ? `${doneCount} of ${tasks.length} complete.`
@@ -209,9 +212,9 @@ export function TicketTasks({
                 className="mt-0.5 shrink-0 rounded-full text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {busy === task.id ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <CircleNotch className="h-4 w-4 animate-spin" />
                 ) : task.done ? (
-                  <CheckCircle2 className="h-4 w-4 text-success" />
+                  <CheckCircle className="h-4 w-4 text-success" />
                 ) : (
                   <Circle className="h-4 w-4" />
                 )}
@@ -245,7 +248,7 @@ export function TicketTasks({
                         overdue && "font-medium text-destructive",
                       )}
                     >
-                      <CalendarDays className="h-3 w-3" />{" "}
+                      <CalendarDots className="h-3 w-3" />{" "}
                       {overdue ? `Overdue - ${due}` : due}
                     </span>
                   )}
@@ -263,9 +266,9 @@ export function TicketTasks({
                   className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
                 >
                   {busy === `del:${task.id}` ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash className="h-3.5 w-3.5" />
                   )}
                 </button>
               )}
@@ -275,7 +278,7 @@ export function TicketTasks({
       </ul>
 
       {tasks.length === 0 && (
-        <p className="mt-4 rounded-xl border border-dashed border-border px-4 py-5 text-center text-xs text-muted-foreground">
+        <p className="mt-3 rounded-lg bg-muted/30 px-3 py-2.5 text-center text-xs text-muted-foreground">
           {canManage
             ? "Add the first task to build a checklist for this ticket."
             : "No tasks have been added to this ticket."}
@@ -304,7 +307,7 @@ export function TicketTasks({
               className="shrink-0"
             >
               {busy === "new" ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <CircleNotch className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Plus className="h-3.5 w-3.5" />
               )}

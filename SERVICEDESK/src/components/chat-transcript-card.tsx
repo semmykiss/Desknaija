@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  ChevronDown,
-  ChevronUp,
+  CaretDown,
+  CaretUp,
   Headset,
   Lock,
-  MessageSquare,
+  Chat,
   User,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import { cn, formatDateTime, formatRelative } from "@/lib/utils";
 import {
   parseChatTranscript,
@@ -168,7 +168,7 @@ export function ChatTranscriptCard({
     <div className="overflow-hidden rounded-2xl border border-border/70 bg-card">
       <div className="flex flex-wrap items-center gap-2.5 border-b border-border/60 bg-muted/25 px-4 py-3">
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <MessageSquare className="h-3.5 w-3.5" />
+          <Chat className="h-3.5 w-3.5" />
         </span>
         <div className="min-w-0">
           <p className="text-sm font-semibold leading-tight">
@@ -227,11 +227,11 @@ export function ChatTranscriptCard({
             >
               {expanded ? (
                 <>
-                  <ChevronUp className="h-3.5 w-3.5" /> Collapse transcript
+                  <CaretUp className="h-3.5 w-3.5" /> Collapse transcript
                 </>
               ) : (
                 <>
-                  <ChevronDown className="h-3.5 w-3.5" /> Show all{" "}
+                  <CaretDown className="h-3.5 w-3.5" /> Show all{" "}
                   {entries.length} messages
                 </>
               )}

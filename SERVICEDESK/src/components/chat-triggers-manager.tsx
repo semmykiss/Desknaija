@@ -16,7 +16,13 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api-client";
-import { Zap, Plus, Loader2, Trash2, Power } from "lucide-react";
+import {
+  Lightning,
+  Plus,
+  CircleNotch,
+  Trash,
+  Power,
+} from "@phosphor-icons/react/ssr";
 import type { TriggerView } from "@/lib/services/chat-engagement";
 
 type Kind =
@@ -206,7 +212,7 @@ export function ChatTriggersManager({
           <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Zap className="h-4 w-4 text-primary" /> Proactive invitations
+                <Lightning className="h-4 w-4 text-primary" /> Proactive invitations
               </CardTitle>
               <CardDescription>
                 Each trigger fires at most once per visitor and page. The lowest
@@ -238,7 +244,7 @@ export function ChatTriggersManager({
             {rows.length === 0 ? (
               <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
                 <div className="flex h-12 w-12 items-center justify-center rounded-full bg-secondary">
-                  <Zap className="h-6 w-6 text-muted-foreground/60" />
+                  <Lightning className="h-6 w-6 text-muted-foreground/60" />
                 </div>
                 <p className="mt-3 text-sm font-medium">
                   No engagement triggers yet
@@ -292,7 +298,7 @@ export function ChatTriggersManager({
                           onClick={() => toggleTrigger(t)}
                         >
                           {busy === `toggle-${t.id}` ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
+                            <CircleNotch className="h-3 w-3 animate-spin" />
                           ) : (
                             <Power className="h-3 w-3" />
                           )}
@@ -307,7 +313,7 @@ export function ChatTriggersManager({
                             disabled={busy === `disable-${t.id}`}
                             onClick={() => disableTrigger(t)}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash className="h-3.5 w-3.5" />
                           </Button>
                         )}
                       </div>
@@ -466,7 +472,7 @@ export function ChatTriggersManager({
                     disabled={busy === "create"}
                   >
                     {busy === "create" ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <Plus className="h-3.5 w-3.5" />
                     )}

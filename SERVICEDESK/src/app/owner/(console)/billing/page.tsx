@@ -1,16 +1,16 @@
 import Link from "next/link";
 import {
-  AlertTriangle,
+  Warning,
   ArrowUpRight,
-  Building2,
-  CheckCircle2,
-  CircleDollarSign,
-  Clock3,
+  Buildings,
+  CheckCircle,
+  CurrencyCircleDollar,
+  Clock,
   CreditCard,
-  ReceiptText,
-  RefreshCcw,
-  TrendingUp,
-} from "lucide-react";
+  Receipt,
+  ArrowCounterClockwise,
+  TrendUp,
+} from "@phosphor-icons/react/ssr";
 import { requireOwnerPage } from "@/lib/owner-page";
 import { getPlatformBillingOverview } from "@/lib/services/billing";
 import { formatNaira } from "@/lib/billing-engine";
@@ -75,14 +75,14 @@ export default async function OwnerBillingPage() {
       label: "MRR from subscriptions",
       value: formatNaira(overview.mrrNgn),
       hint: "Monthly-equivalent value of live subscriptions",
-      icon: CircleDollarSign,
+      icon: CurrencyCircleDollar,
       tone: "text-foreground bg-muted/60 border-border",
     },
     {
       label: "ARR run-rate",
       value: formatNaira(overview.arrNgn),
       hint: "MRR × 12 across active subscriptions",
-      icon: TrendingUp,
+      icon: TrendUp,
       tone: "text-foreground bg-muted/60 border-border",
     },
     {
@@ -99,7 +99,7 @@ export default async function OwnerBillingPage() {
       label: "Outstanding invoices",
       value: formatNaira(overview.invoices.outstandingNgn),
       hint: `${overview.invoices.open} open · ${overview.invoices.uncollectible} uncollectible`,
-      icon: AlertTriangle,
+      icon: Warning,
       tone:
         overview.invoices.outstandingNgn > 0
           ? "text-status-breached bg-status-breached-soft border-status-breached/25"
@@ -116,9 +116,9 @@ export default async function OwnerBillingPage() {
         actions={
           <Link
             href="/owner/tenants"
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-muted/60 px-4 text-sm font-medium text-foreground transition hover:border-primary/40 hover:bg-accent"
+            className="inline-flex h-10 items-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-medium text-foreground shadow-xs transition hover:border-foreground/20 hover:bg-accent"
           >
-            <Building2 className="h-4 w-4" /> Workspaces
+            <Buildings className="h-4 w-4" /> Workspaces
           </Link>
         }
       />
@@ -130,10 +130,10 @@ export default async function OwnerBillingPage() {
             <OwnerCard key={s.label} className="p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                     {s.label}
                   </p>
-                  <p className="mt-2 truncate text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+                  <p className="mt-2.5 truncate font-display text-[1.85rem] font-normal leading-none tracking-[-0.02em] text-foreground tabular-nums">
                     {s.value}
                   </p>
                 </div>
@@ -154,15 +154,15 @@ export default async function OwnerBillingPage() {
 
       <div className="mb-6 flex flex-wrap gap-2">
         <span className="inline-flex items-center gap-2 rounded border border-status-resolved/25 bg-status-resolved/[0.06] px-3 py-1 text-[11px] text-status-resolved">
-          <CheckCircle2 className="h-3 w-3" /> {overview.invoices.paid} paid
+          <CheckCircle className="h-3 w-3" /> {overview.invoices.paid} paid
           invoices
         </span>
         <span className="inline-flex items-center gap-2 rounded border border-border bg-muted/60 px-3 py-1 text-[11px] text-foreground">
-          <ReceiptText className="h-3 w-3" /> Collected{" "}
+          <Receipt className="h-3 w-3" /> Collected{" "}
           {formatNaira(overview.invoices.collectedNgn)}
         </span>
         <span className="inline-flex items-center gap-2 rounded border border-border bg-muted/60 px-3 py-1 text-[11px] text-foreground">
-          <Clock3 className="h-3 w-3" /> {overview.subscriptions.cancelled}{" "}
+          <Clock className="h-3 w-3" /> {overview.subscriptions.cancelled}{" "}
           cancelled
         </span>
       </div>
@@ -171,8 +171,8 @@ export default async function OwnerBillingPage() {
         <OwnerCard className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-border px-5 py-4 sm:px-6">
             <div>
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <CreditCard className="h-4 w-4 text-foreground" /> Subscriptions
+              <h2 className="flex items-center gap-2 font-display text-[1.15rem] font-normal tracking-[-0.01em] text-foreground">
+                <CreditCard className="h-4 w-4 text-brass-text" /> Subscriptions
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 Plan, cycle, renewal and dunning state per workspace
@@ -234,7 +234,7 @@ export default async function OwnerBillingPage() {
                         />
                         {sub.status === "past_due" && (
                           <p className="mt-1 flex items-center gap-1 text-[10px] text-status-pending">
-                            <RefreshCcw className="h-2.5 w-2.5" /> retry{" "}
+                            <ArrowCounterClockwise className="h-2.5 w-2.5" /> retry{" "}
                             {sub.dunningAttempts}/3
                             {sub.dunningNextAttemptAt
                               ? ` · ${formatDate(sub.dunningNextAttemptAt)}`
@@ -268,8 +268,8 @@ export default async function OwnerBillingPage() {
 
         <OwnerCard className="overflow-hidden">
           <div className="border-b border-border px-5 py-4 sm:px-6">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <ReceiptText className="h-4 w-4 text-status-pending" /> Recent
+            <h2 className="flex items-center gap-2 font-display text-[1.15rem] font-normal tracking-[-0.01em] text-foreground">
+              <Receipt className="h-4 w-4 text-brass-text" /> Recent
               invoices
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">

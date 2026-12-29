@@ -14,7 +14,13 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
-import { Loader2, ArrowLeft, Zap, Ticket, AlertTriangle } from "lucide-react";
+import {
+  CircleNotch,
+  ArrowLeft,
+  Lightning,
+  Ticket,
+  Warning,
+} from "@phosphor-icons/react/ssr";
 import Link from "next/link";
 
 type TicketTypeOption = { slug: string; name: string; color: string };
@@ -296,6 +302,7 @@ export function NewTicketForm({
                   <option value="facebook">Facebook</option>
                   <option value="instagram">Instagram</option>
                   <option value="x">X</option>
+                  <option value="sms">SMS</option>
                 </Select>
               </div>
               <div className="space-y-2">
@@ -538,7 +545,7 @@ export function NewTicketForm({
                 className="flex gap-3 rounded-xl border border-warning/25 bg-warning/10 p-4"
                 role="status"
               >
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                <Warning className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-warning">
                     Possible duplicates - consider replying to an existing
@@ -569,13 +576,13 @@ export function NewTicketForm({
                 role="alert"
                 className="flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm text-destructive"
               >
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <Warning className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-5">
               <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Zap className="h-3.5 w-3.5 text-warning" /> Automation runs on
+                <Lightning className="h-3.5 w-3.5 text-warning" /> Automation runs on
                 create
               </p>
               <div className="flex gap-2">
@@ -583,7 +590,7 @@ export function NewTicketForm({
                   <Link href="/dashboard/tickets">Cancel</Link>
                 </Button>
                 <Button type="submit" variant="brand" disabled={loading}>
-                  {loading && <Loader2 className="h-4 w-4 animate-spin" />}{" "}
+                  {loading && <CircleNotch className="h-4 w-4 animate-spin" />}{" "}
                   Create ticket
                 </Button>
               </div>

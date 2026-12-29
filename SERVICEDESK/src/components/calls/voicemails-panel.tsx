@@ -11,14 +11,14 @@ import { api } from "@/lib/api-client";
 import { formatRelative } from "@/lib/utils";
 import {
   Archive,
-  AudioLines,
-  CheckCheck,
+  Waveform,
+  Checks,
   FileText,
-  Loader2,
-  MailOpen,
-  RefreshCw,
+  CircleNotch,
+  EnvelopeOpen,
+  ArrowsClockwise,
   Voicemail,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import { formatDuration, type VoicemailRow } from "./types";
 
 type TranscriptionConfig = {
@@ -169,7 +169,7 @@ export function VoicemailsPanel({ canManage }: { canManage: boolean }) {
               size="sm"
               className="shrink-0"
             >
-              <AudioLines className="mr-1 h-3 w-3" />
+              <Waveform className="mr-1 h-3 w-3" />
               {config?.mode === "live"
                 ? `Transcription: ${config.provider}/${config.model}`
                 : config?.mode === "mock"
@@ -204,9 +204,9 @@ export function VoicemailsPanel({ canManage }: { canManage: boolean }) {
           disabled={loading}
         >
           {loading ? (
-            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+            <CircleNotch className="mr-1.5 h-3.5 w-3.5 animate-spin" />
           ) : (
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+            <ArrowsClockwise className="mr-1.5 h-3.5 w-3.5" />
           )}
           Refresh
         </Button>
@@ -236,7 +236,7 @@ export function VoicemailsPanel({ canManage }: { canManage: boolean }) {
 
       {loading && rows.length === 0 ? (
         <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading voicemails...
+          <CircleNotch className="mr-2 h-4 w-4 animate-spin" /> Loading voicemails...
         </div>
       ) : rows.length === 0 ? (
         <Card className="!pt-0">
@@ -296,7 +296,7 @@ export function VoicemailsPanel({ canManage }: { canManage: boolean }) {
                           onClick={() => void patchStatus(v, "read")}
                           disabled={busy === `read-${v.id}`}
                         >
-                          <CheckCheck className="mr-1 h-3.5 w-3.5" /> Mark heard
+                          <Checks className="mr-1 h-3.5 w-3.5" /> Mark heard
                         </Button>
                       ) : v.status === "read" ? (
                         <Button
@@ -305,7 +305,7 @@ export function VoicemailsPanel({ canManage }: { canManage: boolean }) {
                           onClick={() => void patchStatus(v, "new")}
                           disabled={busy === `new-${v.id}`}
                         >
-                          <MailOpen className="mr-1 h-3.5 w-3.5" /> Mark new
+                          <EnvelopeOpen className="mr-1 h-3.5 w-3.5" /> Mark new
                         </Button>
                       ) : null}
                       {v.status !== "archived" && (
@@ -334,7 +334,7 @@ export function VoicemailsPanel({ canManage }: { canManage: boolean }) {
                         }
                       >
                         {busy === `transcribe-${v.id}` ? (
-                          <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                          <CircleNotch className="mr-1 h-3.5 w-3.5 animate-spin" />
                         ) : (
                           <FileText className="mr-1 h-3.5 w-3.5" />
                         )}

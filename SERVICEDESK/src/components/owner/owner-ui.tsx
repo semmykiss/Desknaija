@@ -1,11 +1,11 @@
 import * as React from "react";
 import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock3,
+  Warning,
+  CheckCircle,
+  Clock,
   PauseCircle,
   XCircle,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import { cn } from "@/lib/utils";
 import type { PlanKey } from "@/lib/platform-engine";
 
@@ -46,17 +46,17 @@ const STATUS_STYLES: Record<
   active: {
     pill: "border-status-resolved/25 bg-status-resolved-soft text-status-resolved",
     dot: "bg-status-resolved",
-    icon: CheckCircle2,
+    icon: CheckCircle,
   },
   trialing: {
     pill: "border-primary/20 bg-primary-soft text-primary",
     dot: "bg-primary",
-    icon: Clock3,
+    icon: Clock,
   },
   past_due: {
     pill: "border-status-pending/25 bg-status-pending-soft text-status-pending",
     dot: "bg-status-pending",
-    icon: AlertTriangle,
+    icon: Warning,
   },
   suspended: {
     pill: "border-status-pending/25 bg-status-pending-soft text-status-pending",
@@ -71,7 +71,7 @@ const STATUS_STYLES: Record<
   expired: {
     pill: "border-status-breached/25 bg-status-breached-soft text-status-breached",
     dot: "bg-status-breached",
-    icon: AlertTriangle,
+    icon: Warning,
   },
 };
 
@@ -135,10 +135,8 @@ export function OwnerPageHeader({
   return (
     <header className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-          {eyebrow}
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-[28px]">
+        <p className="eyebrow">{eyebrow}</p>
+        <h1 className="mt-1.5 font-display text-[2rem] font-normal leading-[1.1] tracking-[-0.015em] text-foreground sm:text-[2.35rem]">
           {title}
         </h1>
         {description && (
@@ -164,7 +162,7 @@ export function OwnerCard({
   className?: string;
 }) {
   return (
-    <div className={cn("rounded-xl border border-border bg-card", className)}>
+    <div className={cn("rounded-xl border border-border bg-card shadow-xs", className)}>
       {children}
     </div>
   );
@@ -222,6 +220,7 @@ export const FEATURE_LABELS: Record<string, string> = {
   whatsapp: "WhatsApp",
   teams: "Microsoft Teams",
   socialChannels: "Social channels",
+  sms: "SMS channels",
   webhooks: "Webhooks",
   restApi: "REST API",
   liveChat: "Live chat",

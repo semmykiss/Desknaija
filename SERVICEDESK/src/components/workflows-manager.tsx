@@ -21,17 +21,17 @@ import { useActiveStatusOptions } from "@/components/status-catalogue";
 import {
   ArrowDown,
   ArrowUp,
-  Beaker,
-  History,
-  Loader2,
+  Flask,
+  ClockCounterClockwise,
+  CircleNotch,
   Pencil,
   Plus,
   Power,
-  Save,
-  Trash2,
-  Workflow as WorkflowIcon,
+  FloppyDisk,
+  Trash,
+  FlowArrow as WorkflowIcon,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import { PageHeader } from "@/components/page-header";
 import {
   describeWorkflowConditions,
@@ -260,7 +260,7 @@ function ConditionGroupEditor({
             className="ml-auto rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
             aria-label="Remove group"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash className="h-3.5 w-3.5" />
           </button>
         )}
       </div>
@@ -339,7 +339,7 @@ function ConditionGroupEditor({
                 className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                 aria-label="Remove condition"
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash className="h-4 w-4" />
               </button>
             </div>
           ),
@@ -1020,7 +1020,7 @@ function WorkflowForm({
                 className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                 aria-label="Remove step"
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash className="h-4 w-4" />
               </button>
             </div>
             <StepConfig
@@ -1048,7 +1048,7 @@ function WorkflowForm({
       <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
         <div className="flex items-center justify-between">
           <Label className="flex items-center gap-1.5">
-            <Beaker className="h-3.5 w-3.5" /> Dry run (no changes are saved)
+            <Flask className="h-3.5 w-3.5" /> Dry run (no changes are saved)
           </Label>
           <Button
             type="button"
@@ -1058,9 +1058,9 @@ function WorkflowForm({
             onClick={runTest}
           >
             {busy === "test" ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <CircleNotch className="h-3.5 w-3.5 animate-spin" />
             ) : (
-              <Beaker className="h-3.5 w-3.5" />
+              <Flask className="h-3.5 w-3.5" />
             )}{" "}
             Test
           </Button>
@@ -1195,9 +1195,9 @@ function WorkflowForm({
           </Button>
           <Button type="submit" variant="brand" disabled={busy === "save"}>
             {busy === "save" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <CircleNotch className="h-4 w-4 animate-spin" />
             ) : (
-              <Save className="h-4 w-4" />
+              <FloppyDisk className="h-4 w-4" />
             )}{" "}
             Save workflow
           </Button>
@@ -1284,7 +1284,7 @@ export function WorkflowsManager({
           canManage && !editing ? (
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setShowRuns((v) => !v)}>
-                <History className="h-4 w-4" />{" "}
+                <ClockCounterClockwise className="h-4 w-4" />{" "}
                 {showRuns ? "Hide runs" : "Run history"}
               </Button>
               <Button variant="brand" onClick={() => setEditing("new")}>
@@ -1411,7 +1411,7 @@ export function WorkflowsManager({
                             onClick={() => remove(w)}
                             aria-label={`Delete ${w.name}`}
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash className="h-4 w-4" />
                           </Button>
                         </div>
                       )}
@@ -1444,7 +1444,7 @@ export function WorkflowsManager({
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <History className="h-4 w-4" /> Run history
+                  <ClockCounterClockwise className="h-4 w-4" /> Run history
                 </CardTitle>
                 <CardDescription>
                   Newest first. Failed runs keep their error; skipped steps

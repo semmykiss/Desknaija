@@ -13,7 +13,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api-client";
-import { ShieldCheck, Loader2 } from "lucide-react";
+import {
+  ShieldCheck,
+  CircleNotch,
+} from "@phosphor-icons/react/ssr";
 
 /**
  * TOTP MFA enrollment for the signed-in user.
@@ -132,7 +135,7 @@ export function MfaSecurityCard({
                 disabled={busy === "disable" || !password}
               >
                 {busy === "disable" && (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <CircleNotch className="h-4 w-4 animate-spin" />
                 )}{" "}
                 Turn off
               </Button>
@@ -168,7 +171,7 @@ export function MfaSecurityCard({
                 disabled={busy === "enable" || code.length !== 6}
               >
                 {busy === "enable" && (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <CircleNotch className="h-4 w-4 animate-spin" />
                 )}{" "}
                 Enable MFA
               </Button>
@@ -185,7 +188,7 @@ export function MfaSecurityCard({
           </div>
         ) : (
           <Button onClick={startSetup} disabled={busy === "setup"}>
-            {busy === "setup" && <Loader2 className="h-4 w-4 animate-spin" />}{" "}
+            {busy === "setup" && <CircleNotch className="h-4 w-4 animate-spin" />}{" "}
             Set up MFA
           </Button>
         )}

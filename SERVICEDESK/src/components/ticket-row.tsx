@@ -4,16 +4,16 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import {
   Clock,
-  ChevronRight,
-  Mail,
-  MessageSquare,
+  CaretRight,
+  Envelope,
+  Chat,
   Phone,
   Globe,
   User as UserIcon,
-  Facebook,
-  Instagram,
-  Twitter,
-} from "lucide-react";
+  FacebookLogo,
+  InstagramLogo,
+  TwitterLogo,
+} from "@phosphor-icons/react/ssr";
 import { cn, formatRelative, ticketNumber } from "@/lib/utils";
 import {
   statusLabelOf,
@@ -41,15 +41,16 @@ const channelIcon: Record<
   string,
   React.ComponentType<{ className?: string }>
 > = {
-  email: Mail,
-  chat: MessageSquare,
+  email: Envelope,
+  chat: Chat,
   phone: Phone,
-  whatsapp: MessageSquare,
+  whatsapp: Chat,
   web: Globe,
   portal: UserIcon,
-  facebook: Facebook,
-  instagram: Instagram,
-  x: Twitter,
+  facebook: FacebookLogo,
+  instagram: InstagramLogo,
+  x: TwitterLogo,
+  sms: Chat,
 };
 
 export function StatusBadge({ status }: { status: string }) {
@@ -214,7 +215,7 @@ export function TicketRow({
         )}
       </div>
 
-      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/40 transition-all group-hover:translate-x-0.5 group-hover:text-muted-foreground" />
+      <CaretRight className="h-4 w-4 shrink-0 text-muted-foreground/40 transition-all group-hover:translate-x-0.5 group-hover:text-muted-foreground" />
     </>
   );
 

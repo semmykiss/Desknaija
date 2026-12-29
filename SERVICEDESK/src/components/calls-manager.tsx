@@ -7,14 +7,14 @@ import { cn } from "@/lib/utils";
 import {
   Headset,
   List,
-  Menu as MenuIcon,
+  List as MenuIcon,
   Phone,
   PhoneCall,
   PhoneIncoming,
   PhoneOutgoing,
-  Signal,
+  CellSignalHigh,
   Voicemail,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import { OverviewPanel } from "./calls/overview-panel";
 import { SoftphonePanel } from "./calls/softphone-panel";
 import { DialerPanel } from "./calls/dialer-panel";
@@ -37,7 +37,7 @@ const TABS: { id: CallTab; label: string; icon: typeof Phone }[] = [
   { id: "overview", label: "Overview", icon: Phone },
   { id: "softphone", label: "Softphone", icon: Headset },
   { id: "dialer", label: "Dialer", icon: PhoneCall },
-  { id: "trunks", label: "SIP trunks", icon: Signal },
+  { id: "trunks", label: "SIP trunks", icon: CellSignalHigh },
   { id: "numbers", label: "Phone numbers", icon: PhoneIncoming },
   { id: "ivr", label: "IVR menus", icon: MenuIcon },
   { id: "voicemails", label: "Voicemails", icon: Voicemail },
@@ -85,7 +85,7 @@ export function CallsManager({
                 variant="success"
                 className="h-8 border-status-resolved/25 bg-status-resolved-soft px-2.5 text-[10px] text-status-resolved"
               >
-                <Signal className="mr-1 h-3 w-3" />
+                <CellSignalHigh className="mr-1 h-3 w-3" />
                 {activeTrunks.length} SIP trunk
                 {activeTrunks.length === 1 ? "" : "s"} active
               </Badge>

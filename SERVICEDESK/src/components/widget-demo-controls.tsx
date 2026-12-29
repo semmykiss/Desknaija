@@ -3,17 +3,17 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  RotateCcw,
-  MessageSquare,
-  WifiOff,
+  ArrowUUpLeft,
+  Chat,
+  WifiSlash,
   Star,
   UserCheck,
   Copy,
   Check,
-  Radar,
-  Inbox,
+  Broadcast,
+  Tray,
   Phone,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 
 const SESSION_KEY = "desknaija_chat_session";
 
@@ -69,7 +69,7 @@ export function OpenWidgetButton({ className }: { className?: string }) {
         "inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
       }
     >
-      <MessageSquare className="h-4 w-4" /> Open chat
+      <Chat className="h-4 w-4" /> Open chat
     </button>
   );
 }
@@ -161,7 +161,7 @@ export function WidgetDemoControls() {
           onClick={openWidget}
           className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
         >
-          <MessageSquare className="h-3.5 w-3.5" /> Open widget
+          <Chat className="h-3.5 w-3.5" /> Open widget
         </button>
         <button
           onClick={startVoiceCall}
@@ -173,19 +173,19 @@ export function WidgetDemoControls() {
           onClick={refreshSession}
           className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-xs font-medium transition-colors hover:bg-muted/50"
         >
-          <Radar className="h-3.5 w-3.5" /> Refresh session ID
+          <Broadcast className="h-3.5 w-3.5" /> Refresh session ID
         </button>
         <button
           onClick={resetSession}
           className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-xs font-medium transition-colors hover:bg-muted/50"
         >
-          <RotateCcw className="h-3.5 w-3.5" /> Reset to a fresh visitor
+          <ArrowUUpLeft className="h-3.5 w-3.5" /> Reset to a fresh visitor
         </button>
         <Link
           href="/dashboard/chat"
           className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-xs font-medium transition-colors hover:bg-muted/50"
         >
-          <Inbox className="h-3.5 w-3.5" /> Agent inbox
+          <Tray className="h-3.5 w-3.5" /> Agent inbox
         </Link>
       </div>
 
@@ -213,7 +213,7 @@ export function WidgetDemoControls() {
 
       <div className="mt-5 grid gap-2 text-xs sm:grid-cols-2">
         <Tip
-          icon={<WifiOff className="h-3.5 w-3.5 text-warning" />}
+          icon={<WifiSlash className="h-3.5 w-3.5 text-warning" />}
           title="Offline mode"
         >
           Set all agents to Away/Offline in Agents, then reload. The widget
@@ -236,7 +236,7 @@ export function WidgetDemoControls() {
           Click Start voice call, then accept the call in the agent chat window.
         </Tip>
         <Tip
-          icon={<MessageSquare className="h-3.5 w-3.5 text-primary" />}
+          icon={<Chat className="h-3.5 w-3.5 text-primary" />}
           title="Visitor context"
         >
           After chatting, open the conversation in the agent inbox to see the

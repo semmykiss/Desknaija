@@ -14,11 +14,13 @@ import { encryptionConfigured } from "@/lib/crypto/secrets";
 import { listChannelConnections } from "@/lib/services/channels";
 import { listPendingSocialOAuth } from "@/lib/services/social-oauth";
 import {
-  getMetaOAuthConfig,
-  getXOAuthConfig,
-  metaOAuthConfigured,
-  xOAuthConfigured,
-} from "@/lib/channels/social-oauth";
+  listPendingWhatsAppSignups,
+  whatsAppEmbeddedSignupStatus,
+} from "@/lib/services/whatsapp-signup";
+import {
+  getEmailOAuthProviderStatus,
+  getSocialOAuthProviderStatus,
+} from "@/lib/services/provider-apps";
 import { listWebhooks } from "@/lib/services/webhooks";
 import { listApiKeys } from "@/lib/services/api-keys";
 import { listScimTokens } from "@/lib/services/scim-tokens";
@@ -30,7 +32,15 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ social?: string; socialError?: string }>;
+  searchParams: Promise<{
+    social?: string;
+    socialError?: string;
+    whatsapp?: string;
+    whatsappSignup?: string;
+    whatsappError?: string;
+    email?: string;
+    emailError?: string;
+  }>;
 }) {
   const callbackParams = await searchParams;
   const actor = await requirePermission("settings.view");
@@ -67,10 +77,12 @@ export default async function SettingsPage({
     "socialChannels",
     tenant?.settings,
   );
+  const smsEnabled = isFeatureEnabled("sms", tenant?.settings);
   const channelsEnabled =
     isFeatureEnabled("emailGraph", tenant?.settings) ||
     isFeatureEnabled("emailInbound", tenant?.settings) ||
-    socialChannelsEnabled;
+    socialChannelsEnabled ||
+    smsEnabled;
   const canManageChannels =
     hasPermission(actor, "channel.manage") &&
     hasTenantScope(actor, "channel.manage");
@@ -89,35 +101,43 @@ export default async function SettingsPage({
     hasPermission(actor, "scim.manage") &&
     hasTenantScope(actor, "scim.manage");
 
-  const metaOAuth = getMetaOAuthConfig();
-  const xOAuth = getXOAuthConfig();
-  const socialOAuthConfigured = {
-    facebook: metaOAuthConfigured(metaOAuth),
-    instagram: metaOAuthConfigured(metaOAuth),
-    x: xOAuthConfigured(xOAuth),
-  };
+  const [socialOAuthConfigured, emailOAuthConfigured] = await Promise.all([
+    getSocialOAuthProviderStatus(),
+    getEmailOAuthProviderStatus(),
+  ]);
 
   // Load every settings tab's optional data in one batch. These depend only on
   // the tenant/actor already resolved above, so awaiting them one after another
   // was adding several serialised round trips to every settings page view.
-  const [channels, pendingSocial, webhooks, apiKeys, scimTokens] =
-    await Promise.all([
-      channelsEnabled && hasPermission(actor, "channel.view")
-        ? listChannelConnections(actor).catch(() => [])
-        : Promise.resolve([]),
-      channelsEnabled && canManageChannels
-        ? listPendingSocialOAuth(actor).catch(() => [])
-        : Promise.resolve([]),
-      webhooksEnabled && hasPermission(actor, "webhook.view")
-        ? listWebhooks(actor).catch(() => [])
-        : Promise.resolve([]),
-      restApiEnabled && hasPermission(actor, "apikey.view")
-        ? listApiKeys(actor).catch(() => [])
-        : Promise.resolve([]),
-      scimEnabled && hasPermission(actor, "scim.view")
-        ? listScimTokens(actor).catch(() => [])
-        : Promise.resolve([]),
-    ]);
+  const whatsappEnabled = isFeatureEnabled("whatsapp", tenant?.settings);
+  const [
+    channels,
+    pendingSocial,
+    webhooks,
+    apiKeys,
+    scimTokens,
+    pendingWhatsAppSignups,
+  ] = await Promise.all([
+    channelsEnabled && hasPermission(actor, "channel.view")
+      ? listChannelConnections(actor).catch(() => [])
+      : Promise.resolve([]),
+    channelsEnabled && canManageChannels
+      ? listPendingSocialOAuth(actor).catch(() => [])
+      : Promise.resolve([]),
+    webhooksEnabled && hasPermission(actor, "webhook.view")
+      ? listWebhooks(actor).catch(() => [])
+      : Promise.resolve([]),
+    restApiEnabled && hasPermission(actor, "apikey.view")
+      ? listApiKeys(actor).catch(() => [])
+      : Promise.resolve([]),
+    scimEnabled && hasPermission(actor, "scim.view")
+      ? listScimTokens(actor).catch(() => [])
+      : Promise.resolve([]),
+    whatsappEnabled && canManageChannels
+      ? listPendingWhatsAppSignups(actor).catch(() => [])
+      : Promise.resolve([]),
+  ]);
+  const embeddedSignup = whatsAppEmbeddedSignupStatus();
 
   // Outbound email: delivery mode hint for the Email tab. Graph takes priority
   // over SMTP, then Resend, when configured.
@@ -197,12 +217,21 @@ export default async function SettingsPage({
       encryptionReady={encryptionConfigured()}
       pendingSocial={pendingSocial}
       socialOAuthConfigured={socialOAuthConfigured}
+      emailOAuthConfigured={emailOAuthConfigured}
       socialChannelsEnabled={socialChannelsEnabled}
+      smsEnabled={smsEnabled}
       socialCallback={{
         connected: callbackParams.social === "connected",
         error:
           typeof callbackParams.socialError === "string"
             ? callbackParams.socialError.slice(0, 300)
+            : "",
+      }}
+      emailCallback={{
+        connected: callbackParams.email === "connected",
+        error:
+          typeof callbackParams.emailError === "string"
+            ? callbackParams.emailError.slice(0, 300)
             : "",
       }}
       webhooksEnabled={webhooksEnabled}
@@ -219,6 +248,29 @@ export default async function SettingsPage({
       liveChatEnabled={isFeatureEnabled("liveChat", tenant?.settings)}
       widget={settings.widget ?? {}}
       widgetScriptUrl={`${(process.env.NEXTAUTH_URL ?? "http://localhost:3000").replace(/\/$/, "")}/widget.js`}
+      whatsapp={{
+        assignment: settings.whatsapp.assignment,
+        businessHours: settings.whatsapp.businessHours,
+        afterHoursMessage: settings.whatsapp.afterHoursMessage,
+        afterHoursAutoReply: settings.whatsapp.afterHoursAutoReply,
+        bot: settings.whatsapp.bot,
+        retention: settings.whatsapp.retention,
+      }}
+      whatsappEnabled={whatsappEnabled}
+      pendingWhatsAppSignups={pendingWhatsAppSignups}
+      embeddedSignupConfigured={embeddedSignup}
+      whatsappCallback={{
+        connected: callbackParams.whatsapp === "connected",
+        pendingId:
+          typeof callbackParams.whatsappSignup === "string"
+            ? callbackParams.whatsappSignup.slice(0, 64)
+            : "",
+        error:
+          typeof callbackParams.whatsappError === "string"
+            ? callbackParams.whatsappError.slice(0, 300)
+            : "",
+      }}
     />
   );
 }
+

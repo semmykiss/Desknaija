@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
 import { Topbar } from "@/components/topbar";
 import { IncomingCallRinger } from "@/components/incoming-call-ringer";
@@ -14,8 +15,12 @@ export function DashboardShell({
   userId,
   role,
   name,
+  displayName = null,
+  avatarUrl = null,
+  profileColor = null,
   email,
   permissions,
+  canMonitor = false,
   terminology,
   statuses = [],
   brandLogoUrl = null,
@@ -24,8 +29,12 @@ export function DashboardShell({
   userId: string;
   role: string;
   name: string;
+  displayName?: string | null;
+  avatarUrl?: string | null;
+  profileColor?: string | null;
   email: string;
   permissions: string[];
+  canMonitor?: boolean;
   terminology?: Terminology;
   statuses?: StatusOption[];
   brandLogoUrl?: string | null;
@@ -33,30 +42,14 @@ export function DashboardShell({
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const pathname = usePathname();
 
-  // Restore sidebar collapse preference; otherwise collapse on narrower
-  // viewports (including when browser zoom shrinks the CSS viewport).
+  // Auto-collapse the sidebar to the icon rail on every dashboard interface,
+  // including Home, so the workspace gets the full width. The user can still
+  // expand it manually with the sidebar toggle.
   useEffect(() => {
-    const key = "desknaija.sidebar.collapsed";
-    const mq = window.matchMedia("(max-width: 1279px)");
-    const read = () => {
-      try {
-        return window.localStorage.getItem(key);
-      } catch {
-        return null;
-      }
-    };
-    const stored = read();
-    if (stored === "1") setCollapsed(true);
-    else if (stored === "0") setCollapsed(false);
-    else setCollapsed(mq.matches);
-
-    const onChange = () => {
-      if (read() === null) setCollapsed(mq.matches);
-    };
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
+    setCollapsed(true);
+  }, [pathname]);
 
   // Lock body scroll + close on Escape while mobile drawer is open
   useEffect(() => {
@@ -74,18 +67,7 @@ export function DashboardShell({
   }, [mobileOpen]);
 
   function toggleCollapse() {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(
-          "desknaija.sidebar.collapsed",
-          next ? "1" : "0",
-        );
-      } catch {
-        /* storage unavailable */
-      }
-      return next;
-    });
+    setCollapsed((prev) => !prev);
   }
 
   return (
@@ -94,8 +76,12 @@ export function DashboardShell({
         <AppSidebar
           role={role}
           name={name}
+          displayName={displayName}
+          avatarUrl={avatarUrl}
+          profileColor={profileColor}
           email={email}
           permissions={permissions}
+          canMonitor={canMonitor}
           terminology={terminology}
           brandLogoUrl={brandLogoUrl}
           mobileOpen={mobileOpen}
@@ -106,10 +92,15 @@ export function DashboardShell({
         <div className="flex min-w-0 flex-1 flex-col">
           <Topbar
             name={name}
+            displayName={displayName}
+            avatarUrl={avatarUrl}
+            profileColor={profileColor}
             role={role}
             email={email}
             permissions={permissions}
             onMenuClick={() => setMobileOpen(true)}
+            sidebarCollapsed={collapsed}
+            onToggleSidebar={toggleCollapse}
           />
           <main className="mx-auto w-full min-w-0 max-w-[1920px] flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7 xl:px-10">
             {children}

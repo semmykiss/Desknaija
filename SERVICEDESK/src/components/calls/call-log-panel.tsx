@@ -27,26 +27,26 @@ import {
   Clock,
   FileText,
   Hash,
-  Loader2,
-  Mic,
-  MicOff,
+  CircleNotch,
+  Microphone,
+  MicrophoneSlash,
   Pause,
   PhoneCall,
-  PhoneForwarded,
+  PhoneTransfer,
   PhoneIncoming,
-  PhoneOff,
+  PhoneSlash,
   PhoneOutgoing,
   Play,
-  RefreshCw,
-  Search,
-  StickyNote,
+  ArrowsClockwise,
+  MagnifyingGlass,
+  Note,
   Ticket,
-  Trash2,
-  TriangleAlert,
+  Trash,
+  Warning,
   User,
   Users,
   Voicemail,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import {
   DISPOSITIONS,
   callStatusVariant,
@@ -163,7 +163,7 @@ export function CallLogPanel({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <MagnifyingGlass className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -201,7 +201,7 @@ export function CallLogPanel({
                   variant="outline"
                   onClick={() => router.refresh()}
                 >
-                  <RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh
+                  <ArrowsClockwise className="mr-1 h-3.5 w-3.5" /> Refresh
                 </Button>
               )}
             </div>
@@ -325,7 +325,7 @@ export function CallLogPanel({
         <DialogContent className="max-w-3xl">
           {detailLoading && !detail ? (
             <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" /> Loading call…
+              <CircleNotch className="h-4 w-4 animate-spin" /> Loading call…
             </div>
           ) : detailError && !detail ? (
             <div className="space-y-3 py-6">
@@ -557,7 +557,7 @@ function CallDetailView({
 
       {error && (
         <div className="flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+          <Warning className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
@@ -643,9 +643,9 @@ function CallDetailView({
               disabled={Boolean(busy)}
             >
               {busy === "hangup" ? (
-                <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                <CircleNotch className="mr-1 h-3.5 w-3.5 animate-spin" />
               ) : (
-                <PhoneOff className="mr-1 h-3.5 w-3.5" />
+                <PhoneSlash className="mr-1 h-3.5 w-3.5" />
               )}
               Hang up
             </Button>
@@ -671,9 +671,9 @@ function CallDetailView({
                   disabled={Boolean(busy)}
                 >
                   {muted ? (
-                    <Mic className="mr-1 h-3.5 w-3.5" />
+                    <Microphone className="mr-1 h-3.5 w-3.5" />
                   ) : (
-                    <MicOff className="mr-1 h-3.5 w-3.5" />
+                    <MicrophoneSlash className="mr-1 h-3.5 w-3.5" />
                   )}
                   {muted ? "Unmute" : "Mute"}
                 </Button>
@@ -686,7 +686,7 @@ function CallDetailView({
                   }}
                   disabled={Boolean(busy)}
                 >
-                  <PhoneForwarded className="mr-1 h-3.5 w-3.5" /> Transfer
+                  <PhoneTransfer className="mr-1 h-3.5 w-3.5" /> Transfer
                 </Button>
                 <Button
                   size="sm"
@@ -742,7 +742,7 @@ function CallDetailView({
               </div>
               <Button size="sm" type="submit" variant="brand" disabled={Boolean(busy)}>
                 {busy === actionMode && (
-                  <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                  <CircleNotch className="mr-1 h-3.5 w-3.5 animate-spin" />
                 )}
                 Send
               </Button>
@@ -768,7 +768,7 @@ function CallDetailView({
           className="space-y-3 rounded-lg border p-3"
         >
           <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            <StickyNote className="h-3.5 w-3.5" /> Disposition, owner and notes
+            <Note className="h-3.5 w-3.5" /> Disposition, owner and notes
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -823,7 +823,7 @@ function CallDetailView({
           </div>
           <Button size="sm" type="submit" variant="brand" disabled={busy === "save"}>
             {busy === "save" ? (
-              <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+              <CircleNotch className="mr-1 h-3.5 w-3.5 animate-spin" />
             ) : null}
             Save call details
           </Button>
@@ -883,7 +883,7 @@ function CallDetailView({
 
       <div className="space-y-2.5">
         <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          <Mic className="h-3.5 w-3.5" /> Recordings
+          <Microphone className="h-3.5 w-3.5" /> Recordings
         </p>
         {detail.recordings.length === 0 ? (
           <p className="rounded-lg border border-dashed px-3 py-3 text-xs text-muted-foreground">
@@ -922,9 +922,9 @@ function CallDetailView({
                       disabled={busy === `release-${r.recordingSid}`}
                     >
                       {busy === `release-${r.recordingSid}` ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                       ) : (
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash className="h-3.5 w-3.5" />
                       )}
                       Release
                     </Button>
@@ -1008,7 +1008,7 @@ function CallDetailView({
               disabled={busy === "ticket"}
             >
               {busy === "ticket" ? (
-                <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                <CircleNotch className="mr-1 h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Ticket className="mr-1 h-3.5 w-3.5" />
               )}

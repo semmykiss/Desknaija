@@ -25,17 +25,17 @@ import {
 import { ModuleIcon } from "@/components/module-icon";
 import {
   Check,
-  Loader2,
+  CircleNotch,
   Palette,
-  Save,
+  FloppyDisk,
   Package,
-  RotateCcw,
-  Layers,
+  ArrowUUpLeft,
+  Stack,
   ArrowRight,
   ShieldCheck,
-  Building2,
+  Buildings,
   SlidersHorizontal,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 
 export type PresetCard = {
   key: string;
@@ -176,7 +176,7 @@ export function WorkspaceStudio({
         action={
           <Button asChild variant="outline" size="sm">
             <Link href="/dashboard/modules">
-              <Layers className="h-4 w-4" /> Manage modules
+              <Stack className="h-4 w-4" /> Manage modules
             </Link>
           </Button>
         }
@@ -223,7 +223,7 @@ export function WorkspaceStudio({
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Current workspace language
               </p>
-              <h2 className="text-lg font-semibold tracking-tight">
+              <h2 className="font-display text-[1.3rem] font-normal tracking-[-0.01em]">
                 {active ? active.name : "General support"}
               </h2>
               <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-muted-foreground">
@@ -250,12 +250,12 @@ export function WorkspaceStudio({
           <div className="flex shrink-0 flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">
               <Link href="/dashboard/organisation">
-                <Building2 className="h-3.5 w-3.5" /> Ticket setup
+                <Buildings className="h-3.5 w-3.5" /> Ticket setup
               </Link>
             </Button>
             <Button asChild variant="outline" size="sm">
               <Link href="/dashboard/modules">
-                <Layers className="h-3.5 w-3.5" /> Modules
+                <Stack className="h-3.5 w-3.5" /> Modules
               </Link>
             </Button>
           </div>
@@ -266,8 +266,8 @@ export function WorkspaceStudio({
       <section className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight">
-              <Package className="h-4 w-4 text-primary" /> Industry packs
+            <h2 className="flex items-center gap-2 font-display text-[1.45rem] font-normal tracking-[-0.01em]">
+              <Package className="h-4 w-4 text-brass-text" /> Industry packs
             </h2>
             <p className="text-xs text-muted-foreground">
               Each pack seeds terminology, ticket types, custom fields, tags and
@@ -349,9 +349,9 @@ export function WorkspaceStudio({
                       onClick={() => void applyPreset(preset)}
                     >
                       {applying ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                       ) : isActive ? (
-                        <RotateCcw className="h-3.5 w-3.5" />
+                        <ArrowUUpLeft className="h-3.5 w-3.5" />
                       ) : (
                         <Package className="h-3.5 w-3.5" />
                       )}
@@ -423,7 +423,7 @@ export function WorkspaceStudio({
                     onClick={resetTerminology}
                     disabled={busy === "terms"}
                   >
-                    <RotateCcw className="h-3.5 w-3.5" /> Reset form to defaults
+                    <ArrowUUpLeft className="h-3.5 w-3.5" /> Reset form to defaults
                   </Button>
                   <div className="flex items-center gap-2">
                     {dirty && (
@@ -438,9 +438,9 @@ export function WorkspaceStudio({
                       disabled={!dirty || busy === "terms"}
                     >
                       {busy === "terms" ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                       ) : (
-                        <Save className="h-3.5 w-3.5" />
+                        <FloppyDisk className="h-3.5 w-3.5" />
                       )}
                       Save terminology
                     </Button>

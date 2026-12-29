@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Clock, ArrowRight, Trash2 } from "lucide-react";
+import {
+  Clock,
+  ArrowRight,
+  Trash,
+} from "@phosphor-icons/react/ssr";
 import { Card, CardContent } from "@/components/ui/card";
 import { portalHref } from "@/lib/portal-shared";
 import {
@@ -26,9 +30,9 @@ export function PortalRecentTickets({ tenantSlug }: { tenantSlug: string }) {
 
   return (
     <Card className="overflow-hidden">
-      <CardContent className="p-4">
-        <p className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-          <Clock className="h-3.5 w-3.5 text-primary" /> Recent on this device
+      <CardContent className="p-5">
+        <p className="mb-3 flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <Clock className="h-3.5 w-3.5 text-brass-text" /> Recent on this device
         </p>
         <ul className="space-y-1.5">
           {items.map((t) => (
@@ -64,7 +68,7 @@ export function PortalRecentTickets({ tenantSlug }: { tenantSlug: string }) {
                 onClick={() => setItems(removeRecentTicket(tenantSlug, t.id))}
                 className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash className="h-3.5 w-3.5" />
               </button>
             </li>
           ))}

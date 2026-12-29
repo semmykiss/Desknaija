@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { Layers, Plus, Trash2 } from "lucide-react";
+import {
+  Stack,
+  Plus,
+  Trash,
+} from "@phosphor-icons/react/ssr";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -169,7 +173,7 @@ export function SharedQueues({
                 )}
                 title={q.description ?? undefined}
               >
-                <Layers className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+                <Stack className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
                 <span className="min-w-0 flex-1 truncate">{q.name}</span>
               </a>
               <button
@@ -180,7 +184,7 @@ export function SharedQueues({
                 title="Delete queue"
                 aria-label={`Delete queue ${q.name}`}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash className="h-3.5 w-3.5" />
               </button>
             </div>
           );

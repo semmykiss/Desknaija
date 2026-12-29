@@ -5,17 +5,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
-  Building2,
+  Buildings,
   Check,
   Copy,
-  Globe2,
-  Loader2,
+  GlobeHemisphereWest,
+  CircleNotch,
   Plus,
-  Search,
+  MagnifyingGlass,
   SlidersHorizontal,
   Users,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import {
   PLANS,
   PLAN_KEYS,
@@ -244,7 +244,7 @@ export function OwnerTenants({
         </div>
         <div className="flex flex-1 flex-wrap items-center gap-2.5 xl:justify-end">
           <div className="relative min-w-[220px] flex-1 xl:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -274,8 +274,8 @@ export function OwnerTenants({
       <OwnerCard className="overflow-hidden">
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-muted/60 text-muted-foreground">
-              <Building2 className="h-5 w-5" />
+            <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-muted/60 text-muted-foreground">
+              <Buildings className="h-5 w-5" />
             </span>
             <div>
               <p className="text-sm font-medium text-foreground">
@@ -349,7 +349,7 @@ export function OwnerTenants({
                         title="Copy workspace URL"
                         className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-muted/60 px-2.5 py-1 font-mono text-[11px] text-foreground transition hover:border-primary/40 hover:bg-accent"
                       >
-                        <Globe2 className="h-3 w-3 shrink-0 opacity-70" />
+                        <GlobeHemisphereWest className="h-3 w-3 shrink-0 opacity-70" />
                         <span className="truncate">{host}</span>
                         {copied === url ? (
                           <Check className="h-3 w-3 shrink-0 text-status-resolved" />
@@ -427,7 +427,7 @@ export function OwnerTenants({
                 <div>
                   <h2
                     id="provision-title"
-                    className="text-lg font-semibold tracking-tight text-foreground"
+                    className="font-display text-[1.35rem] font-normal tracking-[-0.01em] text-foreground"
                   >
                     Provision a customer workspace
                   </h2>
@@ -523,7 +523,7 @@ export function OwnerTenants({
                         type="button"
                         onClick={() => setForm((f) => ({ ...f, plan: key }))}
                         className={cn(
-                          "relative overflow-hidden rounded-2xl border p-3.5 text-left transition",
+                          "relative overflow-hidden rounded-xl border p-3.5 text-left transition",
                           active
                             ? cn(
                                 "border-transparent bg-muted/60 ring-2",
@@ -548,7 +548,7 @@ export function OwnerTenants({
                         </div>
                         {active && (
                           <span className="absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                            <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                            <Check className="h-2.5 w-2.5" weight="bold" />
                           </span>
                         )}
                       </button>
@@ -708,7 +708,7 @@ export function OwnerTenants({
                   className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {submitting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   ) : null}
                   {submitting ? "Provisioning…" : "Provision workspace"}
                 </button>

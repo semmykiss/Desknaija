@@ -16,7 +16,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
-import { Check, Copy, Loader2, Network, Plus, Power } from "lucide-react";
+import {
+  Check,
+  Copy,
+  CircleNotch,
+  TreeStructure,
+  Plus,
+  Power,
+} from "@phosphor-icons/react/ssr";
 
 export type ScimTokenRow = {
   id: string;
@@ -135,7 +142,7 @@ export function ScimManager({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Network className="h-4 w-4" /> SCIM 2.0 provisioning
+            <TreeStructure className="h-4 w-4" /> SCIM 2.0 provisioning
           </CardTitle>
           <CardDescription>
             Connect an identity provider (Microsoft Entra ID, Okta, etc.) to
@@ -258,7 +265,7 @@ export function ScimManager({
                       onClick={() => revoke(row)}
                     >
                       {busy === `revoke-${row.id}` ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         <Power className="h-3.5 w-3.5" />
                       )}
@@ -336,7 +343,7 @@ export function ScimManager({
                   disabled={busy === "create"}
                 >
                   {busy === "create" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   ) : (
                     <Plus className="h-4 w-4" />
                   )}{" "}

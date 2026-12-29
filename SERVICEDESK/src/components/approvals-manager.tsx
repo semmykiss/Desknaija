@@ -8,7 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
-import { Check, ClipboardCheck, Loader2, X } from "lucide-react";
+import {
+  Check,
+  Clipboard,
+  CircleNotch,
+  X,
+} from "@phosphor-icons/react/ssr";
 import { PageHeader } from "@/components/page-header";
 
 export type ApprovalRow = {
@@ -123,7 +128,7 @@ export function ApprovalsManager({
       <PageHeader
         title="Approvals"
         subtitle="Approval requests raised on tickets. Raise new requests from the ticket page; decisions here are audited."
-        icon={<ClipboardCheck className="h-5 w-5" />}
+        icon={<Clipboard className="h-5 w-5" />}
       />
 
       {error && (
@@ -296,7 +301,7 @@ export function ApprovalsManager({
                                 onClick={() => decide(a.id)}
                               >
                                 {busy === `decide-${a.id}` ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                                 ) : deciding.decision === "approved" ? (
                                   <Check className="h-3.5 w-3.5" />
                                 ) : (

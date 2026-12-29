@@ -21,14 +21,14 @@ import {
 } from "@/components/status-catalogue";
 import {
   Plus,
-  Trash2,
-  Loader2,
-  MessageSquareQuote,
+  Trash,
+  CircleNotch,
+  Quotes,
   PlayCircle,
-  Save,
+  FloppyDisk,
   Pencil,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import { PageHeader } from "@/components/page-header";
 
 type Canned = {
@@ -234,7 +234,7 @@ function MacroForm({
               }
               className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash className="h-4 w-4" />
             </button>
           </div>
         ))}
@@ -261,9 +261,9 @@ function MacroForm({
         )}
         <Button type="submit" variant="brand" disabled={busy}>
           {busy ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <CircleNotch className="h-4 w-4 animate-spin" />
           ) : (
-            <Save className="h-4 w-4" />
+            <FloppyDisk className="h-4 w-4" />
           )}{" "}
           Save macro
         </Button>
@@ -361,15 +361,15 @@ export function CannedManager({
       <PageHeader
         title="Canned Replies & Macros"
         subtitle="Save time with reusable responses and one-click actions on tickets."
-        icon={<MessageSquareQuote className="h-5 w-5" />}
+        icon={<Quotes className="h-5 w-5" />}
       />
 
       <div className="grid gap-6 xl:grid-cols-2">
         {/* Canned replies */}
         <div className="space-y-4">
           <div className="flex items-center gap-2">
-            <MessageSquareQuote className="h-5 w-5 text-primary" />
-            <h3 className="text-lg font-semibold">Canned replies</h3>
+            <Quotes className="h-5 w-5 text-brass-text" weight="light" />
+            <h3 className="font-display text-[1.35rem] font-normal tracking-[-0.01em]">Canned replies</h3>
             <span className="text-sm text-muted-foreground">
               ({canned.length})
             </span>
@@ -425,7 +425,7 @@ export function CannedManager({
                         disabled={busy === c.id}
                       >
                         {busy === c.id && (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                         )}{" "}
                         Save
                       </Button>
@@ -471,7 +471,7 @@ export function CannedManager({
                           className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                           title="Delete"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>
@@ -561,7 +561,7 @@ export function CannedManager({
                   disabled={busy === "new-canned"}
                 >
                   {busy === "new-canned" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   ) : (
                     <Plus className="h-4 w-4" />
                   )}{" "}
@@ -576,8 +576,8 @@ export function CannedManager({
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <PlayCircle className="h-5 w-5 text-primary" />
-              <h3 className="text-lg font-semibold">Macros</h3>
+              <PlayCircle className="h-5 w-5 text-brass-text" weight="light" />
+              <h3 className="font-display text-[1.35rem] font-normal tracking-[-0.01em]">Macros</h3>
               <span className="text-sm text-muted-foreground">
                 ({macros.length})
               </span>
@@ -648,7 +648,7 @@ export function CannedManager({
                           className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                           title="Delete"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>

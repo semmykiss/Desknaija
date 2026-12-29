@@ -15,16 +15,16 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import {
-  CornerDownRight,
-  Loader2,
-  Menu as MenuIcon,
+  ArrowElbowDownRight,
+  CircleNotch,
+  List as MenuIcon,
   PauseCircle,
   Pencil,
   PlayCircle,
   Plus,
-  Trash2,
+  Trash,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import type {
   DepartmentOption,
   IvrRouteView,
@@ -498,13 +498,13 @@ export function IvrPanel({
                             onClick={() => removeRoute(index)}
                             aria-label={`Remove route ${route.key}`}
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash className="h-4 w-4" />
                           </Button>
                         </div>
                       </div>
                       {needsTarget(route.type) && (
                         <div className="flex items-start gap-2 sm:pl-2">
-                          <CornerDownRight className="mt-2.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          <ArrowElbowDownRight className="mt-2.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                           <div className="min-w-0 flex-1 space-y-1">
                             <Label htmlFor={`route-${index}-target`}>
                               {route.type === "forward"
@@ -590,7 +590,7 @@ export function IvrPanel({
               <div className="flex items-center gap-2">
                 <Button type="submit" variant="brand" disabled={busy === "save"}>
                   {busy === "save" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <CircleNotch className="h-4 w-4 animate-spin" />
                   ) : editingId ? (
                     "Save changes"
                   ) : (
@@ -656,7 +656,7 @@ export function IvrPanel({
                       }
                     >
                       {busy === `toggle-${m.id}` ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <CircleNotch className="h-4 w-4 animate-spin" />
                       ) : m.status === "active" ? (
                         <PauseCircle className="h-4 w-4" />
                       ) : (

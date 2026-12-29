@@ -5,7 +5,14 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { AlertCircle, Loader2, Paperclip, Send, Upload, X } from "lucide-react";
+import {
+  WarningCircle,
+  CircleNotch,
+  Paperclip,
+  PaperPlaneTilt,
+  UploadSimple,
+  X,
+} from "@phosphor-icons/react/ssr";
 import { cn } from "@/lib/utils";
 import { formatFileSize } from "@/lib/portal-shared";
 
@@ -147,7 +154,7 @@ export function PortalReplyForm({
                   : "border-border/80 bg-muted/25 text-muted-foreground hover:border-primary/50 hover:text-foreground",
               )}
             >
-              <Upload className="h-3.5 w-3.5" />
+              <UploadSimple className="h-3.5 w-3.5" />
               {files.length
                 ? `${files.length} file${files.length > 1 ? "s" : ""} selected`
                 : "Attach files or drag & drop"}
@@ -207,7 +214,7 @@ export function PortalReplyForm({
           role="alert"
           className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+          <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </p>
       )}
       {notice && (
@@ -215,7 +222,7 @@ export function PortalReplyForm({
           role="status"
           className="flex items-start gap-2 rounded-xl border border-warning/25 bg-warning/10 px-3.5 py-2.5 text-sm text-warning"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {notice}
+          <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" /> {notice}
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -232,11 +239,11 @@ export function PortalReplyForm({
         >
           {loading ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin" /> Sending…
+              <CircleNotch className="h-4 w-4 animate-spin" /> Sending…
             </>
           ) : (
             <>
-              <Send className="h-4 w-4" /> Send reply
+              <PaperPlaneTilt className="h-4 w-4" /> PaperPlaneTilt reply
             </>
           )}
         </Button>

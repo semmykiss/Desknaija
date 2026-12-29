@@ -1,7 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Activity, Filter, Search, ShieldCheck, UserCog } from "lucide-react";
+import {
+  Pulse,
+  Funnel,
+  MagnifyingGlass,
+  ShieldCheck,
+  UserGear,
+} from "@phosphor-icons/react/ssr";
 import type { PlatformAuditView } from "@/lib/services/platform";
 import { cn } from "@/lib/utils";
 import {
@@ -82,7 +88,7 @@ export function OwnerActivity({ audit }: { audit: PlatformAuditView[] }) {
           ))}
         </div>
         <div className="relative w-full lg:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -95,7 +101,7 @@ export function OwnerActivity({ audit }: { audit: PlatformAuditView[] }) {
       <OwnerCard className="overflow-hidden">
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-16 text-center text-sm text-muted-foreground">
-            <Filter className="h-5 w-5 text-muted-foreground/70" />
+            <Funnel className="h-5 w-5 text-muted-foreground/70" />
             {audit.length === 0
               ? "No platform activity yet."
               : "No events match that filter."}
@@ -120,9 +126,9 @@ export function OwnerActivity({ audit }: { audit: PlatformAuditView[] }) {
                       {cat === "auth" ? (
                         <ShieldCheck className="h-3.5 w-3.5" />
                       ) : cat === "owner" ? (
-                        <UserCog className="h-3.5 w-3.5" />
+                        <UserGear className="h-3.5 w-3.5" />
                       ) : (
-                        <Activity className="h-3.5 w-3.5" />
+                        <Pulse className="h-3.5 w-3.5" />
                       )}
                     </span>
                     <div className="min-w-0 flex-1">

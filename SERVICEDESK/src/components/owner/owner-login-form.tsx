@@ -3,7 +3,14 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Eye, EyeOff, KeyRound, Loader2, ShieldCheck } from "lucide-react";
+import {
+  Eye,
+  EyeSlash,
+  Key,
+  CircleNotch,
+  ShieldCheck,
+} from "@phosphor-icons/react/ssr";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export function OwnerLoginForm() {
   const router = useRouter();
@@ -38,7 +45,11 @@ export function OwnerLoginForm() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+    <div className="relative flex min-h-screen items-center justify-center bg-background px-4 py-12">
+      <ThemeToggle
+        tone="outline"
+        className="fixed right-4 top-4 z-50 sm:right-6 sm:top-6"
+      />
       <div className="grid w-full max-w-4xl overflow-hidden rounded-xl border border-border bg-card lg:grid-cols-2">
         {/* Info panel */}
         <div className="hidden flex-col justify-between bg-sidebar p-10 text-sidebar-foreground lg:flex">
@@ -57,8 +68,12 @@ export function OwnerLoginForm() {
           </div>
 
           <div>
-            <h1 className="text-2xl font-semibold leading-snug tracking-tight text-white">
-              Operator console for the DeskNaija platform
+            <p className="flex items-center gap-3 text-[10.5px] font-medium uppercase tracking-[0.28em] text-sidebar-accent">
+              <span className="h-px w-6 bg-brass/70" aria-hidden="true" />
+              Operator console
+            </p>
+            <h1 className="mt-5 font-display text-[2.15rem] font-normal leading-[1.12] tracking-[-0.01em] text-white">
+              The operator console for the DeskNaija platform.
             </h1>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-sidebar-foreground">
               Provision workspaces on their own subdomain, manage plans and
@@ -96,10 +111,16 @@ export function OwnerLoginForm() {
             </div>
           </div>
 
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">
-            Operator sign-in
-          </h2>
-          <p className="mt-1.5 text-sm text-muted-foreground">
+          <div>
+            <p className="flex items-center gap-3 text-[10.5px] font-medium uppercase tracking-[0.28em] text-muted-foreground">
+              <span className="h-px w-6 bg-brass/70" aria-hidden="true" />
+              Platform console
+            </p>
+            <h2 className="mt-4 font-display text-[2rem] font-normal leading-[1.12] tracking-[-0.01em] text-foreground">
+              Operator sign-in
+            </h2>
+          </div>
+          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
             Use your platform owner account. Workspace logins do not work here.
           </p>
 
@@ -107,7 +128,7 @@ export function OwnerLoginForm() {
             <div className="space-y-1.5">
               <label
                 htmlFor="owner-email"
-                className="text-[13px] font-medium text-foreground"
+                className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
               >
                 Owner email
               </label>
@@ -126,7 +147,7 @@ export function OwnerLoginForm() {
             <div className="space-y-1.5">
               <label
                 htmlFor="owner-password"
-                className="text-[13px] font-medium text-foreground"
+                className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
               >
                 Password
               </label>
@@ -147,7 +168,7 @@ export function OwnerLoginForm() {
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
+                    <EyeSlash className="h-4 w-4" />
                   ) : (
                     <Eye className="h-4 w-4" />
                   )}
@@ -160,7 +181,7 @@ export function OwnerLoginForm() {
                 role="alert"
                 className="flex items-start gap-2 rounded-md border border-status-breached/25 bg-status-breached-soft px-3.5 py-2.5 text-sm text-status-breached"
               >
-                <KeyRound className="mt-0.5 h-4 w-4 shrink-0" />
+                <Key className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
@@ -168,9 +189,9 @@ export function OwnerLoginForm() {
             <button
               type="submit"
               disabled={loading}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-primary text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {loading ? <CircleNotch className="h-4 w-4 animate-spin" /> : null}
               {loading ? "Signing in..." : "Sign in"}
             </button>
           </form>

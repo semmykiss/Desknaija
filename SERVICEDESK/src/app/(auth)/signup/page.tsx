@@ -7,7 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthLayout } from "@/components/auth-layout";
-import { Loader2, ArrowRight, Check, Building2 } from "lucide-react";
+import {
+  CircleNotch,
+  ArrowRight,
+  Check,
+} from "@phosphor-icons/react/ssr";
 
 const PERKS = [
   "14-day free trial",
@@ -50,23 +54,27 @@ export default function SignupPage() {
 
   return (
     <AuthLayout>
-      <div className="mb-7 flex items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Building2 className="h-5 w-5" />
-        </span>
-        <div>
-          <h2 className="text-[26px] font-bold tracking-tight">
-            Create your workspace
-          </h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Start your 14-day free trial. No credit card needed.
-          </p>
-        </div>
+      <div>
+        <p className="flex items-center gap-3 text-[10.5px] font-medium uppercase tracking-[0.28em] text-muted-foreground">
+          <span className="h-px w-6 bg-brass/70" aria-hidden="true" />
+          New workspace
+        </p>
+        <h2 className="mt-5 font-display text-[2.25rem] font-normal leading-[1.1] tracking-[-0.01em]">
+          Create your workspace.
+        </h2>
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+          Start your 14-day free trial. No credit card needed.
+        </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-1.5">
-          <Label htmlFor="company">Company name</Label>
+      <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+        <div className="space-y-2">
+          <Label
+            htmlFor="company"
+            className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+          >
+            Company name
+          </Label>
           <Input
             id="company"
             value={form.company}
@@ -74,11 +82,16 @@ export default function SignupPage() {
             placeholder="Acme Ltd"
             autoComplete="organization"
             required
-            className="h-11"
+            className="h-11 rounded-lg border-border/80 bg-card px-4 text-[15px] shadow-none focus-visible:border-primary/60 focus-visible:ring-1 focus-visible:ring-primary/25"
           />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="name">Your full name</Label>
+        <div className="space-y-2">
+          <Label
+            htmlFor="name"
+            className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+          >
+            Your full name
+          </Label>
           <Input
             id="name"
             value={form.name}
@@ -86,11 +99,16 @@ export default function SignupPage() {
             placeholder="Ada Okafor"
             autoComplete="name"
             required
-            className="h-11"
+            className="h-11 rounded-lg border-border/80 bg-card px-4 text-[15px] shadow-none focus-visible:border-primary/60 focus-visible:ring-1 focus-visible:ring-primary/25"
           />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="email">Work email</Label>
+        <div className="space-y-2">
+          <Label
+            htmlFor="email"
+            className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+          >
+            Work email
+          </Label>
           <Input
             id="email"
             type="email"
@@ -99,11 +117,16 @@ export default function SignupPage() {
             placeholder="you@company.com"
             autoComplete="email"
             required
-            className="h-11"
+            className="h-11 rounded-lg border-border/80 bg-card px-4 text-[15px] shadow-none focus-visible:border-primary/60 focus-visible:ring-1 focus-visible:ring-primary/25"
           />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="password">Password</Label>
+        <div className="space-y-2">
+          <Label
+            htmlFor="password"
+            className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+          >
+            Password
+          </Label>
           <Input
             id="password"
             type="password"
@@ -113,13 +136,13 @@ export default function SignupPage() {
             minLength={8}
             autoComplete="new-password"
             required
-            className="h-11"
+            className="h-11 rounded-lg border-border/80 bg-card px-4 text-[15px] shadow-none focus-visible:border-primary/60 focus-visible:ring-1 focus-visible:ring-primary/25"
           />
         </div>
         {error && (
           <p
             role="alert"
-            className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
+            className="rounded-lg border border-destructive/25 bg-destructive/[0.06] px-3.5 py-2.5 text-sm font-medium text-destructive"
           >
             {error}
           </p>
@@ -127,24 +150,22 @@ export default function SignupPage() {
         <Button
           type="submit"
           variant="brand"
-          className="h-11 w-full"
+          className="h-11 w-full rounded-lg"
           disabled={loading}
         >
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Create
+          {loading ? <CircleNotch className="h-4 w-4 animate-spin" /> : null} Create
           workspace
           {!loading && <ArrowRight className="h-4 w-4" />}
         </Button>
       </form>
 
-      <ul className="mt-5 space-y-2">
+      <ul className="mt-6 grid gap-2 border-t border-divider pt-5">
         {PERKS.map((perk) => (
           <li
             key={perk}
-            className="flex items-center gap-2 text-xs text-muted-foreground"
+            className="flex items-center gap-2.5 text-xs text-muted-foreground"
           >
-            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-success/10 text-success">
-              <Check className="h-2.5 w-2.5" />
-            </span>
+            <Check className="h-3.5 w-3.5 text-brass-text" aria-hidden="true" />
             {perk}
           </li>
         ))}
@@ -154,7 +175,7 @@ export default function SignupPage() {
         Already have an account?{" "}
         <Link
           href="/login"
-          className="font-medium text-primary hover:underline"
+          className="font-medium text-primary underline-offset-4 hover:underline"
         >
           Sign in
         </Link>

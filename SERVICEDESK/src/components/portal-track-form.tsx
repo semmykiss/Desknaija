@@ -5,7 +5,11 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AlertCircle, Loader2, Search } from "lucide-react";
+import {
+  WarningCircle,
+  CircleNotch,
+  MagnifyingGlass,
+} from "@phosphor-icons/react/ssr";
 import { storeRecentTicket } from "@/lib/portal-client";
 import { portalHref } from "@/lib/portal-shared";
 
@@ -90,7 +94,7 @@ export function PortalTrackForm({ tenantSlug }: { tenantSlug: string }) {
           role="alert"
           className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+          <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </p>
       )}
       <Button
@@ -101,11 +105,11 @@ export function PortalTrackForm({ tenantSlug }: { tenantSlug: string }) {
       >
         {loading ? (
           <>
-            <Loader2 className="h-4 w-4 animate-spin" /> Looking up…
+            <CircleNotch className="h-4 w-4 animate-spin" /> Looking up…
           </>
         ) : (
           <>
-            <Search className="h-4 w-4" /> Track my request
+            <MagnifyingGlass className="h-4 w-4" /> Track my request
           </>
         )}
       </Button>

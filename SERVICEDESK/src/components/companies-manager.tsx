@@ -18,22 +18,22 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api-client";
 import { cn, formatRelative } from "@/lib/utils";
 import {
-  Building2,
+  Buildings,
   Plus,
-  Search,
+  MagnifyingGlass,
   Pencil,
-  Loader2,
-  AlertCircle,
+  CircleNotch,
+  WarningCircle,
   Check,
   Globe,
-  Mail,
+  Envelope,
   Phone,
   MapPin,
   Ticket,
   Users,
-  UserX,
+  UserMinus,
   UserCheck,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 
 export type CompanyRow = {
   id: string;
@@ -136,7 +136,7 @@ export function CompaniesManager({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative max-w-sm flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -173,14 +173,14 @@ export function CompaniesManager({
           role="alert"
           className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+          <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </p>
       )}
 
       {rows.length === 0 ? (
         <div className="surface-panel flex flex-col items-center gap-2 p-10 text-center">
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-            <Building2 className="h-5 w-5" />
+            <Buildings className="h-5 w-5" />
           </span>
           <p className="text-sm font-semibold">No companies yet</p>
           <p className="max-w-sm text-xs text-muted-foreground">
@@ -190,7 +190,7 @@ export function CompaniesManager({
         </div>
       ) : filtered.length === 0 ? (
         <div className="surface-panel flex flex-col items-center gap-2 p-10 text-center">
-          <Search className="h-5 w-5 text-muted-foreground" />
+          <MagnifyingGlass className="h-5 w-5 text-muted-foreground" />
           <p className="text-sm font-semibold">
             No companies match your filters
           </p>
@@ -207,7 +207,7 @@ export function CompaniesManager({
             >
               <div className="flex items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <Building2 className="h-5 w-5" />
+                  <Buildings className="h-5 w-5" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
@@ -247,9 +247,9 @@ export function CompaniesManager({
                       }
                     >
                       {busyId === c.id ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                       ) : c.isActive ? (
-                        <UserX className="h-3.5 w-3.5" />
+                        <UserMinus className="h-3.5 w-3.5" />
                       ) : (
                         <UserCheck className="h-3.5 w-3.5" />
                       )}
@@ -288,7 +288,7 @@ export function CompaniesManager({
               <div className="space-y-1 text-xs text-muted-foreground">
                 {c.email && (
                   <p className="flex items-center gap-1.5 truncate">
-                    <Mail className="h-3 w-3 shrink-0" /> {c.email}
+                    <Envelope className="h-3 w-3 shrink-0" /> {c.email}
                   </p>
                 )}
                 {c.phone && (
@@ -531,7 +531,7 @@ function CompanyDialog({
               role="alert"
               className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+              <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
             </p>
           )}
           <DialogFooter>
@@ -550,7 +550,7 @@ function CompanyDialog({
               className={cn(saved && "bg-success")}
             >
               {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <CircleNotch className="h-4 w-4 animate-spin" />
               ) : saved ? (
                 <Check className="h-4 w-4" />
               ) : (
